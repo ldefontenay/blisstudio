@@ -22,15 +22,15 @@ SECTION 1: STARTING
    however many), and focus on the list.
    What did you hear?
 
-ANSWER:
+ANSWER: As expected.
 
 2. Arrow down to "BlisStudio probe v1". Expected: it ends with
    "downloaded". Do other songs say "downloaded"? Is that the right word?
    (Log entry 3, question 2, asks the same.)
 
-ANSWER:
+ANSWER: Yes, all good.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: THE PLAY WINDOW
@@ -40,29 +40,29 @@ SECTION 2: THE PLAY WINDOW
    moment. JAWS says nothing, or only "Please wait".
    What happened, and how long did it take to start?
 
-ANSWER:
+ANSWER: It started playing. In VidFetch, the player starts sooner, virtually instantly. This took maybe half a second. Is this due to the file starting with a bit of silence? If its the player, the same kind of instant start as in VidFetch would be nice if possible.
 
 4. Press Enter to pause. Expected: "Paused at 0:05 of 0:30" or similar.
    Press Enter again. Expected: "Playing from ...".
 
-ANSWER:
+ANSWER: Yes, as expected.
 
 5. Press Left and Right arrows while it plays, then while paused.
    Expected: while playing, only the sound moves; paused, the time is said.
 
-ANSWER:
+ANSWER: Yes, perfect.
 
 6. Press T. Expected: where it is, and "playing" or "paused".
    Press Up and Down arrows. Expected: "Volume 95 percent" and so on.
    Press Shift+Up. Expected: "1.25 times as fast". Shift+Down back to
    "Normal speed".
 
-ANSWER:
+ANSWER: Yes, all works.
 
 7. Press Home, then End. Expected: "At the start.", then "10 seconds from
    the end, 0:20."
 
-ANSWER:
+ANSWER: Yes
 
 8. Let the song play to the end.
    Expected: if no other song here can be played, "Reached the end. Play or
@@ -70,25 +70,25 @@ ANSWER:
    If another can be played, it starts by itself, and its name is said.
    What happened?
 
-ANSWER:
+ANSWER: Stopped playing with correct message.
 
 9. Press Page Down, then Page Up.
    Expected: the next or previous song that can be played here, or "This is
    the last song here that can be played in BlisStudio."
 
-ANSWER:
+ANSWER: Correct message. When streaming works, this should jump to the next song.
 
 10. Tab through the window: Play or pause, Back 10 seconds, Forward 10
     seconds, Where playing is, Keys, Close. Is anything badly named?
 
-ANSWER:
+ANSWER: No.
 
 11. Press Escape. Expected: the Play window closes, the sound stops, and
     focus is back on the song in the list.
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: A SONG THAT HAS NOT BEEN DOWNLOADED
@@ -98,9 +98,9 @@ SECTION 3: A SONG THAT HAS NOT BEEN DOWNLOADED
     Expected: its page opens on suno.com, and BlisStudio says "(title) has
     not been downloaded, so it opens on suno.com."
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 4: THE SHOW BOX AND FIND
@@ -113,12 +113,12 @@ SECTION 4: THE SHOW BOX AND FIND
     Did the list follow? Was anything fetched too soon while you were still
     arrowing?
 
-ANSWER:
+ANSWER: All felt really smooth and responsive. Things possibly were fetched while arrlowing, but caused me no problems.
 
 14. Press Alt+L. Expected: the list's label says which list it is, such as
     "List, Liked songs, newest first".
 
-ANSWER:
+ANSWER: Works correctly.
 
 15. Press Ctrl+F. Type a word from one of your styles, such as "acoustic",
     and press Enter.
@@ -128,9 +128,9 @@ ANSWER:
     Expected: you are told to type some words, and focus stays in the box.
     Press Escape. Expected: "Not searched."
 
-ANSWER:
+ANSWER: Works.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: DETAILS AND LIKES
@@ -142,16 +142,16 @@ SECTION 5: DETAILS AND LIKES
     Is it what you would want to know? Anything missing or in the wrong
     order?
 
-ANSWER:
+ANSWER: Good for now.
 
 17. On a song you do not like, press Ctrl+L. Expected: a short sound and
     "Liked (title)." The song now ends with "liked". Press Ctrl+L again.
     Expected: "No longer liking (title)." Check the Song menu: it says
     Like or Unlike to match the song.
 
-ANSWER:
+ANSWER: Works
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 6: DOWNLOADING
@@ -161,7 +161,7 @@ SECTION 6: DOWNLOADING
     BlisStudio probe v1, as BlisStudio probe.mp3 in (your Music folder)
     \BlisStudio." Check the file is there and plays.
 
-ANSWER:
+ANSWER: All good.
 
 19. ONLY IF YOU ARE HAPPY TO SPEND ONE DOWNLOAD CREDIT: on a song that does
     not say "downloaded", press Ctrl+D.
@@ -172,9 +172,9 @@ ANSWER:
     If you would rather not spend a credit, press Ctrl+D on such a song and
     choose Not now. Expected: "Not downloaded. No credit was used."
 
-ANSWER:
+ANSWER: Not downloading worked as expected.
 
-ANYTHING ODD:
+ANYTHING ODD: No. Please implement a function in the file menu to open the root folder where songs are downloaded in Windows Explorer.
 
 
 SECTION 7: OPTIONS AND HELP
@@ -183,16 +183,16 @@ SECTION 7: OPTIONS AND HELP
     ticked. Choose it. Expected: "At the end of a song, playing stops."
     Choose it again to turn it back on.
 
-ANSWER:
+ANSWER: All good
 
 21. Press F1. Expected: the guide now has Playing a song, Downloading and
     More about a song. Does it read well?
 
-ANSWER:
+ANSWER: Ok for now.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: No, very good for now.

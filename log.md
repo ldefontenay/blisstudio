@@ -61,23 +61,23 @@ one or two have been downloaded, so nearly all still open on suno.com. Each firs
 download credit, and you have about 26 this month. The browser player agreed in entry 1 (phase 2b)
 would play every song without a credit. Would you like that next, before playlists, or after?
 
-ANSWER:
+ANSWER: Please do it next.
 
 Q2. In the list, a song that plays in BlisStudio says "downloaded". Is that the right word, or
 would you rather hear something like "plays here"?
 
-ANSWER:
+ANSWER: Downloaded is good for now.
 
 Q3. Downloads are named by the song's title alone, so two versions of one song become
 "Bubu-Bubu.mp3" and "Bubu-Bubu (2).mp3". Would "Bubu-Bubu v1.mp3" and "Bubu-Bubu v2.mp3" be better?
 That needs a little more work, as the v-number depends on the list it was chosen from.
 
-ANSWER:
+ANSWER: v1 and v2 is more elegant, but if its a lot lof work, happy with just adding a number.
 
 Q4. The Play window always starts a song from the beginning. VidFetch carries on where you
 stopped. For songs, I thought starting from the beginning was more natural. Is it?
 
-ANSWER:
+ANSWER: Yes
 
 ## Entry 2 — Phase 1 built: sign-in, your library, credits (2026-11-29)
 
