@@ -41,6 +41,7 @@ const IDM_SIGN_IN: i32 = 2001;
 const IDM_SIGN_OUT: i32 = 2002;
 const IDM_EXIT: i32 = 2003;
 const IDM_FOLDER: i32 = 2004;
+const IDM_WEB_SIGN_IN: i32 = 2005;
 const IDM_PLAY: i32 = 2010;
 const IDM_OPEN_PAGE: i32 = 2011;
 const IDM_COPY_LINK: i32 = 2012;
@@ -56,6 +57,7 @@ const IDM_VOLUME_QUIET: i32 = 2041;
 const IDM_VOLUME_NORMAL: i32 = 2042;
 const IDM_VOLUME_LOUD: i32 = 2043;
 const IDM_PLAY_NEXT: i32 = 2044;
+const IDM_WEB_PLAY: i32 = 2045;
 const IDM_HELP: i32 = 2050;
 const IDM_ABOUT: i32 = 2051;
 
@@ -79,6 +81,14 @@ const SHOW_MS: u32 = 500;
 /// plays at once; arrowing past songs fetches nothing.
 const PREFETCH_TIMER: usize = 42;
 const PREFETCH_MS: u32 = 400;
+
+/// Development only: how long BLISSTUDIO_PROBE=website waits before playing,
+/// so the browser has opened suno.com as it does for the user.
+const PROBE_TIMER: usize = 43;
+const PROBE_MS: u32 = 8000;
+
+/// Posted after start, so the window is up before the browser starts.
+const WM_WARM: u32 = WM_APP + 15;
 
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
@@ -133,6 +143,9 @@ struct App {
     greeted: bool,
     /// Set while signing in, so Escape can cancel it.
     signing_in: Option<Cancel>,
+    /// Signed in to suno.com in the browser inside BlisStudio, as far as
+    /// is known this time.
+    web_signed_in: bool,
 }
 
 pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
@@ -159,6 +172,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         fetching: false,
         greeted: false,
         signing_in: None,
+        web_signed_in: false,
     });
     let hwnd = unsafe {
         let Ok(instance) = GetModuleHandleW(None) else {
@@ -259,6 +273,29 @@ unsafe extern "system" fn dialog_proc(
             WM_START => {
                 if let Some(app) = app(hwnd) {
                     start(hwnd, app);
+                    if app.cfg.play_through_website {
+                        let _ = PostMessageW(Some(hwnd), WM_WARM, WPARAM(0), LPARAM(0));
+                    }
+                    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v.starts_with("website:")) {
+                        SetTimer(Some(hwnd), PROBE_TIMER, PROBE_MS, None);
+                    }
+                }
+                1
+            }
+            WM_WARM => {
+                crate::web::warm(hwnd);
+                1
+            }
+            WM_TIMER if wparam.0 == PROBE_TIMER => {
+                let _ = KillTimer(Some(hwnd), PROBE_TIMER);
+                if let Some(app) = app(hwnd) {
+                    probe_website(hwnd, app);
+                }
+                0
+            }
+            crate::web::WM_WEB_SIGNED_IN => {
+                if let Some(app) = app(hwnd) {
+                    web_signed_in(hwnd, app, wparam.0 == 1);
                 }
                 1
             }
@@ -803,9 +840,16 @@ fn page_of(song: &Song) -> String {
     }
 }
 
-/// Whether the song plays in BlisStudio: downloaded once. Before that is
-/// known, every song is tried, and the Play window says if it cannot.
+/// Whether the song plays in BlisStudio: every song, when songs play
+/// through Suno's website; otherwise those downloaded once.
 fn playable(app: &App, song: &Song) -> bool {
+    app.cfg.play_through_website || downloaded(app, song)
+}
+
+/// Whether the song was downloaded once, and so plays in BlisStudio's own
+/// player. Before that is known, every song is tried, and the Play window
+/// says if it cannot.
+fn downloaded(app: &App, song: &Song) -> bool {
     app.downloaded.as_ref().is_none_or(|d| d.contains(&song.id))
 }
 
@@ -840,6 +884,39 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
         },
         IDM_FOLDER => open_folder(hwnd, app),
+        IDM_WEB_SIGN_IN => web_sign_in(hwnd, app),
+        IDM_WEB_PLAY => {
+            app.cfg.play_through_website = !app.cfg.play_through_website;
+            if save(hwnd, app) {
+                play(app, Sound::Done);
+                if !app.cfg.play_through_website {
+                    say(
+                        hwnd,
+                        "Songs not downloaded open on suno.com in your browser again.",
+                    );
+                } else if app.web_signed_in {
+                    crate::web::warm(hwnd);
+                    say(
+                        hwnd,
+                        "Every song now plays in BlisStudio. Those not downloaded play through Suno's website.",
+                    );
+                } else if message::ask(
+                    hwnd,
+                    "Every song now plays in BlisStudio. Those not downloaded play through Suno's website, in a browser inside BlisStudio, which needs signing in to suno.com once. Sign in to suno.com now?",
+                    "&Sign in",
+                    "&Not now",
+                    true,
+                ) {
+                    web_sign_in(hwnd, app);
+                } else {
+                    say(
+                        hwnd,
+                        "Not signed in to suno.com yet. File, Sign in to suno.com for playing, does it when you are ready.",
+                    );
+                }
+                fill_list(hwnd, app, false);
+            }
+        }
         IDM_PLAY => play_chosen(hwnd, app),
         IDM_OPEN_PAGE => {
             let Some(song) = chosen(hwnd, app).cloned() else {
@@ -975,6 +1052,67 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
     }
 }
 
+/// File, Sign in to suno.com for playing: the browser inside BlisStudio is
+/// shown, on suno.com's own sign-in page. It goes away by itself once
+/// signed in, or with Alt+F4; WM_WEB_SIGNED_IN then says how it went.
+fn web_sign_in(hwnd: HWND, app: &App) {
+    set_text(hwnd, IDC_STATUS, "Opening suno.com's sign-in page.");
+    if let Err(why) = crate::web::sign_in(hwnd) {
+        refused(hwnd, app, &why);
+    }
+}
+
+fn web_signed_in(hwnd: HWND, app: &mut App, yes: bool) {
+    app.web_signed_in = yes;
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+    }
+    focus(hwnd, IDC_LIST);
+    if yes {
+        play(app, Sound::Finished);
+        say(
+            hwnd,
+            if app.cfg.play_through_website {
+                "Signed in to suno.com for playing. Every song now plays in BlisStudio."
+            } else {
+                "Signed in to suno.com for playing. Options, Play songs through Suno's website, turns it on."
+            },
+        );
+    } else {
+        refused(
+            hwnd,
+            app,
+            "Not signed in to suno.com. File, Sign in to suno.com for playing, tries again.",
+        );
+    }
+}
+
+/// Development only, for trying out the website player unsigned and unheard
+/// (with BLISSTUDIO_SILENT): `BLISSTUDIO_PROBE=website:<id>` opens the Play
+/// window on that song, through suno.com, as BlisStudio starts.
+fn probe_website(hwnd: HWND, app: &mut App) {
+    let Some(id) = std::env::var("BLISSTUDIO_PROBE")
+        .ok()
+        .and_then(|v| v.strip_prefix("website:").map(str::to_string))
+    else {
+        return;
+    };
+    let mut listen = Listen {
+        track: Track {
+            source: Source::Website(id),
+            name: "the probe's song".into(),
+            has_next: false,
+            has_previous: false,
+            download: None,
+            fresh: None,
+        },
+        speed: app.speed,
+        play_next: false,
+        step: None,
+    };
+    listen::show(hwnd, &mut listen);
+}
+
 /// File, Open the download folder: File Explorer at the folder songs are
 /// downloaded to, made first if nothing has been downloaded yet (milestone 2
 /// test, section 6). From VidFetch's Open library in file explorer.
@@ -1040,6 +1178,7 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
     // window's own state while it is open.
     let songs = app.songs.clone();
     let can_play: Vec<bool> = songs.iter().map(|s| playable(app, s)).collect();
+    let here: Vec<bool> = songs.iter().map(|s| downloaded(app, s)).collect();
     let names = song_names(&songs);
     let folder = app.cfg.download_folder.clone();
     let lb = list(hwnd);
@@ -1049,9 +1188,13 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
         let can_play = can_play.clone();
         let names = names.clone();
         move |i: usize| {
-            let t = track(&worker, &songs[i], &names[i], &folder, &can_play, i);
+            let t = track(
+                &worker, &songs[i], &names[i], &folder, &can_play, here[i], i,
+            );
             // The next one's link fetched meanwhile, so it too starts at once.
-            if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j]) {
+            if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j])
+                && here[j]
+            {
                 worker.send(
                     Command::Prefetch {
                         id: songs[j].id.clone(),
@@ -1129,6 +1272,7 @@ fn track(
     name: &str,
     folder: &Path,
     can_play: &[bool],
+    here: bool,
     i: usize,
 ) -> Track {
     let fresh_worker = worker.clone();
@@ -1138,13 +1282,25 @@ fn track(
     let folder = folder.to_path_buf();
     let title = suno::title_of(song);
     let down_name = name.to_string();
+    // Downloaded once, it plays in BlisStudio's own player; otherwise
+    // through suno.com's, and a link to it can never be renewed.
+    let (source, fresh) = if here {
+        let renew: crate::listen::Fresh =
+            Box::new(move || ask_link(&fresh_worker, &fresh_id, true));
+        (
+            Source::Coming(ask_link(worker, &song.id, false)),
+            Some(renew),
+        )
+    } else {
+        (Source::Website(song.id.clone()), None)
+    };
     Track {
-        source: Source::Coming(ask_link(worker, &song.id, false)),
+        source,
         name: name.to_string(),
         has_next: can_play.iter().skip(i + 1).any(|&p| p),
         has_previous: can_play.iter().take(i).any(|&p| p),
-        // It plays here, so it was downloaded once, and downloading it
-        // again spends nothing.
+        // Downloaded once, it downloads again at no cost; otherwise the
+        // main window asks first, as Ctrl+D there does.
         download: Some(Box::new(move || {
             down_worker.send(
                 Command::Download {
@@ -1157,7 +1313,7 @@ fn track(
             );
             format!("Downloading {title}.")
         })),
-        fresh: Some(Box::new(move || ask_link(&fresh_worker, &fresh_id, true))),
+        fresh,
     }
 }
 
@@ -1433,6 +1589,7 @@ fn init_menu(hwnd: HWND, app: &App) {
     }
     check(IDM_SOUNDS, app.cfg.sounds);
     check(IDM_PLAY_NEXT, app.cfg.play_next);
+    check(IDM_WEB_PLAY, app.cfg.play_through_website);
 }
 
 /// The main window's shortcuts. F1 is the dialog's own, as WM_HELP, and
@@ -1751,6 +1908,8 @@ mod tests {
             ("IDM_SIGN_OUT", IDM_SIGN_OUT),
             ("IDM_EXIT", IDM_EXIT),
             ("IDM_FOLDER", IDM_FOLDER),
+            ("IDM_WEB_SIGN_IN", IDM_WEB_SIGN_IN),
+            ("IDM_WEB_PLAY", IDM_WEB_PLAY),
             ("IDM_PLAY", IDM_PLAY),
             ("IDM_OPEN_PAGE", IDM_OPEN_PAGE),
             ("IDM_COPY_LINK", IDM_COPY_LINK),

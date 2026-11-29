@@ -12,6 +12,7 @@ blisstudio.conf
 *.db-wal
 *.sqlite
 blisstudio.log
+web.log
 
 # Real Suno replies, songs and stems used during development
 /test-data/

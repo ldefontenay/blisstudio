@@ -19,6 +19,9 @@ serde_json = "1.0.151"
 sha2 = "0.11.0"
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "fs", "sync"] }
 url = "2.5.8"
+# WebView2, for playing songs through suno.com (phase 2b). Its loader DLL is
+# not used: web.rs starts the runtime itself, so the exe stays one file.
+webview2-com = "0.39"
 # Named directly only so #[implement] can find it; already part of `windows`.
 windows-core = "0.62"
 windows = { version = "0.62", features = [
@@ -45,6 +48,7 @@ windows = { version = "0.62", features = [
     "Win32_Media_MediaFoundation",
     "Win32_System_Com_StructuredStorage",
     "Win32_Graphics_Gdi",
+    "Win32_System_Registry",
 ] }
 
 [build-dependencies]

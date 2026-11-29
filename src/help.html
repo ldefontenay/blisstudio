@@ -32,7 +32,7 @@
 <p>The Show box, <kbd>Alt</kbd>+<kbd>W</kbd>, chooses which songs the list holds: your songs, the songs you like, those you have downloaded, one of your playlists or one of your workspaces. Arrow to the one you want and wait a moment; the list follows. <kbd>Ctrl</kbd>+<kbd>F</kbd> finds songs by words in their title or style.</p>
 
 <h2>Playing a song</h2>
-<p><kbd>Enter</kbd> on a song plays it in the Play window, if it has been downloaded once. Suno lets apps play only those. Any other song opens on suno.com in your browser, where it can be played.</p>
+<p><kbd>Enter</kbd> on a song plays it in the Play window, if it has been downloaded once. Suno lets apps play only those. Any other song opens on suno.com in your browser, where it can be played, unless you choose to play every song in BlisStudio, through Suno's website, as the next part explains.</p>
 <p>In the Play window:</p>
 <table>
   <tr><th>Key</th><th>What it does</th></tr>
@@ -47,8 +47,14 @@
 </table>
 <p>At the end of a song the next one plays, unless you turn that off in the Options menu.</p>
 
+<h2>Playing every song, through Suno's website</h2>
+<p>BlisStudio can play songs that have never been downloaded too, through suno.com's own player, in a browser kept out of sight inside BlisStudio. It is off until you turn it on, in the Options menu: <strong>Play songs through Suno's website</strong>.</p>
+<p>That browser needs signing in to suno.com once, as any browser does. <strong>File, Sign in to suno.com for playing</strong> shows it, on suno.com's own sign-in page. Sign in as you do in your own browser. Once you are in, the window goes away by itself and BlisStudio says so; or close it with <kbd>Alt</kbd>+<kbd>F4</kbd>. BlisStudio's browser remembers the sign-in, in its own folder; nothing is taken from your own browser.</p>
+<p>The Play window then works as before, with the same keys. The sound comes from suno.com, so a song takes a second or two to start, speed keeps the voice's pitch as a browser does, and playing a song this way counts as a play on suno.com, as it would there. Songs you have downloaded still play in BlisStudio's own player.</p>
+<p>Suno's terms forbid automated use of its website. Playing your own songs through Suno's own player gathers nothing, but it is automation of their site, so it is your choice whether to use it. It may stop working when Suno changes its website, until BlisStudio is mended.</p>
+
 <h2>Downloading</h2>
-<p><kbd>Ctrl</kbd>+<kbd>D</kbd> downloads the chosen song as an MP3, into the BlisStudio folder in your Music folder. The first download of a song uses one of your download credits, so BlisStudio asks first, and says how many you have. After that the song can be played in BlisStudio whenever you like, and downloaded again at no cost. Playing never uses a credit.</p>
+<p><kbd>Ctrl</kbd>+<kbd>D</kbd> downloads the chosen song as an MP3, into the BlisStudio folder in your Music folder, named as the list names it, such as "Bubu-Bubu v2". <strong>File, Open the download folder in File Explorer</strong> takes you there. The first download of a song uses one of your download credits, so BlisStudio asks first, and says how many you have. After that the song can be played in BlisStudio whenever you like, and downloaded again at no cost. Playing never uses a credit.</p>
 
 <h2>More about a song</h2>
 <p><kbd>Alt</kbd>+<kbd>Enter</kbd> shows a song's details: its style, length, who can see it, how often it has been played, and its lyrics, in a box you can read with the arrow keys. <kbd>Ctrl</kbd>+<kbd>L</kbd> likes the song, or takes the like away.</p>
@@ -73,7 +79,7 @@
 <p>BlisStudio plays a short sound when something you did has worked, when something has finished, and when something could not be done. The Options menu turns them off, or makes them quieter or louder. They are the same sounds as NoteFetch's, as the two apps come from the same family.</p>
 
 <h2>Where BlisStudio keeps things</h2>
-<p>Your settings are in <code>%APPDATA%\BlisStudio\blisstudio.conf</code>, a plain text file you can edit while BlisStudio is closed. Your sign-in is in the same folder, encrypted so only your Windows account can read it.</p>
+<p>Your settings are in <code>%APPDATA%\BlisStudio\blisstudio.conf</code>, a plain text file you can edit while BlisStudio is closed. Your sign-in is in the same folder, encrypted so only your Windows account can read it. The browser that plays songs through Suno's website keeps its own sign-in and pages in <code>%LOCALAPPDATA%\BlisStudio\Browser</code>; deleting that folder, with BlisStudio closed, signs it out.</p>
 
 <h2>Credits</h2>
 <p>BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Suno is a trademark of Suno, Inc. BlisStudio is not made or endorsed by Suno.</p>

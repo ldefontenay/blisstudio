@@ -21,6 +21,9 @@
 //! fresh one is asked for once, and playing carries on from the same place.
 //! YouTube's chapters, fetching a whole file and carrying on where the user
 //! stopped last time are VidFetch's, and left out.
+//!
+//! A song never downloaded can play through suno.com's own player instead,
+//! when the user has turned that on (web.rs); the keys are the same.
 
 use std::cell::Cell;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -37,6 +40,7 @@ use windows::core::PCWSTR;
 
 use crate::player::{Player, SPEED_STEP};
 use crate::ui::{focus, set_text};
+use crate::web::WebPlayer;
 use crate::wide;
 
 const IDD_PLAY: u16 = 110;
@@ -81,6 +85,77 @@ pub enum Source {
     Ready(String),
     /// Being asked of Suno: its signed link, or why not, when it comes.
     Coming(Receiver<Result<String, String>>),
+    /// Played through suno.com's own player: the song's ID.
+    Website(String),
+}
+
+/// What plays: BlisStudio's own player, or suno.com's.
+enum Sound {
+    Here(Player),
+    Website(WebPlayer),
+}
+
+/// Each command handed to whichever player it is.
+macro_rules! both {
+    ($self:ident, $p:ident => $e:expr) => {
+        match $self {
+            Sound::Here($p) => $e,
+            Sound::Website($p) => $e,
+        }
+    };
+}
+
+impl Sound {
+    fn open(hwnd: HWND, source: &Source, speed: f64) -> Option<Result<Sound, String>> {
+        Some(match source {
+            Source::Ready(s) => Player::open(s, speed, false).map(Sound::Here),
+            Source::Website(id) => WebPlayer::open(hwnd, id, speed).map(Sound::Website),
+            Source::Coming(_) => return None,
+        })
+    }
+    /// The sound has begun coming; until then, "Please wait".
+    fn ready(&self) -> bool {
+        match self {
+            Sound::Here(_) => true,
+            Sound::Website(p) => p.ready(),
+        }
+    }
+    fn speed(&self) -> f64 {
+        both!(self, p => p.speed())
+    }
+    fn set_speed(&mut self, speed: f64) -> f64 {
+        both!(self, p => p.set_speed(speed))
+    }
+    fn volume(&self) -> u32 {
+        both!(self, p => p.volume())
+    }
+    fn set_volume(&self, percent: i32) -> u32 {
+        both!(self, p => p.set_volume(percent))
+    }
+    fn secs(&self) -> f64 {
+        both!(self, p => p.secs())
+    }
+    fn at(&self) -> f64 {
+        both!(self, p => p.at())
+    }
+    fn playing(&self) -> bool {
+        both!(self, p => p.playing())
+    }
+    fn take_ended(&self) -> bool {
+        both!(self, p => p.take_ended())
+    }
+    fn take_failure(&self) -> Option<String> {
+        both!(self, p => p.take_failure())
+    }
+    fn play(&self) {
+        both!(self, p => p.play())
+    }
+    fn pause(&self) {
+        both!(self, p => p.pause())
+    }
+    fn seek(&self, secs: f64) -> f64 {
+        both!(self, p => p.seek(secs))
+    }
 }
 
 /// A fresh signed link for the song, being asked of Suno.
@@ -114,7 +189,7 @@ pub struct Listen<'a> {
 
 struct State<'a, 'b> {
     /// None until the sound has come.
-    player: Option<Player>,
+    player: Option<Sound>,
     listen: &'a mut Listen<'b>,
     /// What the Where playing is box last said, to change it only when needed.
     shown: String,
@@ -161,11 +236,8 @@ fn settle(track: &mut Track) {
 /// Opens the window and plays, and on through the list as the user goes.
 pub fn show(owner: HWND, listen: &mut Listen) {
     settle(&mut listen.track);
-    let player = match &listen.track.source {
-        Source::Ready(s) => Some(Player::open(s, listen.speed, false)),
-        Source::Coming(_) => None,
-    }
-    .and_then(Result::ok);
+    // Opened in the window, once it is there to say why one fails.
+    let player = None;
     let mut state = State {
         player,
         listen,
@@ -240,7 +312,7 @@ fn say(hwnd: HWND, text: &str) {
     crate::announce::say(hwnd, text);
 }
 
-fn how(p: &Player) -> String {
+fn how(p: &Sound) -> String {
     let playing = if p.playing() { "playing" } else { "paused" };
     if (p.speed() - 1.0).abs() < 0.01 {
         playing.to_string()
@@ -295,7 +367,8 @@ fn hush_opening(hwnd: HWND, s: &mut State) {
         unsafe {
             let _ = KillTimer(Some(hwnd), HUSH_TIMER);
         }
-        if s.player.is_none() && in_front {
+        let waiting = s.player.as_ref().is_none_or(|p| !p.ready());
+        if waiting && in_front {
             say(hwnd, "Please wait.");
         }
     }
@@ -380,19 +453,16 @@ fn title(hwnd: HWND, s: &State) {
 /// Opens the player when the sound is ready; when it is still coming, says
 /// the name, and the timer opens it once it comes.
 fn open_ready(hwnd: HWND, s: &mut State) {
-    let source = match &s.listen.track.source {
-        Source::Ready(src) => src.clone(),
-        Source::Coming(_) => {
-            if s.stepped {
-                say(hwnd, &format!("{}.", s.listen.track.name));
-                // Said once: when it comes, it simply plays.
-                s.stepped = false;
-            }
-            show_where(hwnd, s);
-            return;
+    let Some(opened) = Sound::open(hwnd, &s.listen.track.source, s.listen.speed) else {
+        if s.stepped {
+            say(hwnd, &format!("{}.", s.listen.track.name));
+            // Said once: when it comes, it simply plays.
+            s.stepped = false;
         }
+        show_where(hwnd, s);
+        return;
     };
-    match Player::open(&source, s.listen.speed, false) {
+    match opened {
         Ok(p) => {
             s.player = Some(p);
             start(hwnd, s);
@@ -442,19 +512,12 @@ fn tick(hwnd: HWND, s: &mut State) {
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(Err("Suno did not answer.".into())),
         },
-        Source::Ready(_) => None,
+        Source::Ready(_) | Source::Website(_) => None,
     };
     match came {
         Some(Ok(address)) => {
-            s.listen.track.source = Source::Ready(address.clone());
-            match Player::open(&address, s.listen.speed, false) {
-                Ok(p) => {
-                    s.player = Some(p);
-                    start(hwnd, s);
-                    s.stepped = false;
-                }
-                Err(why) => failed(hwnd, s, &why),
-            }
+            s.listen.track.source = Source::Ready(address);
+            open_ready(hwnd, s);
             return;
         }
         Some(Err(why)) => {
@@ -634,11 +697,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 SetTimer(Some(hwnd), TIMER, TICK_MS, None);
                 SetTimer(Some(hwnd), HUSH_TIMER, HUSH_MS, None);
                 focus(hwnd, IDC_L_PLAY);
-                if s.player.is_some() {
-                    start(hwnd, s);
-                } else {
-                    show_where(hwnd, s);
-                }
+                open_ready(hwnd, s);
                 0
             }
             WM_TIMER => {

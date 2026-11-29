@@ -18,6 +18,7 @@ mod sound;
 mod stretch;
 mod suno;
 mod ui;
+mod web;
 mod worker;
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};

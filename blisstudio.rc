@@ -82,6 +82,7 @@ END
 #define IDM_SIGN_OUT        2002
 #define IDM_EXIT            2003
 #define IDM_FOLDER          2004
+#define IDM_WEB_SIGN_IN     2005
 #define IDM_PLAY            2010
 #define IDM_OPEN_PAGE       2011
 #define IDM_COPY_LINK       2012
@@ -97,6 +98,7 @@ END
 #define IDM_VOLUME_NORMAL   2042
 #define IDM_VOLUME_LOUD     2043
 #define IDM_PLAY_NEXT       2044
+#define IDM_WEB_PLAY        2045
 #define IDM_HELP            2050
 #define IDM_ABOUT           2051
 
@@ -133,6 +135,7 @@ BEGIN
     BEGIN
         MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
         MENUITEM "Sign &out", IDM_SIGN_OUT
+        MENUITEM "Sign in to suno.com for &playing...", IDM_WEB_SIGN_IN
         MENUITEM SEPARATOR
         MENUITEM "Open the &download folder in File Explorer", IDM_FOLDER
         MENUITEM SEPARATOR
@@ -172,6 +175,7 @@ BEGIN
             MENUITEM "&Loud", IDM_VOLUME_LOUD
         END
         MENUITEM "&Play the next song at the end", IDM_PLAY_NEXT
+        MENUITEM "Play songs through Suno's &website", IDM_WEB_PLAY
     END
 
     POPUP "&Help"
