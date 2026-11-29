@@ -1,0 +1,499 @@
+account-me  [read-only, idempotent]
+  title: Get the signed-in user
+  Get the signed-in user
+
+account-upgrade  [read-only, idempotent]
+  title: Get more credits
+  Get more credits
+
+account-usage  [read-only, idempotent]
+  title: Get account usage
+  Get account usage
+
+audio-analysis  [read-only, idempotent]
+  title: Retrieve audio analysis
+  Retrieve audio analysis
+    id *required* (string): Audio clip ID.
+
+audio-covers-create  []
+  title: Create a cover
+  Create a cover
+    controls (object): Optional generation-control sliders, each a 0–1 fraction (suno.com shows the same values as 0–100%) but `variety`, a whole number 0–4. Omit a slider to leave the model's own default alone — there is no value that means "no change", so `0` is a real setting, not an unset one. Requires the advanced-controls grant on your plan; sending one without it returns 403, and a value outside 0–1 returns 400.
+    custom_model_id (string): Signed in with Suno only: the `id` of one of your suno.com custom models, from GET /v0/custom-models, to generate on instead of `model`. Sending both is a 400; a model that isn't yours or shared with you is a 404. An API-key account gets a 400. A 403 means the user's suno.com plan doesn't include custom models or the model's base; a 400 that the model isn't ready, has too few training songs, or was built on a retired model version.
+    duration (integer): Target length of the generated audio in seconds, 15–360. Omit to let the model choose. A value outside the range returns 400; the result is a target, not a guarantee.
+    id *required* (string): Audio clip ID.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    lyrics (string): Lyrics to sing. The source's lyrics are not carried over: omitted, the cover is instrumental unless `voice_id` is set, so pass the source's lyrics to keep its vocals.
+    max_mode (boolean): suno.com's Max Mode: more compute to keep the song consistent throughout, at a multiple of the song's credits. Set it only when the user asks for Max Mode by name, and only on the songs they ask it for; never turn it on yourself to improve a song. Only for a suno.com user's song on a plan with Max Mode: an API key or `test_mode` returns 400, and a plan without it returns 403.
+    model (string): Generation model label. Omit to use your plan's default. Labels beyond the default are granted per plan: an unknown label returns 400, one your plan does not hold returns 403. `GET /v0/account/usage` lists the labels you may send as `allowed_models`.
+    negative_style (string): Styles to steer away from (e.g. "polka, accordion"). Requires the advanced- controls grant on your plan; sending it without returns 403.
+    style (string): New style or genre tags to apply.
+    title (string): Defaults to the source clip's title.
+    voice_id (string): ID of a voice to use, from POST /v0/voices. A voice always sings, so supplying one keeps the vocals even with no lyrics. The voice must belong to your account and be "ready" — an unknown voice returns 404, one still processing returns 400. Signed in with Suno, it is instead one of your suno.com voices, from GET /v0/voices.
+    workspace_id (string): A workspace to file the new song in, from `GET /v0/workspaces`. Only for a suno.com user's song: an API key or `test_mode` returns 400, and a workspace the user may not add to returns 403.
+
+audio-create  []
+  title: Generate audio
+  Generate audio
+    controls (object): Optional generation-control sliders, each a 0–1 fraction (suno.com shows the same values as 0–100%) but `variety`, a whole number 0–4. Omit a slider to leave the model's own default alone — there is no value that means "no change", so `0` is a real setting, not an unset one. Requires the advanced-controls grant on your plan; sending one without it returns 403, and a value outside 0–1 returns 400.
+    custom_model_id (string): Signed in with Suno only: the `id` of one of your suno.com custom models, from GET /v0/custom-models, to generate on instead of `model`. Sending both is a 400; a model that isn't yours or shared with you is a 404. An API-key account gets a 400. A 403 means the user's suno.com plan doesn't include custom models or the model's base; a 400 that the model isn't ready, has too few training songs, or was built on a retired model version. It can't be sent with `midi_upload_id`.
+    description (string): Natural language description; the AI generates lyrics and style. Simple mode: send it without `lyrics` or `style`.
+    duration (integer): Target length of the generated audio in seconds, 15–360. Omit to let the model choose. A value outside the range returns 400; the result is a target, not a guarantee.
+    duration_guidance (boolean): Size AI-written lyrics to `duration` so short targets produce short songs (on by default when `duration` is set). Only meaningful with `duration` — sending it alone returns 400. Set false to restore length-unaware lyrics; custom `lyrics` are never rewritten either way.
+    duration_strict (boolean): Guarantee the clip never runs longer than `duration` (on by default when `duration` is set): generation is hard-capped at the target, so a song that would overrun is truncated at the cap instead of running long. Combined with the default duration-sized lyrics, most clips end naturally before the cap; a clip that does hit the cap ends abruptly rather than with an outro. Set false to keep `duration` as a soft target the model may overshoot. Only meaningful with `duration` — sending it alone returns 400.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    instrumental (boolean) default false: Generate an instrumental with no vocals. A voice_id always sings, so it takes precedence over this flag.
+    lyrics (string): Custom lyrics for the audio. Custom mode; not valid with `description` unless `instrumental` is `true`.
+    max_mode (boolean): suno.com's Max Mode: more compute to keep the song consistent throughout, at a multiple of the song's credits. Set it only when the user asks for Max Mode by name, and only on the songs they ask it for; never turn it on yourself to improve a song. Needs `lyrics` or `style`; with only a `description` it returns 400. Only for a suno.com user's song on a plan with Max Mode: an API key or `test_mode` returns 400, and a plan without it returns 403.
+    midi_upload_id (string): A MIDI score for the song to play, from midi-upload-complete (`POST /v0/midi/uploads`). Say how to use it in `description`, e.g. "a synthwave track that plays my melody", or send the score alone to have the song written from it; simple mode only, so no `lyrics` or `style`. Needs `model` `v6-wild`, which is the default with a score; any other model returns 400. It counts as one of `reference_audio_ids`' 10. As on suno.com, the song stays `queued` until a copyright check on the score passes, so it never streams early; a match fails it uncharged. Only for a suno.com user's song: an API key or `test_mode` returns 400.
+    model (string): Generation model label. Omit to use your plan's default. Labels beyond the default are granted per plan: an unknown label returns 400, one your plan does not hold returns 403. `GET /v0/account/usage` lists the labels you may send as `allowed_models`. If the user hasn't picked one, tell them which label you're sending, or that their default applies.
+    negative_style (string): Styles to steer away from (e.g. "polka, accordion"). Only valid alongside caller-supplied tags — sending it with `description` returns 400, since there are no tags of your own to steer. Requires the advanced-controls grant on your plan; sending it without returns 403.
+    reference_audio_ids (array): Up to 10 suno.com songs for the AI to work from. Use it to sample or chop a song, remaster it, cover it in a new style, mash songs up, pull out or drop a stem (an instrumental, an a cappella, the drums), take inspiration from a song, or edit one: change a few words or lines of its lyrics, redo a time range, add or cut a section, or add or drop an instrument. A small edit keeps the rest of the song's own audio; changing words in more than 5 places re-sings the whole song as a cover. For an edit, pass just that song and send no `duration`, `instrumental` or `vocal_gender`, which make the song regenerate whole. Say what to do in `description`, naming the songs by title, e.g. "chop the vocal hook from Sunrise into a lo-fi beat" or "in Sunrise, change 'the light is gone' to 'the light came home'"; never put an id or link in `description`. Simple mode only, so no `lyrics` or `style`. Ids come from `GET /v0/library` (and its search and liked lists), a playlist, or a song made earlier; each must be finished, and the user's own or one suno.com lets them remix (else 403, or 404 if they can't see it). Only for a suno.com user's song: an API key or `test_mode` returns 400.
+    style (string): Genre and style tags (e.g. "jazz melancholic"). Not valid with `description`.
+    title (string)
+    vocal_gender (string) one of "male", "female": Force the gender of the generated vocals. Omit to let the model choose. A `voice_id` takes precedence — a named voice already has a gender — and any other value returns 400. Requires the advanced-controls grant on your plan; sending it without returns 403.
+    voice_id (string): ID of a voice to use, from POST /v0/voices. A voice always sings, so supplying one overrides instrumental. The voice must belong to your account and be "ready" — an unknown voice returns 404, one still processing returns 400. Signed in with Suno, it is instead one of your suno.com voices, from GET /v0/voices.
+    workspace_id (string): A workspace to file the new song in, from `GET /v0/workspaces`. Only for a suno.com user's song: an API key or `test_mode` returns 400, and a workspace the user may not add to returns 403.
+
+audio-download  []
+  title: Download audio
+  Download audio
+    confirm (boolean) default false: Spend a download credit if the song needs one. Send only after the user approves a `requires_credit` answer.
+    format (string) one of "mp3", "wav" default "mp3"
+    id *required* (string): Audio clip ID.
+
+audio-edit  [destructive, open-world]
+  title: Edit a song
+  Edit a song
+    caption (string): The song's description on its suno.com page. An empty string clears it.
+    id *required* (string): Audio clip ID.
+    lyrics (string)
+    title (string)
+
+audio-extensions-create  []
+  title: Create an extension
+  Create an extension
+    continue_at *required* (number): Seconds into the source clip to continue from.
+    controls (object): Optional generation-control sliders, each a 0–1 fraction (suno.com shows the same values as 0–100%) but `variety`, a whole number 0–4. Omit a slider to leave the model's own default alone — there is no value that means "no change", so `0` is a real setting, not an unset one. Requires the advanced-controls grant on your plan; sending one without it returns 403, and a value outside 0–1 returns 400.
+    custom_model_id (string): Signed in with Suno only: the `id` of one of your suno.com custom models, from GET /v0/custom-models, to generate on instead of `model`. Sending both is a 400; a model that isn't yours or shared with you is a 404. An API-key account gets a 400. A 403 means the user's suno.com plan doesn't include custom models or the model's base; a 400 that the model isn't ready, has too few training songs, or was built on a retired model version.
+    duration (integer): Target length of the generated audio in seconds, 15–360. Omit to let the model choose. A value outside the range returns 400; the result is a target, not a guarantee.
+    id *required* (string): Audio clip ID.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    instrumental (boolean): Force a vocal-free continuation. Omitted, the extension matches the source: a source with vocals keeps singing, an instrumental source stays instrumental. A voice_id always sings, so it takes precedence over this flag.
+    lyrics (string): Lyrics for the continuation. Omit to let the model continue the source's lyrics.
+    max_mode (boolean): suno.com's Max Mode: more compute to keep the song consistent throughout, at a multiple of the song's credits. Set it only when the user asks for Max Mode by name, and only on the songs they ask it for; never turn it on yourself to improve a song. Only for a suno.com user's song on a plan with Max Mode: an API key or `test_mode` returns 400, and a plan without it returns 403.
+    model (string): Generation model label. Omit to use your plan's default. Labels beyond the default are granted per plan: an unknown label returns 400, one your plan does not hold returns 403. `GET /v0/account/usage` lists the labels you may send as `allowed_models`.
+    negative_style (string): Styles to steer away from (e.g. "polka, accordion"). Requires the advanced- controls grant on your plan; sending it without returns 403.
+    style (string): Style or genre tags for the continuation.
+    title (string): Defaults to the source clip's title.
+    voice_id (string): ID of a voice to sing the continuation. Supplying one implies vocals, so it overrides an instrumental source. The voice must belong to your account and be "ready" — an unknown voice returns 404, one still processing returns 400. Signed in with Suno, it is instead one of your suno.com voices, from GET /v0/voices.
+    workspace_id (string): A workspace to file the new song in, from `GET /v0/workspaces`. Only for a suno.com user's song: an API key or `test_mode` returns 400, and a workspace the user may not add to returns 403.
+
+audio-full-song  []
+  title: Get the whole song
+  Get the whole song
+    id *required* (string): Audio clip ID.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+
+audio-like  [destructive]
+  title: Like or dislike a song
+  Like or dislike a song
+    dislike (boolean) default false: Dislike the song instead of liking it.
+    id *required* (string): Audio clip ID.
+
+audio-listen  []
+  title: Ask about audio
+  Ask about audio
+    id *required* (string): Audio clip ID.
+    question *required* (string): What to ask about the audio. Name the fields you want when asking for JSON.
+
+audio-listen-wait  [read-only, idempotent]
+  title: Wait for an answer about audio
+  Wait for an answer about audio
+    id *required* (string): The listen id listenToAudio returned.
+
+audio-lyrics-alignment  [read-only, idempotent]
+  title: Retrieve lyric alignment
+  Retrieve lyric alignment
+    id *required* (string): Audio clip ID.
+
+audio-mashups-create  []
+  title: Create a mashup
+  Create a mashup
+    additional_audio_id *required* (string): Audio clip ID to blend with the source clip.
+    controls (object): Optional generation-control sliders, each a 0–1 fraction (suno.com shows the same values as 0–100%) but `variety`, a whole number 0–4. Omit a slider to leave the model's own default alone — there is no value that means "no change", so `0` is a real setting, not an unset one. Requires the advanced-controls grant on your plan; sending one without it returns 403, and a value outside 0–1 returns 400.
+    custom_model_id (string): Signed in with Suno only: the `id` of one of your suno.com custom models, from GET /v0/custom-models, to generate on instead of `model`. Sending both is a 400; a model that isn't yours or shared with you is a 404. An API-key account gets a 400. A 403 means the user's suno.com plan doesn't include custom models or the model's base; a 400 that the model isn't ready, has too few training songs, or was built on a retired model version.
+    duration (integer): Target length of the generated audio in seconds, 15–360. Omit to let the model choose. A value outside the range returns 400; the result is a target, not a guarantee.
+    id *required* (string): Audio clip ID.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    lyrics (string)
+    max_mode (boolean): suno.com's Max Mode: more compute to keep the song consistent throughout, at a multiple of the song's credits. Set it only when the user asks for Max Mode by name, and only on the songs they ask it for; never turn it on yourself to improve a song. Only for a suno.com user's song on a plan with Max Mode: an API key or `test_mode` returns 400, and a plan without it returns 403.
+    model (string): Generation model label. Omit to use your plan's default. Labels beyond the default are granted per plan: an unknown label returns 400, one your plan does not hold returns 403. `GET /v0/account/usage` lists the labels you may send as `allowed_models`.
+    negative_style (string): Styles to steer away from (e.g. "polka, accordion"). Requires the advanced- controls grant on your plan; sending it without returns 403.
+    style (string): Style or genre tags.
+    title (string)
+    workspace_id (string): A workspace to file the new song in, from `GET /v0/workspaces`. Only for a suno.com user's song: an API key or `test_mode` returns 400, and a workspace the user may not add to returns 403.
+
+audio-midi  []
+  title: Transcribe audio to MIDI
+  Transcribe audio to MIDI
+    id *required* (string): Audio clip ID.
+
+audio-retrieve  [read-only, idempotent]
+  title: Retrieve audio
+  Retrieve audio
+    id *required* (string): Audio clip ID.
+
+audio-settings  [destructive, open-world]
+  title: Publish, unpublish, or allow or stop remixing of a song
+  Publish, unpublish, or allow or stop remixing of a song
+    can_remix (boolean): Whether other users may cover, extend or mash up the song.
+    id *required* (string): Audio clip ID.
+    visibility (string) one of "public", "private": `public` publishes the song, as suno.com's publish button does: anyone can find it on the user's profile and in search. `private` unpublishes it. Set it only when the user asked to.
+
+audio-stems-create  []
+  title: Separate audio into stems
+  Separate audio into stems
+    id *required* (string): Audio clip ID.
+    idempotency_key (string): Opaque key for safely retrying the split. Reusing it for another source or mode returns `409` `idempotency_key_reused`; a retry while the first request is still running returns `409` `idempotency_in_progress`, so retry with the same key.
+    mode *required* (string) one of "two", "twelve": `two`: two takes of a vocals stem and an instrumental stem. `twelve`: two takes of 12 stems. Both as suno.com's Get Stems makes them.
+
+audio-stems-retrieve  [read-only, idempotent]
+  title: Retrieve stems
+  Retrieve stems
+    group_id *required* (string): The `id` the stem split returned.
+    id *required* (string): Audio clip ID.
+
+audio-unlike  [destructive]
+  title: Unlike a song
+  Unlike a song
+    id *required* (string): Audio clip ID.
+
+audio-upload-complete  []
+  title: Complete an upload
+  Complete an upload
+    id *required* (string): Upload session ID, from POST /v0/audio/upload-sessions.
+    title (string): Optional display title, replacing the one the session was created with.
+
+audio-upload-create  []
+  title: Start an upload
+  Start an upload
+    file (object): The audio file the user attached in this chat. Pass the attachment
+    title (string): Optional display title. Pass the file's name if you know it.
+
+audio-wait  [read-only, idempotent]
+  title: Wait for audio
+  Wait for an audio clip to become playable
+    id (string): Audio clip ID returned by a creation tool.
+    ids (array): Every clip ID a creation returned in `clip_ids`, instead of `id`. At most 12 per call: for more, call audio-wait again with the rest.
+    until (string) one of "playable", "complete" default "playable": `playable` returns once the clip is streaming; `complete` waits for the finished file.
+
+characters-list  [read-only, idempotent]
+  title: List the user's characters
+  List the user's characters
+    presets (boolean): Add Suno's preset characters and backgrounds.
+  returns fields ["characters", "preset_backgrounds", "preset_characters", "presets_unread"]
+
+characters-save  []
+  title: Save an image as a character
+  Save an image as a character
+    id *required* (string): The image's `asset_id`.
+  returns fields ["asset_id", "height", "thumbnail_url", "used_at", "width"]
+
+custom-models-list  [read-only, idempotent]
+  title: List suno.com custom models
+  List suno.com custom models
+    collection (string) one of "own", "shared" default "own"
+    cursor (string): The `next_cursor` of the previous page.
+    limit (integer) default 20
+    query (string): Text the model's name contains, searched within `collection`.
+
+image-create  []
+  title: Create an image
+  Create an image
+    aspect (string) one of "1:1", "9:16", "16:9": The image's shape; the model's first (1:1) when absent.
+    dry_run (boolean): True prices this exact request in Visuals credits and answers with a quote, starting nothing and spending nothing. Only a real call checks the model's aspects, prompt length and inputs, so it can still refuse a quoted request.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    model (string): An image model from visuals-models; `image-4` (Max) when absent.
+    prompt *required* (string): What the image shows.
+    sequence_id (string): The Sequence `shot_id` belongs to.
+    shot_id (string): A Sequence shot to make the image for. The first image to finish lands in the shot and holds for its length, as a keyframe of the animatic. Whatever the shot showed before stays in the user's library, and sequence-update can put it back. Needs `sequence_id`.
+  returns fields []
+
+library-liked  [read-only, idempotent, open-world]
+  title: List liked suno.com songs
+  List liked suno.com songs
+    cursor (string): The `next_cursor` of the previous page.
+    limit (integer) default 10
+
+library-list  [read-only, idempotent]
+  title: List suno.com songs
+  List suno.com songs
+    cursor (string): The `next_cursor` of the previous page.
+    downloaded (boolean) default false: Only songs the user has downloaded, or exported from Studio.
+    liked (boolean) default false: Only the user's own songs they have liked.
+    limit (integer) default 10
+    origin (string) one of "upload", "cover", "extension", "remaster": Only songs made this way, as My Songs' type filter names it.
+    visibility (string) one of "public", "private": Only public songs, or only private ones.
+    workspace_id (string): Only the user's own songs filed in this workspace, from workspaces-list. Collaborators' songs in a shared workspace are not listed.
+
+library-search  [read-only, idempotent]
+  title: Search suno.com songs
+  Search suno.com songs
+    cursor (string): The `next_cursor` of the previous page.
+    downloaded (boolean) default false: Only songs the user has downloaded, or exported from Studio.
+    liked (boolean) default false: Only the user's own songs they have liked.
+    limit (integer) default 10
+    origin (string) one of "upload", "cover", "extension", "remaster": Only songs made this way, as My Songs' type filter names it.
+    query (string): Text the song's title or style contains.
+    visibility (string) one of "public", "private": Only public songs, or only private ones.
+    workspace_id (string): Only the user's own songs filed in this workspace, from workspaces-list. Collaborators' songs in a shared workspace are not listed.
+
+midi-upload-complete  []
+  title: Finish uploading a MIDI file
+  Finish uploading a MIDI file
+    id *required* (string): The upload's `midi_upload_id`.
+
+midi-upload-create  []
+  title: Start uploading a MIDI file
+  Start uploading a MIDI file
+    file (object): The MIDI file the user attached in this chat. Pass the attachment itself;
+
+playlists-add-clips  [open-world]
+  title: Add songs to a playlist
+  Add songs to a playlist
+    clip_ids *required* (array)
+    id *required* (string): Playlist ID.
+
+playlists-create  [open-world]
+  title: Create a playlist
+  Create a playlist
+    description (string)
+    name *required* (string)
+    visibility (string) one of "public", "private" default "private"
+
+playlists-list  [read-only, idempotent]
+  title: List playlists
+  List playlists
+    cursor (string)
+    limit (integer) default 25
+    query (string): Text the playlist's name contains, ignoring case.
+
+playlists-list-clips  [read-only, idempotent, open-world]
+  title: List the songs in a playlist
+  List the songs in a playlist
+    cursor (string): The `next_cursor` of the previous page.
+    id *required* (string): Playlist ID, from playlists-list.
+    limit (integer) default 10
+
+playlists-remove-clips  [destructive, open-world]
+  title: Remove songs from a playlist
+  Remove songs from a playlist
+    clip_ids *required* (array)
+    id *required* (string): Playlist ID.
+
+sequence-create  []
+  title: Start a music video Sequence
+  Start a music video Sequence
+    aspect (string) one of "1:1", "9:16", "16:9": The video's shape; the first clip's when absent.
+    characters (array): The performers and characters, each named once.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    lyrics (boolean) default false: Burn the song's lyrics in as they are sung. Needs `song_id`.
+    sets (array): The places, each named once.
+    shots *required* (array): The shots in the order they play.
+    song_id (string): The suno.com song (audio clip ID) the Sequence plays.
+    song_start_s (number): Where in the song the first shot starts, in seconds; 0 when absent.
+    style (object): The Sequence's style, any JSON object, such as `{look, palette, rules}`. Kept as sent; with the characters, sets and shot notes it holds at most 32 KB.
+    title (string): The Sequence's name on suno.com, and what sequence-list's `query` matches; `Music video` when absent.
+  returns fields ["aspect", "characters", "duration_s", "editor_url", "lyrics", "progress", "project_id", "sequence_id", "sets", "shots", "song_id", "song_start_s", "style", "title"]
+
+sequence-export  []
+  title: Export a Sequence
+  Export a Sequence
+    id *required* (string): The `sequence_id`.
+  returns fields ["assets", "created_at", "editor_url", "error", "failure_reason", "first_frame_asset_id", "hint", "id", "last_frame_asset_id", "model", "prompt", "sequence_id", "shot_id", "status", "visuals_credits_remaining"]
+
+sequence-generate  []
+  title: Make keyframes or clips for several shots at once
+  Make keyframes or clips for several shots at once
+    aspect (string) one of "1:1", "9:16", "16:9": The shape; the Sequence's when absent.
+    dry_run (boolean): True prices every shot of this exact batch in Visuals credits and answers with a quote, starting nothing and spending nothing. Only a real call checks the model's aspects, prompt length and inputs, so it can still refuse a quoted shot.
+    id *required* (string): The `sequence_id`.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    model (string): An image model for keyframes or a video model for clips, from visuals-models; image-4 for keyframes and the task's default for clips when absent. A clip for a shot citing characters or a set with no keyframe is reference_to_video, refused unless you name a model that serves it, so make the shot's keyframe first.
+    resolution (string): For clips, one of the model's `resolutions` from visuals-models; its default when absent.
+    shots *required* (array)
+    step *required* (string) one of "keyframes", "clips": `keyframes`: each shot's opening image. `clips`: each shot's video.
+  returns fields []
+
+sequence-get  [read-only, idempotent]
+  title: Read a Sequence
+  Read a Sequence
+    id *required* (string): The `sequence_id`.
+    view (string) one of "full", "summary" default "full": `summary` answers each shot's `shot_id`, `shot_number`, `start_s`, `duration_s`, `song_start_s`, `status`, `media_type`, `asset_id`, `generation_id`, `label`, and on `failed` its `failure_reason` and `hint`, with `progress`, leaving out the style, characters, sets, notes and takes. Use it to check where a long Sequence stands; the default `full` answers everything.
+  returns fields []
+
+sequence-list  [read-only, idempotent]
+  title: List the user's Sequences
+  List the user's Sequences
+    cursor (string): The previous page's `cursor`.
+    limit (integer): Sequences to read for this page, 1 to 20; 20 when absent.
+    query (string): Only the Sequences whose title holds this, ignoring case.
+  returns fields ["cursor", "sequences"]
+
+sequence-update  [destructive]
+  title: Update a Sequence
+  Update a Sequence
+    characters (array): Each replaces the character of its name, or adds one.
+    id *required* (string): The `sequence_id`.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    ops (array): Timeline edits, applied in order after `shots`, each on the shots as the ops before it left them. `move` puts `shot_id` after `after_shot_id` (omit it for the start);
+    sets (array): Each replaces the set of its name, or adds one.
+    shots (array)
+    style (object): Merged into the style by key, so send only the keys that change; a key set to `null` is deleted.
+    view (string) one of "full", "changed" default "full": `changed` answers only the shots this call added or changed (a shot an op moved counts), the `deleted_shot_ids`, and the `rev` it saved, leaving out the style, characters, sets and every other shot. The default `full` answers the whole Sequence, as sequence-get does. A retry of a call that already landed answers the whole Sequence either way.
+  returns fields ["deleted_shot_ids", "duration_s", "progress", "rev", "sequence_id", "shots"]
+
+sounds-create  []
+  title: Generate a sound
+  Generate a sound
+    description *required* (string): What the sound is, e.g. "rain on a tin roof" or "boom bap drums".
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    key (string) one of "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "Cm", "C#m", "Dm", "D#m", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "A#m", "Bm": Musical key, major or minor. Omit to let the model choose.
+    loop (boolean) default false: Make a seamless loop rather than a one-shot.
+    tempo (integer): Beats per minute. Omit to let the model choose.
+    title (string): Defaults to the description.
+
+speech-create  []
+  title: Generate speech
+  Generate speech
+    backing_music (boolean) default false: Keep a music bed under the speech. Default is no music at all.
+    duration (integer): Target length of the generated audio in seconds, 15–360. Omit to let the model choose. A value outside the range returns 400; the result is a target, not a guarantee.
+    duration_guidance (boolean): Size AI-written words to `duration` so short targets produce short speech (on by default when `duration` is set). Only meaningful with `duration` — sending it alone returns 400. A `script` is never rewritten either way.
+    duration_strict (boolean): Guarantee the clip never runs longer than `duration` (on by default when `duration` is set): generation is hard-capped at the target, so audio that would overrun is truncated at the cap. Set false to keep `duration` as a soft target. Only meaningful with `duration` — sending it alone returns 400.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    negative_style (string): Styles to steer away from (e.g. "polka, accordion"). Only valid alongside caller-supplied tags — sending it with `prompt` returns 400, since there are no tags of your own to steer. Requires the advanced-controls grant on your plan; sending it without returns 403.
+    prompt (string): What the speech should say; the AI writes the words. Exactly one of `script` or `prompt` is required. The spoken-word instruction shares the engine's prompt budget, so the cap is 2947 characters, or 2887 with `backing_music`.
+    script (string): The words to speak, performed verbatim. Exactly one of `script` or `prompt` is required.
+    style (string): Delivery tags (e.g. "calm narrator, warm"), and the music bed's style when `backing_music` is set. Only valid with `script` — sending it with `prompt` returns 400.
+    title (string)
+    vocal_gender (string) one of "male", "female": Force the gender of the generated vocals. Omit to let the model choose. A `voice_id` takes precedence — a named voice already has a gender — and any other value returns 400. Requires the advanced-controls grant on your plan; sending it without returns 403.
+    voice_id (string): Optional voice ID to speak in. Choose from the preset voices listed in the Quickstart, or, if your plan includes voice cloning, one of your own voices. The voice must belong to your account and be "ready" — an unknown voice returns 404, one still processing returns 400. Signed in with Suno, it is instead one of your suno.com voices, from GET /v0/voices.
+    workspace_id (string): A workspace to file the new clip in, from `GET /v0/workspaces`. Only for a suno.com user's clip: an API key or `test_mode` returns 400, and a workspace the user may not add to returns 403.
+
+video-assemble  []
+  title: Assemble a music video
+  Assemble a music video
+    aspect (string) one of "1:1", "9:16", "16:9": The video's shape; the first clip's when absent.
+    clips *required* (array): Ready video clips and stills, in the order they play.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    lyrics (boolean) default false: Burn the song's lyrics in as they are sung.
+    song_id *required* (string): The suno.com song (audio clip ID) the video plays.
+    song_start_s (number): Where in the song the video starts, in seconds; 0 when absent.
+  returns fields ["assets", "created_at", "editor_url", "error", "failure_reason", "first_frame_asset_id", "hint", "id", "last_frame_asset_id", "model", "prompt", "sequence_id", "shot_id", "status", "visuals_credits_remaining"]
+
+video-create  []
+  title: Create a video clip
+  Create a video clip
+    aspect (string) one of "1:1", "9:16", "16:9": The clip's shape; 9:16 when absent.
+    dry_run (boolean): True prices this exact request in Visuals credits and answers with a quote, starting nothing and spending nothing. Only a real call checks the model's aspects, prompt length and inputs, so it can still refuse a quoted request.
+    duration_s (integer): The clip's length in seconds; 5 when absent.
+    first_frame_asset_id (string): An image for the clip to open on, an `asset_id` from image-create, visuals-library or an upload, or a preset's `ref` from characters-list. For a Sequence shot it replaces the shot's characters and set references, which the image already shows.
+    idempotency_key (string): Opaque key for safely retrying a creation request. Keys contain 1–255 bytes,
+    last_frame_asset_id (string): An image for the clip to end on. Needs `first_frame_asset_id`.
+    lip_sync (boolean): False asks that no one on screen sing or mouth the words. Absent or true, people on screen often mouth along to `song_id`. Needs `song_id`.
+    model (string): A video model from visuals-models; the task's default when absent.
+    prompt *required* (string): What happens in the clip, and how the camera moves.
+    resolution (string): One of the model's `resolutions` from visuals-models; its default when absent. Higher costs more credits a second.
+    sequence_id (string): The Sequence `shot_id` belongs to.
+    shot_id (string): A Sequence shot to make the clip for. The first clip to finish lands in the shot, played for the shot's length; `duration_s` defaults to the shortest that covers it, and with `song_id`, `song_start_s` to where the shot plays in the song. Whatever the shot showed before stays in the user's library, and sequence-update can put it back. Needs `sequence_id`.
+    song_id (string): A suno.com song (audio clip ID) to make the clip for.
+    song_start_s (number): Where in `song_id` the clip starts, in seconds; 0 when absent. The clip covers `duration_s` from there.
+  returns fields []
+
+visuals-download  [read-only, idempotent]
+  title: Download an image or video
+  Download an image or video
+    id *required* (string): Asset ID.
+  returns fields ["format", "message", "status", "title", "url"]
+
+visuals-library  [read-only, idempotent]
+  title: List the user's images and videos
+  List the user's images and videos
+    cursor (string): The previous page's `cursor`.
+    liked (boolean): Only generations with a take the user liked.
+    limit (integer): Generations per page, 1 to 50; 20 when absent.
+    media_type (string) one of "image", "video": Only images or only videos.
+    sequence_id (string): Only the generations made for this Sequence's shots.
+    song_id (string): Only the images and videos made for this Suno song, one job per asset.
+  returns fields ["cursor", "jobs"]
+
+visuals-models  [read-only, idempotent]
+  title: List image and video models
+  List image and video models
+  returns fields ["defaults", "models"]
+
+visuals-show  [read-only, idempotent]
+  title: Show images
+  Show images
+    at (string): Up to 4 comma-separated seconds from the start to show one video's frames at, such as `6.5,7.2`; `ids` must then be that video's id alone.
+    ids (string): Up to 10 ready image or video `asset_id`s or `preset:<id>` refs, comma-separated.
+  returns fields ["images", "note", "refused"]
+
+visuals-upload-complete  []
+  title: Finish uploading an image or video
+  Finish uploading an image or video
+    id *required* (string): The upload's `asset_id`.
+  returns fields ["assets", "created_at", "editor_url", "error", "failure_reason", "first_frame_asset_id", "hint", "id", "last_frame_asset_id", "model", "prompt", "sequence_id", "shot_id", "status", "visuals_credits_remaining"]
+
+visuals-upload-consent  []
+  title: Accept Suno's upload notice
+  Accept Suno's upload notice
+    decisions *required* (array): One answer per section shown.
+
+visuals-upload-create  []
+  title: Start uploading an image or video
+  Start uploading an image or video
+    bytes (integer): The file's size, if known; over the limit is refused here.
+    content_type (string) one of "image/jpeg", "image/png", "image/webp", "image/bmp", "video/mp4", "video/quicktime", "video/webm", "video/x-msvideo", "video/x-matroska", "video/x-ms-wmv": The file's MIME type, `image/jpeg` if omitted. Omit it when the user will pick the file in the uploader, which asks again for the type they pick.
+    file (object): The image the user attached in this chat. Pass the attachment itself; the
+  returns fields []
+
+visuals-wait  [read-only, idempotent]
+  title: Wait for images and videos
+  Wait for images and videos
+    ids (string): Up to 8 generation or render ids, comma-separated.
+    view (string) one of "full", "summary" default "full": `summary` answers each job's ids, `status`, `model`, `sequence_id`, `shot_id` and its takes' `asset_id`, `status`, `media_type`, `duration_s` and `label`, leaving out the prompt, frames and files. Use it to wait on takes you already prompted; the default `full` answers everything.
+  returns fields ["jobs", "retry_after_seconds", "status"]
+
+voices-list  [read-only, idempotent]
+  title: List suno.com voices
+  List suno.com voices
+    collection (string) one of "own", "loved" default "own"
+    cursor (string): The `next_cursor` of the previous page.
+    limit (integer) default 20
+    query (string): Text the voice's name contains, searched within `collection`, or a voice's id, which finds the user's own voice or any public one they may sing in.
+
+voices-start  [read-only, idempotent]
+  title: Start creating a voice
+  Start creating a voice
+
+workspaces-create  []
+  title: Create a workspace
+  Create a workspace
+    description (string)
+    name *required* (string)
+
+workspaces-list  [read-only, idempotent]
+  title: List workspaces
+  List workspaces
+    cursor (string)
+    query (string): Text the workspace's name contains, ignoring case.
+
+workspaces-update-clips  [destructive]
+  title: File songs in a workspace
+  File songs in a workspace
+    add (array)
+    id *required* (string): Workspace ID.
+    remove (array)
+

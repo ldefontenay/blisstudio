@@ -1,0 +1,35 @@
+# Build output
+/target/
+spike/*/target/
+
+# Secrets and local state: never commit
+auth.bin
+*.token
+tokens*.json
+blisstudio.conf
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+blisstudio.log
+
+# Real Suno replies, songs and stems used during development
+/test-data/
+*.part
+*.mp3
+*.m4a
+*.opus
+*.ogg
+*.wav
+*.aac
+*.mid
+*.mp4
+
+# Editor and OS clutter
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Release announcement drafts, private
+release-drafts.txt
