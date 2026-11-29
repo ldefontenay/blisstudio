@@ -1,0 +1,198 @@
+BlisStudio milestone 2 test: playing, downloading, lists, details, likes
+
+This BlisStudio plays songs that have been downloaded once, downloads songs
+when you ask, and shows your liked songs, downloaded songs, playlists and
+workspaces. It finds songs, shows a song's details and lyrics, and likes
+songs.
+
+Nothing in this test spends a credit unless you choose to, in step 17,
+which says so first. Your probe songs from 29 November are the ones already
+downloaded, so they play and download again at no cost.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: STARTING
+
+1. Close BlisStudio if it is open. Press Windows+R, paste this, and press
+   Enter:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Expected: "Signed in as (your name). 221 songs in your library." (or
+   however many), and focus on the list.
+   What did you hear?
+
+ANSWER:
+
+2. Arrow down to "BlisStudio probe v1". Expected: it ends with
+   "downloaded". Do other songs say "downloaded"? Is that the right word?
+   (Log entry 3, question 2, asks the same.)
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: THE PLAY WINDOW
+
+3. On "BlisStudio probe v1", press Enter.
+   Expected: the Play window opens, quietly, and the song starts after a
+   moment. JAWS says nothing, or only "Please wait".
+   What happened, and how long did it take to start?
+
+ANSWER:
+
+4. Press Enter to pause. Expected: "Paused at 0:05 of 0:30" or similar.
+   Press Enter again. Expected: "Playing from ...".
+
+ANSWER:
+
+5. Press Left and Right arrows while it plays, then while paused.
+   Expected: while playing, only the sound moves; paused, the time is said.
+
+ANSWER:
+
+6. Press T. Expected: where it is, and "playing" or "paused".
+   Press Up and Down arrows. Expected: "Volume 95 percent" and so on.
+   Press Shift+Up. Expected: "1.25 times as fast". Shift+Down back to
+   "Normal speed".
+
+ANSWER:
+
+7. Press Home, then End. Expected: "At the start.", then "10 seconds from
+   the end, 0:20."
+
+ANSWER:
+
+8. Let the song play to the end.
+   Expected: if no other song here can be played, "Reached the end. Play or
+   pause starts again from the beginning; Escape closes."
+   If another can be played, it starts by itself, and its name is said.
+   What happened?
+
+ANSWER:
+
+9. Press Page Down, then Page Up.
+   Expected: the next or previous song that can be played here, or "This is
+   the last song here that can be played in BlisStudio."
+
+ANSWER:
+
+10. Tab through the window: Play or pause, Back 10 seconds, Forward 10
+    seconds, Where playing is, Keys, Close. Is anything badly named?
+
+ANSWER:
+
+11. Press Escape. Expected: the Play window closes, the sound stops, and
+    focus is back on the song in the list.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: A SONG THAT HAS NOT BEEN DOWNLOADED
+
+12. Choose "BlisStudio probe v2", or any song that does not say
+    "downloaded", and press Enter.
+    Expected: its page opens on suno.com, and BlisStudio says "(title) has
+    not been downloaded, so it opens on suno.com."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: THE SHOW BOX AND FIND
+
+13. Press Alt+W. Expected: "Show: My songs, combo box". Arrow down slowly:
+    Liked songs, Downloaded songs, then your two playlists and two
+    workspaces, each with how many songs. Stop on one and wait a second.
+    Expected: "Fetching ... from Suno", then what it holds, such as
+    "Playlist (name): 8 songs."
+    Did the list follow? Was anything fetched too soon while you were still
+    arrowing?
+
+ANSWER:
+
+14. Press Alt+L. Expected: the list's label says which list it is, such as
+    "List, Liked songs, newest first".
+
+ANSWER:
+
+15. Press Ctrl+F. Type a word from one of your styles, such as "acoustic",
+    and press Enter.
+    Expected: "(number) songs found for acoustic." and the list holds them.
+    The Show box now ends with "Songs found for acoustic".
+    Try Ctrl+F again with nothing typed, and press Enter.
+    Expected: you are told to type some words, and focus stays in the box.
+    Press Escape. Expected: "Not searched."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: DETAILS AND LIKES
+
+16. Go back to My songs with the Show box. On any song, press Alt+Enter.
+    Expected: a window headed "Song details", with the title, style,
+    length, date, model, who can see it, plays, likes, and the lyrics.
+    Read it with the arrow keys, then press Escape.
+    Is it what you would want to know? Anything missing or in the wrong
+    order?
+
+ANSWER:
+
+17. On a song you do not like, press Ctrl+L. Expected: a short sound and
+    "Liked (title)." The song now ends with "liked". Press Ctrl+L again.
+    Expected: "No longer liking (title)." Check the Song menu: it says
+    Like or Unlike to match the song.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 6: DOWNLOADING
+
+18. On "BlisStudio probe v1", which has been downloaded before, press
+    Ctrl+D. Expected: no question, then a rising sound and "Downloaded
+    BlisStudio probe v1, as BlisStudio probe.mp3 in (your Music folder)
+    \BlisStudio." Check the file is there and plays.
+
+ANSWER:
+
+19. ONLY IF YOU ARE HAPPY TO SPEND ONE DOWNLOAD CREDIT: on a song that does
+    not say "downloaded", press Ctrl+D.
+    Expected: a sound, then a question saying it uses one of your (number)
+    download credits, with Not now first. Choose Download.
+    Expected: "Downloaded ...", and the song now says "downloaded" and
+    plays with Enter in BlisStudio.
+    If you would rather not spend a credit, press Ctrl+D on such a song and
+    choose Not now. Expected: "Not downloaded. No credit was used."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 7: OPTIONS AND HELP
+
+20. Open the Options menu. Expected: "Play the next song at the end",
+    ticked. Choose it. Expected: "At the end of a song, playing stops."
+    Choose it again to turn it back on.
+
+ANSWER:
+
+21. Press F1. Expected: the guide now has Playing a song, Downloading and
+    More about a song. Does it read well?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

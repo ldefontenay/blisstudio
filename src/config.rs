@@ -36,6 +36,9 @@ pub struct Config {
     /// A new song starts playing as soon as it can be heard (log entry 1,
     /// the user's choice that this be a setting).
     pub play_new_songs: bool,
+    /// At the end of a song, the Play window goes on to the next one in
+    /// the list that can be played.
+    pub play_next: bool,
 }
 
 impl Default for Config {
@@ -45,6 +48,7 @@ impl Default for Config {
             sounds: true,
             sound_volume: Volume::Quiet,
             play_new_songs: false,
+            play_next: true,
         }
     }
 }
@@ -83,6 +87,7 @@ impl Config {
                     .map(|v| c.sound_volume = v.0)
                     .is_some(),
                 "play_new_songs" => set_bool(&mut c.play_new_songs, value),
+                "play_next" => set_bool(&mut c.play_next, value),
                 _ => {
                     problems.push(format!(
                         "Line {}: \"{key}\" is not a BlisStudio setting, so it was ignored.",
@@ -119,11 +124,15 @@ impl Config {
              sound_volume = {}\n\
              \n\
              # Start playing a new song as soon as it can be heard.\n\
-             play_new_songs = {}\n",
+             play_new_songs = {}\n\
+             \n\
+             # At the end of a song, go on to the next one in the list.\n\
+             play_next = {}\n",
             self.download_folder.display(),
             yn(self.sounds),
             volume.to_ascii_lowercase(),
             yn(self.play_new_songs),
+            yn(self.play_next),
         )
     }
 
@@ -224,6 +233,7 @@ mod tests {
             sounds: false,
             sound_volume: Volume::Loud,
             play_new_songs: true,
+            play_next: false,
         };
         let (back, problems) = Config::parse(&c.to_text());
         assert!(problems.is_empty(), "{problems:?}");

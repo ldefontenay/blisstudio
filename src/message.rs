@@ -43,6 +43,11 @@ pub fn about(owner: HWND, text: &str) {
     show(owner, text, MB_ICONINFORMATION, ABOUT_HEADING);
 }
 
+/// A song's details and lyrics, to read with the arrow keys.
+pub fn details(owner: HWND, text: &str) {
+    show(owner, text, MB_OK, "&Song details:");
+}
+
 struct Shown {
     heading: Vec<u16>,
     body: Vec<u16>,

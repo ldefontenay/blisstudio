@@ -2,6 +2,83 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 3 — Milestone 2: playing, downloading, lists, details, likes (2026-11-29)
+
+### Done from your answers in entry 2
+
+- Songs of one title side by side now read "v1", "v2" after the title. v1 is the older.
+- Sign out asks first, with Stay signed in as the safe answer.
+- Your name is in the exe's version information.
+- The note to Suno is yours to send.
+- Playlists: you can now see each playlist's songs in BlisStudio. Making playlists, and adding and
+  removing songs, come in milestone 3. Suno's server has no way to rename or delete a playlist,
+  or to delete a song.
+
+### What there is now
+
+- **The Play window**, VidFetch's, for songs downloaded once. Enter opens it and it starts
+  playing. Same keys as VidFetch, apart from chapters: arrows, Home, End, T, volume, speed, and
+  Page Down and Page Up for the next or previous song that can be played. At the end of a song the
+  next one plays; Options, Play the next song at the end, turns that off.
+- **Any other song** opens on suno.com, without asking, as you wanted. BlisStudio says why:
+  "(title) has not been downloaded, so it opens on suno.com."
+- **Download**, Ctrl+D or the new button. For a song never downloaded, it asks first, says how
+  many download credits you have, and has Not now as the safe answer. A song downloaded before
+  downloads again at no cost, without asking. Files go to Music\BlisStudio under the song's title,
+  written under a temporary name and renamed when whole.
+- **The Show box**, Alt+W, above the list: My songs, Liked songs, Downloaded songs, each playlist
+  and each workspace, with their counts. The list's label says which list it is, always with L.
+- **Find**, Ctrl+F: songs with those words in their title or style.
+- **Song details**, Alt+Enter: style, length, date, model, who can see it, plays, likes, the
+  description and the lyrics, in a window you read with the arrow keys.
+- **Like**, Ctrl+L, which becomes Unlike on a song you like.
+- Songs downloaded once say "downloaded" in the list.
+
+### What I checked, and what I could not
+
+- 39 automatic tests pass, and clippy finds nothing.
+- With the probe, in a scratch copy, silent, signed in with the probe's sign-in:
+  - the main window reads correctly with the Show box: "Show:, My songs";
+  - BlisStudio found which songs were downloaded, opened the Play window on one of them by
+    itself (a developer setting, as VidFetch has), fetched a fresh link from Suno, and played the
+    30-second song to the end;
+  - the Play window's controls all read correctly.
+- No credits were spent.
+- Untested, as I cannot press keys:
+  - the Show box;
+  - Find, Details, Like and Download;
+  - every key in the Play window;
+  - Page Down to another song;
+  - how it all sounds with JAWS.
+
+  These are in `test-milestone-2.txt`. Downloading a song you have already downloaded costs
+  nothing; the test says which one to use, so no credit is spent unless you choose to.
+
+### Questions
+
+Q1. Only songs downloaded once can be played in BlisStudio. Of your 221 songs, I believe only
+one or two have been downloaded, so nearly all still open on suno.com. Each first download uses a
+download credit, and you have about 26 this month. The browser player agreed in entry 1 (phase 2b)
+would play every song without a credit. Would you like that next, before playlists, or after?
+
+ANSWER:
+
+Q2. In the list, a song that plays in BlisStudio says "downloaded". Is that the right word, or
+would you rather hear something like "plays here"?
+
+ANSWER:
+
+Q3. Downloads are named by the song's title alone, so two versions of one song become
+"Bubu-Bubu.mp3" and "Bubu-Bubu (2).mp3". Would "Bubu-Bubu v1.mp3" and "Bubu-Bubu v2.mp3" be better?
+That needs a little more work, as the v-number depends on the list it was chosen from.
+
+ANSWER:
+
+Q4. The Play window always starts a song from the beginning. VidFetch carries on where you
+stopped. For songs, I thought starting from the beginning was more natural. Is it?
+
+ANSWER:
+
 ## Entry 2 — Phase 1 built: sign-in, your library, credits (2026-11-29)
 
 ### What there is

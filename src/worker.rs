@@ -7,9 +7,11 @@
 //! window drains the queue on its own thread, which is the only thread that
 //! touches windows.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use tokio::io::AsyncWriteExt;
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
@@ -18,29 +20,62 @@ use crate::cancel::Cancel;
 use crate::error::Error;
 use crate::mcp::Client;
 use crate::sound::Sound;
-use crate::suno::{self, Me, Song, Usage};
+use crate::suno::{self, Group, Link, Me, Song, Usage, View};
 
 /// Posted to the window when events are waiting in the queue.
 pub const WM_APP_EVENTS: u32 = WM_APP + 10;
 
-/// The most pages of songs one refresh fetches: 2,000 songs.
+/// The most pages of songs one list fetches: 2,000 songs.
 const MOST_PAGES: usize = 40;
 
+/// Where a link to play is sent: the link, or why there is none, in words.
+pub type LinkReply = std::sync::mpsc::Sender<Result<String, String>>;
+
+// A song is a few hundred bytes, and commands are few: not worth a box.
+#[allow(clippy::large_enum_variant)]
 pub enum Command {
-    /// Connect with the saved sign-in, then fetch the account and library.
+    /// Connect with the saved sign-in, then fetch the account, the user's
+    /// songs, their playlists and workspaces, and which songs can be played.
     Start,
-    /// Sign in through the browser, then fetch the account and library.
+    /// Sign in through the browser, then as Start.
     SignIn,
     SignOut,
     /// The plan and credits. `asked` when the user chose it, so it is heard.
     Account {
         asked: bool,
     },
-    Library {
-        asked: bool,
-    },
     /// The page on suno.com where more credits are bought.
     MoreCredits,
+    /// The songs in a view. `list` is the window's count of lists asked for,
+    /// so pages of a list no longer wanted are left alone.
+    Show {
+        view: View,
+        list: u64,
+        asked: bool,
+    },
+    /// The playlists and workspaces, for the Show box.
+    Groups,
+    /// A link to play the song, without spending anything.
+    Link {
+        id: String,
+        reply: LinkReply,
+    },
+    /// Download the song into `folder`. Without `spend`, a song that needs a
+    /// download credit is not downloaded, and the window asks.
+    Download {
+        song: Song,
+        folder: PathBuf,
+        spend: bool,
+    },
+    /// The song in full, for the Song details window.
+    Details {
+        id: String,
+    },
+    Like {
+        id: String,
+        title: String,
+        on: bool,
+    },
 }
 
 pub enum UiEvent {
@@ -48,8 +83,6 @@ pub enum UiEvent {
     Say(String, Option<Sound>),
     /// For the Status box alone.
     Note(String),
-    /// The library is being fetched; `LibraryDone` follows.
-    Fetching,
     /// Sign-in has finished, one way or another, so Escape has nothing to cancel.
     SignInEnded,
     SignedIn(Me),
@@ -58,16 +91,40 @@ pub enum UiEvent {
     /// sign in. True if there was one and it has expired.
     SignInNeeded(bool),
     Usage(Usage),
-    /// A page of the library. `first` starts the list afresh.
+    /// A page of a list. `first` starts it afresh.
     Songs {
+        list: u64,
         songs: Vec<Song>,
         first: bool,
     },
-    /// The whole library has arrived: how many songs, and whether the user asked.
-    LibraryDone {
+    /// The whole list has arrived: how many songs, and whether there were
+    /// more than BlisStudio fetches.
+    ListDone {
+        list: u64,
         count: usize,
         asked: bool,
         more: bool,
+        failed: bool,
+    },
+    Groups {
+        playlists: Vec<Group>,
+        workspaces: Vec<Group>,
+    },
+    /// The songs downloaded once, which can be played in BlisStudio.
+    Downloaded(HashSet<String>),
+    /// This song needs a download credit; the user has this many.
+    NeedsCredit {
+        song: Song,
+        credits: i64,
+    },
+    /// The song was downloaded and can be played from now on.
+    Saved {
+        id: String,
+    },
+    Details(Song),
+    Liked {
+        id: String,
+        on: bool,
     },
     Browse(String),
 }
@@ -117,6 +174,7 @@ impl Sink {
     }
 }
 
+#[derive(Clone)]
 pub struct Worker {
     tx: mpsc::UnboundedSender<(Command, Cancel)>,
 }
@@ -169,55 +227,87 @@ async fn run(mut rx: mpsc::UnboundedReceiver<(Command, Cancel)>, sink: Sink) {
 
 async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink) {
     match command {
-        Command::SignIn => sign_in(&shared, cancel, &sink).await,
-        Command::SignOut => sign_out(&shared, &sink).await,
-        Command::Start => {
-            if let Some(client) = client(&shared, &sink).await {
-                welcome_back(&client, &sink, false).await;
-                library(&client, &sink, false).await;
-            }
+        Command::SignIn => return sign_in(&shared, cancel, &sink).await,
+        Command::SignOut => return sign_out(&shared, &sink).await,
+        // A link answers through its own channel, which the Play window
+        // waits on, and never offers to sign in from behind that window.
+        Command::Link { id, reply } => {
+            let answer = match client_quietly(&shared).await {
+                Ok(c) => match suno::link(&c, &id, false).await {
+                    Ok(Link::Ready(url)) => Ok(url),
+                    Ok(Link::NeedsCredit(_)) => Err(
+                        "it has not been downloaded yet, so for now it can only be played on suno.com. Downloading it once, with Ctrl+D, lets BlisStudio play it from then on."
+                            .to_string(),
+                    ),
+                    Err(e) => Err(e.to_string()),
+                },
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = reply.send(answer);
+            return;
         }
-        Command::Account { asked } => {
-            if let Some(client) = client(&shared, &sink).await {
-                match suno::usage(&client).await {
-                    Ok(u) => {
-                        if asked {
-                            sink.say(u.summary(), None);
-                        }
-                        sink.send(UiEvent::Usage(u));
-                    }
-                    Err(e) => sink.error(e),
-                }
-            }
-        }
-        Command::Library { asked } => {
-            if let Some(client) = client(&shared, &sink).await {
-                library(&client, &sink, asked).await;
-            }
-        }
-        Command::MoreCredits => {
-            if let Some(client) = client(&shared, &sink).await {
-                match suno::upgrade_url(&client).await {
-                    Ok(url) => sink.send(UiEvent::Browse(url)),
-                    Err(e) => sink.error(e),
-                }
-            }
-        }
+        _ => {}
     }
+    let Some(client) = client(&shared, &sink).await else {
+        return;
+    };
+    match command {
+        Command::Start => everything(&client, &sink, false).await,
+        Command::Account { asked } => match suno::usage(&client).await {
+            Ok(u) => {
+                if asked {
+                    sink.say(u.summary(), None);
+                }
+                sink.send(UiEvent::Usage(u));
+            }
+            Err(e) => sink.error(e),
+        },
+        Command::Show { view, list, asked } => show(&client, &sink, &view, list, asked).await,
+        Command::Groups => groups(&client, &sink).await,
+        Command::MoreCredits => match suno::upgrade_url(&client).await {
+            Ok(url) => sink.send(UiEvent::Browse(url)),
+            Err(e) => sink.error(e),
+        },
+        Command::Download {
+            song,
+            folder,
+            spend,
+        } => download(&client, &sink, song, &folder, spend).await,
+        Command::Details { id } => match suno::song(&client, &id).await {
+            Ok(s) => sink.send(UiEvent::Details(s)),
+            Err(e) => sink.error(e),
+        },
+        Command::Like { id, title, on } => match suno::like(&client, &id, on).await {
+            Ok(()) => {
+                sink.send(UiEvent::Liked { id, on });
+                let said = if on {
+                    format!("Liked {title}.")
+                } else {
+                    format!("No longer liking {title}.")
+                };
+                sink.say(said, Some(Sound::Done));
+            }
+            Err(e) => sink.error(e),
+        },
+        Command::SignIn | Command::SignOut | Command::Link { .. } => {}
+    }
+}
+
+/// The connection, made now if there is none yet.
+async fn client_quietly(shared: &Shared) -> Result<Arc<Client>, Error> {
+    let mut slot = shared.client.lock().await;
+    if let Some(c) = &*slot {
+        return Ok(c.clone());
+    }
+    let c = Arc::new(connect().await?);
+    *slot = Some(c.clone());
+    Ok(c)
 }
 
 /// The connection, made now if there is none yet. `None` after saying why not.
 async fn client(shared: &Shared, sink: &Sink) -> Option<Arc<Client>> {
-    let mut slot = shared.client.lock().await;
-    if let Some(c) = &*slot {
-        return Some(c.clone());
-    }
-    match connect().await {
-        Ok(c) => {
-            let c = Arc::new(c);
-            *slot = Some(c.clone());
-            Some(c)
-        }
+    match client_quietly(shared).await {
+        Ok(c) => Some(c),
         Err(e) => {
             sink.error(e);
             None
@@ -230,8 +320,9 @@ async fn connect() -> Result<Client, Error> {
     Client::connect(crate::http_client()?, tokens).await
 }
 
-/// Who is signed in, and the credits, for the window to keep.
-async fn welcome_back(client: &Client, sink: &Sink, asked: bool) {
+/// Who is signed in and the credits, the user's songs, their playlists and
+/// workspaces, and which songs can be played: all that is wanted at start.
+async fn everything(client: &Client, sink: &Sink, asked: bool) {
     match suno::me(client).await {
         Ok(me) => sink.send(UiEvent::SignedIn(me)),
         Err(e) => return sink.error(e),
@@ -245,20 +336,23 @@ async fn welcome_back(client: &Client, sink: &Sink, asked: bool) {
         }
         Err(e) => sink.error(e),
     }
+    downloaded(client, sink).await;
+    show(client, sink, &View::Mine, 0, false).await;
+    groups(client, sink).await;
 }
 
-/// Every page of the user's songs, newest first, each shown as it arrives.
-async fn library(client: &Client, sink: &Sink, asked: bool) {
-    sink.send(UiEvent::Fetching);
-    sink.send(UiEvent::Note("Fetching your library from Suno.".into()));
+/// Every page of the songs in `view`, each shown as it arrives.
+async fn show(client: &Client, sink: &Sink, view: &View, list: u64, asked: bool) {
     let mut cursor: Option<String> = None;
     let mut count = 0;
+    let mut failed = false;
     for page in 0..MOST_PAGES {
-        match suno::library(client, cursor.as_deref()).await {
+        match suno::songs(client, view, cursor.as_deref()).await {
             Ok(p) => {
                 count += p.songs.len();
                 cursor = p.next_cursor;
                 sink.send(UiEvent::Songs {
+                    list,
                     songs: p.songs,
                     first: page == 0,
                 });
@@ -267,16 +361,160 @@ async fn library(client: &Client, sink: &Sink, asked: bool) {
                 }
             }
             Err(e) => {
+                failed = true;
                 sink.error(e);
                 break;
             }
         }
     }
-    sink.send(UiEvent::LibraryDone {
+    sink.send(UiEvent::ListDone {
+        list,
         count,
         asked,
         more: cursor.is_some(),
+        failed,
     });
+}
+
+async fn groups(client: &Client, sink: &Sink) {
+    let playlists = suno::groups(client, true).await;
+    let workspaces = suno::groups(client, false).await;
+    match (playlists, workspaces) {
+        (Ok(playlists), Ok(workspaces)) => sink.send(UiEvent::Groups {
+            playlists,
+            workspaces,
+        }),
+        (Err(e), _) | (_, Err(e)) => sink.error(e),
+    }
+}
+
+/// Which songs have been downloaded once, and so can be played here.
+async fn downloaded(client: &Client, sink: &Sink) {
+    let mut ids = HashSet::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..MOST_PAGES {
+        match suno::songs(client, &View::Downloaded, cursor.as_deref()).await {
+            Ok(p) => {
+                ids.extend(p.songs.into_iter().map(|s| s.id));
+                cursor = p.next_cursor;
+                if cursor.is_none() {
+                    break;
+                }
+            }
+            Err(e) => return sink.error(e),
+        }
+    }
+    sink.send(UiEvent::Downloaded(ids));
+}
+
+/// Download the song's MP3 under a temporary name, renamed when whole
+/// (CLAUDE.md, constraint 7).
+async fn download(client: &Client, sink: &Sink, song: Song, folder: &Path, spend: bool) {
+    let title = crate::suno::title_of(&song);
+    let url = match suno::link(client, &song.id, spend).await {
+        Ok(Link::Ready(url)) => url,
+        Ok(Link::NeedsCredit(credits)) => {
+            if spend {
+                // Asked to spend, and still refused: say so rather than ask again.
+                return sink.say(
+                    format!("Suno would not let {title} be downloaded. You have {credits} download credits left."),
+                    Some(Sound::Refused),
+                );
+            }
+            return sink.send(UiEvent::NeedsCredit { song, credits });
+        }
+        Err(e) => return sink.error(e),
+    };
+    sink.send(UiEvent::Note(format!("Downloading {title}.")));
+    let path = match save(&url, folder, &title).await {
+        Ok(p) => p,
+        Err(e) => return sink.error(e),
+    };
+    // Downloaded once: playable here from now on, at no further cost.
+    sink.send(UiEvent::Saved {
+        id: song.id.clone(),
+    });
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    sink.say(
+        format!(
+            "Downloaded {title}, as {name} in {}. It can be played in BlisStudio from now on.",
+            folder.display()
+        ),
+        Some(Sound::Finished),
+    );
+}
+
+async fn save(url: &str, folder: &Path, title: &str) -> Result<PathBuf, Error> {
+    tokio::fs::create_dir_all(folder)
+        .await
+        .map_err(|e| crate::error::disk("create the folder", folder, &e))?;
+    let path = free_name(folder, &file_name(title));
+    let part = path.with_extension("mp3.part");
+    let result = async {
+        let mut resp = crate::http_client()?.get(url).send().await?;
+        if !resp.status().is_success() {
+            return Err(Error::Suno(format!(
+                "it would not send the song (HTTP {}). Try again.",
+                resp.status().as_u16()
+            )));
+        }
+        let mut file = tokio::fs::File::create(&part)
+            .await
+            .map_err(|e| crate::error::disk("write", &part, &e))?;
+        while let Some(chunk) = resp.chunk().await? {
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| crate::error::disk("write", &part, &e))?;
+        }
+        file.flush()
+            .await
+            .map_err(|e| crate::error::disk("write", &part, &e))?;
+        drop(file);
+        tokio::fs::rename(&part, &path)
+            .await
+            .map_err(|e| crate::error::disk("save", &path, &e))?;
+        Ok(path)
+    }
+    .await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&part).await;
+    }
+    result
+}
+
+/// A file name for the song: its title, with what Windows does not allow
+/// in a name taken out.
+pub fn file_name(title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| {
+            if "<>:\"/\\|?*".contains(c) || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = clean.trim_end_matches(['.', ' ']);
+    let clean: String = clean.chars().take(120).collect();
+    format!("{}.mp3", if clean.is_empty() { "Untitled" } else { &clean })
+}
+
+/// `name` in `folder`, or "name (2)" and so on if that is taken.
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let first = folder.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let stem = name.trim_end_matches(".mp3");
+    (2..)
+        .map(|n| folder.join(format!("{stem} ({n}).mp3")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
 }
 
 /// Sign in through the browser. Escape cancels; it gives up by itself after
@@ -299,8 +537,7 @@ async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink) {
             let c = Arc::new(c);
             *shared.client.lock().await = Some(c.clone());
             sink.say("Signed in to Suno.", Some(Sound::Finished));
-            welcome_back(&c, sink, true).await;
-            library(&c, sink, false).await;
+            everything(&c, sink, true).await;
         }
         Err(Error::Cancelled) => sink.say(
             "Sign-in cancelled. You can sign in later from the File menu.",
@@ -332,5 +569,18 @@ async fn sign_out(shared: &Shared, sink: &Sink) {
             );
         }
         Err(e) => sink.say(e.to_string(), Some(Sound::Refused)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names_are_safe_for_windows() {
+        assert_eq!(file_name("Bubu-Bubu"), "Bubu-Bubu.mp3");
+        assert_eq!(file_name("11-12-2026_19:53:37"), "11-12-2026_19 53 37.mp3");
+        assert_eq!(file_name("What? / Why..."), "What Why.mp3");
+        assert_eq!(file_name("  "), "Untitled.mp3");
     }
 }

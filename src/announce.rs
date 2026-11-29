@@ -84,7 +84,6 @@ fn nvda_running() -> bool {
 /// Stops what JAWS is saying, through the programming interface it installs.
 /// Does nothing when JAWS is not running. An experiment for the quiet Play
 /// window (milestone 6 test, 2.1): other screen readers are left alone.
-#[allow(dead_code)] // for the Play window, in phase 2
 pub fn hush() {
     unsafe {
         if FindWindowW(w!("JFWUI2"), None).is_err() {

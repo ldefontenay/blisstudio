@@ -17,8 +17,11 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 
 - Phase 0 (probe) is done, 29 November 2026: `spike\suno-probe` signs in (OAuth, PKCE, dynamic
   client registration, as NoteFetch), lists the 61 tools, and calls them. See log entry 1.
-- Phase 1 (skeleton) is built on the `phase-1` branch: sign-in, the library list, credits,
-  sounds, help. See log entry 2 and `test-milestone-1.txt`.
+- Phase 1 (skeleton) is done and tested by the user, merged into `main`.
+- Phase 2, milestone 2, is built on the `phase-2` branch: the Play window for songs downloaded
+  once, Download, the Show box (liked, downloaded, playlists, workspaces), Find, details, likes.
+  See log entry 3 and `test-milestone-2.txt`. Milestone 3: playlist management.
+- `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
 - Committed locally only. The repository is not on GitHub yet; the user wants it public, like
   VidFetch. Never put private details in anything committed; the user's name in LICENSE and the exe's
   version information is agreed (log entry 2, Q4).

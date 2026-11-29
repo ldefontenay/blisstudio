@@ -4,6 +4,8 @@
 //! Reading is forgiving: a missing field becomes empty or zero, so a new or
 //! renamed field on Suno's side degrades one detail and not the whole list.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 use crate::error::Result;
@@ -79,13 +81,167 @@ pub async fn upgrade_url(client: &Client) -> Result<String> {
     Ok(text(&v["url"]).if_empty("https://suno.com/account"))
 }
 
-/// A page of the user's own songs, newest first.
-pub async fn library(client: &Client, cursor: Option<&str>) -> Result<Page> {
+/// Which songs the list shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum View {
+    /// The user's own songs, newest first.
+    Mine,
+    Liked,
+    /// Songs downloaded once, which BlisStudio can play (log entry 1).
+    Downloaded,
+    /// A playlist: its ID and name.
+    Playlist(String, String),
+    /// A workspace: its ID and name.
+    Workspace(String, String),
+    /// Songs whose title or style holds these words.
+    Search(String),
+}
+
+impl View {
+    /// What the list is, for its label and for what is said: "Liked songs".
+    pub fn name(&self) -> String {
+        match self {
+            View::Mine => "My songs".into(),
+            View::Liked => "Liked songs".into(),
+            View::Downloaded => "Downloaded songs".into(),
+            View::Playlist(_, n) => format!("Playlist {n}"),
+            View::Workspace(_, n) => format!("Workspace {n}"),
+            View::Search(q) => format!("Songs found for {q}"),
+        }
+    }
+}
+
+/// A page of the songs in `view`, newest first.
+pub async fn songs(client: &Client, view: &View, cursor: Option<&str>) -> Result<Page> {
     let mut args = json!({ "limit": PAGE });
+    let tool = match view {
+        View::Mine => "library-list",
+        View::Liked => "library-liked",
+        View::Downloaded => {
+            args["downloaded"] = json!(true);
+            "library-list"
+        }
+        View::Playlist(id, _) => {
+            args["id"] = json!(id);
+            "playlists-list-clips"
+        }
+        View::Workspace(id, _) => {
+            args["workspace_id"] = json!(id);
+            "library-list"
+        }
+        View::Search(q) => {
+            args["query"] = json!(q);
+            "library-search"
+        }
+    };
     if let Some(c) = cursor {
         args["cursor"] = json!(c);
     }
-    Ok(parse_page(&client.call_tool("library-list", args).await?))
+    Ok(parse_page(&client.call_tool(tool, args).await?))
+}
+
+/// A playlist or a workspace, as the Show box lists it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    pub count: i64,
+}
+
+/// The user's playlists, or their workspaces, every page of them.
+pub async fn groups(client: &Client, playlists: bool) -> Result<Vec<Group>> {
+    let (tool, key) = if playlists {
+        ("playlists-list", "playlists")
+    } else {
+        ("workspaces-list", "workspaces")
+    };
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..20 {
+        let mut args = if playlists {
+            json!({ "limit": PAGE })
+        } else {
+            json!({})
+        };
+        if let Some(c) = &cursor {
+            args["cursor"] = json!(c);
+        }
+        let v = client.call_tool(tool, args).await?;
+        out.extend(parse_groups(&v, key));
+        cursor = v["next_cursor"]
+            .as_str()
+            .filter(|c| !c.is_empty())
+            .map(str::to_string);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+pub fn parse_groups(v: &Value, key: &str) -> Vec<Group> {
+    v[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|g| Group {
+            id: text(&g["id"]),
+            name: text(&g["name"]),
+            count: num(&g["clip_count"]),
+        })
+        .filter(|g| !g.id.is_empty())
+        .collect()
+}
+
+/// What `audio-download` answered.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Link {
+    /// A signed link to the sound, good for about an hour. A secret: never
+    /// shown, said or written down (CLAUDE.md).
+    Ready(String),
+    /// The song has never been downloaded, so a download credit is needed;
+    /// how many the user has.
+    NeedsCredit(i64),
+}
+
+/// A link to the song's MP3. With `spend`, a download credit is spent if one
+/// is needed; without, none ever is (CLAUDE.md, constraint 6).
+pub async fn link(client: &Client, id: &str, spend: bool) -> Result<Link> {
+    let v = client
+        .call_tool(
+            "audio-download",
+            json!({ "id": id, "format": "mp3", "confirm": spend }),
+        )
+        .await?;
+    parse_link(&v)
+}
+
+pub fn parse_link(v: &Value) -> Result<Link> {
+    match v["status"].as_str() {
+        Some("requires_credit") => Ok(Link::NeedsCredit(num(&v["credits_remaining"]))),
+        _ => match v["url"].as_str() {
+            Some(u) if u.starts_with("https://") => Ok(Link::Ready(u.to_string())),
+            _ => Err(crate::error::Error::Unreadable),
+        },
+    }
+}
+
+/// One song, in full: with its lyrics, which lists leave out.
+pub async fn song(client: &Client, id: &str) -> Result<Song> {
+    Ok(parse_song(
+        &client
+            .call_tool("audio-retrieve", json!({ "id": id }))
+            .await?,
+    ))
+}
+
+/// Like the song, or take the like away.
+pub async fn like(client: &Client, id: &str, on: bool) -> Result<()> {
+    let tool = if on { "audio-like" } else { "audio-unlike" };
+    client
+        .call_tool(tool, json!({ "id": id }))
+        .await
+        .map(|_| ())
 }
 
 pub fn parse_usage(v: &Value) -> Usage {
@@ -177,7 +333,7 @@ impl Song {
     /// arrows down it, then what tells songs of the same title apart.
     /// `version` is the song's number among its neighbours of the same
     /// title, as [`list_texts`] works it out.
-    pub fn list_text(&self, version: Option<usize>) -> String {
+    pub fn list_text(&self, version: Option<usize>, downloaded: bool) -> String {
         let mut title = match self.title.trim() {
             "" => "Untitled".to_string(),
             t => t.to_string(),
@@ -203,6 +359,9 @@ impl Song {
             "error" => parts.push("failed".into()),
             other => parts.push(other.to_string()),
         }
+        if downloaded {
+            parts.push("downloaded".into());
+        }
         if self.liked {
             parts.push("liked".into());
         }
@@ -210,12 +369,75 @@ impl Song {
     }
 }
 
-/// How each song in a list reads. Suno makes two songs at a time with one
-/// title, so they sit side by side; telling them apart by their length was
-/// clumsy to listen to (log entry 2, Q2), so each song in a run of the same
-/// title gets "v1", "v2" and so on after it. v1 is the oldest, which in a
-/// list of newest first is the last of the run.
-pub fn list_texts(songs: &[Song]) -> Vec<String> {
+impl Song {
+    /// Everything known about the song, one thing to a line, for the Song
+    /// details window, where the arrow keys read it.
+    pub fn details(&self) -> String {
+        let seen = match self.visibility.as_str() {
+            "public" => "everyone: it is published".to_string(),
+            "private" => "only you".to_string(),
+            other => other.to_string(),
+        };
+        let length = if self.duration > 0.0 {
+            minutes(self.duration)
+        } else {
+            String::new()
+        };
+        let fields = [
+            ("Style", self.style.clone()),
+            ("Length", length),
+            ("Made on", date(&self.created_at)),
+            ("Model", self.model.clone()),
+            ("Seen by", seen),
+            ("Played", plural(self.play_count, "time")),
+            (
+                "Liked by",
+                plural(self.like_count, "person").replace("persons", "people"),
+            ),
+        ];
+        let mut lines = vec![title_of(self)];
+        for (label, value) in fields {
+            if !value.trim().is_empty() {
+                lines.push(format!("{label}: {}", value.trim()));
+            }
+        }
+        if self.liked {
+            lines.push("You like it.".into());
+        }
+        if !self.description.trim().is_empty() {
+            lines.push(format!("Description: {}", self.description.trim()));
+        }
+        if !self.lyrics.trim().is_empty() {
+            lines.push(String::new());
+            lines.push("Lyrics:".into());
+            lines.push(self.lyrics.trim().to_string());
+        }
+        lines.join("\n")
+    }
+}
+
+/// The song's title, as it is said: "the untitled song" when it has none.
+pub fn title_of(song: &Song) -> String {
+    match song.title.trim() {
+        "" => "the untitled song".to_string(),
+        t => t.to_string(),
+    }
+}
+
+fn plural(n: i64, one: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {one}s")
+    }
+}
+
+/// Each song's number among its neighbours of the same title. Suno makes
+/// two songs at a time with one title, so they sit side by side; telling them
+/// apart by their length was clumsy to listen to (log entry 2, Q2), so each
+/// song in a run of the same title gets "v1", "v2" and so on after it. v1 is
+/// the oldest, which in a list of newest first is the last of the run.
+pub fn versions(songs: &[Song]) -> Vec<Option<usize>> {
     let key = |s: &Song| s.title.trim().to_lowercase();
     let mut out = Vec::with_capacity(songs.len());
     let mut i = 0;
@@ -225,12 +447,20 @@ pub fn list_texts(songs: &[Song]) -> Vec<String> {
             end += 1;
         }
         let run = end - i;
-        for (n, song) in songs[i..end].iter().enumerate() {
-            out.push(song.list_text((run > 1).then_some(run - n)));
-        }
+        out.extend((0..run).map(|n| (run > 1).then_some(run - n)));
         i = end;
     }
     out
+}
+
+/// How each song in a list reads, with "downloaded" on those that can be
+/// played in BlisStudio.
+pub fn list_texts(songs: &[Song], downloaded: &HashSet<String>) -> Vec<String> {
+    versions(songs)
+        .into_iter()
+        .zip(songs)
+        .map(|(v, s)| s.list_text(v, downloaded.contains(&s.id)))
+        .collect()
 }
 
 /// "3 minutes 5 seconds", or "55 seconds".
@@ -336,7 +566,7 @@ mod tests {
             "metadata": { "style": "warm acoustic folk, fingerpicked guitar, soft harmonies, brushed drums", "duration": 185.4 }
         });
         assert_eq!(
-            parse_song(&v).list_text(None),
+            parse_song(&v).list_text(None, false),
             "Save a Little Room, warm acoustic folk, fingerpicked guitar, soft harmonies, brushed, 3 minutes 5 seconds, 16 November 2026, liked"
         );
     }
@@ -344,7 +574,7 @@ mod tests {
     #[test]
     fn missing_fields_do_not_break_a_song() {
         let s = parse_song(&json!({ "id": "y", "status": "submitted" }));
-        assert_eq!(s.list_text(None), "Untitled, still being made");
+        assert_eq!(s.list_text(None, false), "Untitled, still being made");
         assert_eq!(
             parse_page(&json!({ "items": [], "next_cursor": "" })).next_cursor,
             None
@@ -353,24 +583,67 @@ mod tests {
 
     #[test]
     fn songs_of_one_title_side_by_side_are_numbered_oldest_first() {
-        let song = |t: &str| Song {
-            title: t.into(),
-            ..Default::default()
-        };
-        let texts = list_texts(&[
-            song("Bubu"),
-            song("bubu "),
-            song("Rain"),
-            song("Bubu"),
-            song("Sun"),
-            song("Sun"),
-            song("Sun"),
-        ]);
+        let mut songs: Vec<Song> = ["Bubu", "bubu ", "Rain", "Bubu", "Sun", "Sun", "Sun"]
+            .iter()
+            .map(|t| Song {
+                title: t.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        songs[2].id = "r".into();
+        let texts = list_texts(&songs, &HashSet::from(["r".to_string()]));
         assert_eq!(
             texts,
             [
-                "Bubu v2", "bubu v1", "Rain", "Bubu", "Sun v3", "Sun v2", "Sun v1"
+                "Bubu v2",
+                "bubu v1",
+                "Rain, downloaded",
+                "Bubu",
+                "Sun v3",
+                "Sun v2",
+                "Sun v1"
             ]
+        );
+    }
+
+    #[test]
+    fn links_and_credits_as_phase_0_saw_them() {
+        let ready = json!({ "status": "ok", "format": "mp3", "url": "https://example.com/a.mp3", "expires_at": "2026-11-29T15:38:22Z" });
+        assert_eq!(
+            parse_link(&ready),
+            Ok(Link::Ready("https://example.com/a.mp3".into()))
+        );
+        let credit = json!({ "status": "requires_credit", "format": "mp3", "credits_remaining": 27, "message": "..." });
+        assert_eq!(parse_link(&credit), Ok(Link::NeedsCredit(27)));
+        assert!(parse_link(&json!({ "status": "ok" })).is_err());
+    }
+
+    #[test]
+    fn playlists_and_workspaces() {
+        let v = json!({ "playlists": [{ "id": "p", "name": "Calm", "clip_count": 4 }, { "name": "no id" }] });
+        assert_eq!(
+            parse_groups(&v, "playlists"),
+            [Group {
+                id: "p".into(),
+                name: "Calm".into(),
+                count: 4
+            }]
+        );
+    }
+
+    #[test]
+    fn details_leave_out_what_is_not_known() {
+        let s = Song {
+            title: "Rain".into(),
+            visibility: "private".into(),
+            play_count: 1,
+            like_count: 2,
+            lyrics: "[Verse]\nla".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            s.details(),
+            "Rain\nSeen by: only you\nPlayed: 1 time\nLiked by: 2 people\n\nLyrics:\n[Verse]\nla"
         );
     }
 

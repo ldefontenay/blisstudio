@@ -10,7 +10,9 @@
 //    menu bar titles answer Alt+letter too, so they count (a unit test in
 //    ui.rs checks this). Main window, in use:
 //      Menus:     f File, s Song, a Account, v View, o Options, h Help
-//      Controls:  l Library, p Play, r Refresh, t Status
+//      Controls:  w Show, l List, p Play, d Download, r Refresh, t Status
+//    The list's label is set at run time to say which list it is, always
+//    with L as its letter.
 // 3. Every control reads correctly on its own. JAWS does not announce group
 //    headings, so no label may depend on one, or on any other control.
 //
@@ -53,6 +55,8 @@ END
 #define IDD_MAIN            100
 #define IDD_MESSAGE         101
 #define IDD_ASK             102
+#define IDD_NAME            106
+#define IDD_PLAY            110
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -60,10 +64,19 @@ END
 #define IDC_LIST            1005
 #define IDC_PLAY            1006
 #define IDC_REFRESH         1007
+#define IDC_SHOW            1008
+#define IDC_DOWNLOAD        1009
 #define IDC_MESSAGE         1017
 #define IDC_MESSAGE_LABEL   1018
 #define IDC_MESSAGE_COPY    1019
 #define IDC_ASK_TEXT        1020
+#define IDC_L_WHERE         1060
+#define IDC_L_PLAY          1061
+#define IDC_L_BACK          1062
+#define IDC_L_FORWARD       1063
+#define IDC_L_KEYS          1064
+#define IDC_N_NAME          1070
+#define IDC_N_LABEL         1071
 
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_OUT        2002
@@ -71,19 +84,24 @@ END
 #define IDM_PLAY            2010
 #define IDM_OPEN_PAGE       2011
 #define IDM_COPY_LINK       2012
+#define IDM_DOWNLOAD        2013
+#define IDM_DETAILS         2014
+#define IDM_LIKE            2015
 #define IDM_CREDITS         2020
 #define IDM_MORE_CREDITS    2021
 #define IDM_REFRESH         2030
+#define IDM_FIND            2031
 #define IDM_SOUNDS          2040
 #define IDM_VOLUME_QUIET    2041
 #define IDM_VOLUME_NORMAL   2042
 #define IDM_VOLUME_LOUD     2043
+#define IDM_PLAY_NEXT       2044
 #define IDM_HELP            2050
 #define IDM_ABOUT           2051
 
-// The main window: the library, what Enter does with it, and the Status box.
-// Each song in the list also has a context menu (Shift+F10 or the
-// Applications key). Every command is in the menus too.
+// The main window: which songs to show, the list of them, what Enter does
+// with one, and the Status box. Each song in the list also has a context menu
+// (Shift+F10 or the Applications key). Every command is in the menus too.
 IDD_MAIN DIALOGEX 0, 0, 400, 224
 STYLE DS_SETFONT | WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 EXSTYLE WS_EX_APPWINDOW
@@ -91,12 +109,16 @@ CAPTION "BlisStudio"
 MENU IDR_MENU
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    LTEXT      "&Library, newest first:", IDC_LIST_LABEL, 7, 7, 386, 8
-    LISTBOX    IDC_LIST, 7, 17, 386, 156,
+    LTEXT      "Sho&w:", -1, 7, 9, 40, 8
+    COMBOBOX   IDC_SHOW, 50, 7, 343, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+
+    LTEXT      "&List, My songs, newest first:", IDC_LIST_LABEL, 7, 25, 386, 8
+    LISTBOX    IDC_LIST, 7, 35, 386, 140,
                LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_GROUP | WS_TABSTOP
 
-    DEFPUSHBUTTON "&Play  Enter", IDC_PLAY, 7, 180, 190, 14, WS_GROUP | WS_TABSTOP
-    PUSHBUTTON "&Refresh  F5", IDC_REFRESH, 203, 180, 190, 14, WS_TABSTOP
+    DEFPUSHBUTTON "&Play  Enter", IDC_PLAY, 7, 182, 124, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "&Download...  Ctrl+D", IDC_DOWNLOAD, 138, 182, 124, 14, WS_TABSTOP
+    PUSHBUTTON "&Refresh  F5", IDC_REFRESH, 269, 182, 124, 14, WS_TABSTOP
 
     LTEXT      "S&tatus:", -1, 7, 205, 30, 8
     EDITTEXT   IDC_STATUS, 40, 203, 353, 12, ES_AUTOHSCROLL | ES_READONLY | WS_GROUP | WS_TABSTOP
@@ -117,6 +139,10 @@ BEGIN
     POPUP "&Song"
     BEGIN
         MENUITEM "&Play\tEnter", IDM_PLAY
+        MENUITEM "&Download...\tCtrl+D", IDM_DOWNLOAD
+        MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
+        MENUITEM "&Like\tCtrl+L", IDM_LIKE
+        MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
     END
@@ -129,6 +155,7 @@ BEGIN
 
     POPUP "&View"
     BEGIN
+        MENUITEM "&Find songs...\tCtrl+F", IDM_FIND
         MENUITEM "&Refresh\tF5", IDM_REFRESH
     END
 
@@ -141,6 +168,7 @@ BEGIN
             MENUITEM "&Normal", IDM_VOLUME_NORMAL
             MENUITEM "&Loud", IDM_VOLUME_LOUD
         END
+        MENUITEM "&Play the next song at the end", IDM_PLAY_NEXT
     END
 
     POPUP "&Help"
@@ -175,4 +203,35 @@ BEGIN
                ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     PUSHBUTTON "Yes", IDOK, 7, 159, 143, 14, WS_GROUP | WS_TABSTOP
     PUSHBUTTON "No", IDCANCEL, 154, 159, 143, 14, WS_TABSTOP
+END
+
+// The Play window: what is playing is in its title. The keys box comes
+// last in the template, so Tab reaches the buttons first, and it is placed
+// at the top, where it is read as the window opens (listen.rs).
+IDD_PLAY DIALOGEX 0, 0, 260, 128
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Playing - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON "&Play or pause", IDC_L_PLAY, 7, 52, 120, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "&Back 10 seconds", IDC_L_BACK, 7, 72, 120, 14, WS_TABSTOP
+    PUSHBUTTON "&Forward 10 seconds", IDC_L_FORWARD, 133, 72, 120, 14, WS_TABSTOP
+    LTEXT      "&Where playing is:", -1, 7, 94, 70, 8
+    EDITTEXT   IDC_L_WHERE, 79, 92, 174, 12, ES_READONLY | ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Keys:", -1, 7, 9, 30, 8
+    EDITTEXT   IDC_L_KEYS, 40, 7, 213, 40, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 203, 110, 50, 14, WS_TABSTOP
+END
+
+// One box to type in. The title, the label and its letter are set at run
+// time (namebox.rs).
+IDD_NAME DIALOGEX 0, 0, 260, 62
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Name:", IDC_N_LABEL, 7, 7, 246, 8
+    EDITTEXT   IDC_N_NAME, 7, 18, 246, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 149, 40, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 40, 50, 14, WS_TABSTOP
 END
