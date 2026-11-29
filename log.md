@@ -2,6 +2,79 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 2 — Phase 1 built: sign-in, your library, credits (2026-11-29)
+
+### What there is
+
+BlisStudio now opens as a window like VidFetch's: the Library list, a Play button, a Refresh
+button and the Status box. The menus are File, Song, Account, View, Options and Help.
+
+- **Sign in** (File menu) opens Suno's sign-in page in your browser, as NoteFetch does with Plaud.
+  Escape in BlisStudio cancels. Sign out tells Suno the sign-in is finished with, then forgets it.
+- **The library** lists all your songs, newest first, fetched 50 at a time until all have arrived.
+  Each reads: title, the first eight words of its style, its length, the day it was made, and
+  "liked" if you liked it. F5 fetches it again and keeps the song you were on.
+- **Enter** on a song opens its page on suno.com. Playing inside BlisStudio is phase 2.
+- **Ctrl+I** says your plan and credits. Account, Get more credits opens Suno's page for that.
+- **Options**: Sounds on or off, and Sound volume. **Help**: the guide (a short one for now) and About.
+- The first time it runs, a welcome note, then an offer to sign in.
+
+### What I checked, and what I could not
+
+- 25 automatic tests pass, among them that no Alt letter is used twice in the main window or in
+  any menu. Clippy finds nothing. The release exe is 1.4 MB.
+- The accessibility probe read the main window, signed out and signed in, and the welcome note.
+  Every control has the right name, and no defects were found.
+- Signed in, with a scratch copy of the probe's sign-in rather than yours, BlisStudio listed all
+  221 songs and said "Signed in as" with your name, then "221 songs in your library." That used only free
+  tools; no credits were spent.
+- I could not press keys in it, so the menus, the context menu, Ctrl+I, sign-in through the browser
+  and sign-out are untested. They are in `test-milestone-1.txt`.
+- The probe's own sign-in in `test-data` has probably been renewed by that test, so the probe will
+  need `login` again next time it is used. Nothing of yours outside `test-data` was touched.
+
+### A bug found on the way
+
+The sound player had room for four sounds, and the new fifth, Song ready, would have crashed
+BlisStudio the first time a song finished. Fixed, with a test that plays every sound at every
+volume.
+
+### Questions
+
+Q1. The sounds. BlisStudio shares NoteFetch's four sounds (done, finished, refused, attention),
+on purpose, as the two come from the same family, and adds a fifth, Song ready: a rising chord,
+slower than the others, for the moment a new song can be heard. You will first hear it in phase 3,
+when making songs comes in. Are you happy for BlisStudio to share NoteFetch's sounds, or would
+you rather it had its own?
+
+ANSWER:
+
+Q2. Two songs of the same name. Suno makes two versions of each song, so the list often has two
+"Bubu-Bubu" one under the other, told apart only by their length. Would you like something more,
+such as "version 1" and "version 2", or is the length enough?
+
+ANSWER:
+
+Q3. Writing to Suno. Suno has no accessibility contact that I could find. The only official ways
+in are support@suno.com and a feedback form (forms.gle/TK4PPs6uHM5HTR9e8). The note is drafted
+in `note-to-suno.txt`, in the BlisStudio folder. Git ignores that file, so it will never be
+published. It asks for a stream address for songs, mentions the browser player BlisStudio may
+offer until then, and asks whom to talk to about accessibility. It ends with "[your name]" for
+you to fill in. Would you read it, change what you like, and send it yourself?
+
+ANSWER:
+
+Q4. Your name in the exe. VidFetch's exe carries your full name as its "company". BlisStudio's
+leaves it out for now, as the repository will be public and CLAUDE.md says no private details.
+The MIT licence file has your name, as VidFetch's does. Would you like your name in the exe too?
+
+ANSWER:
+
+Q5. "Play new songs when they are ready" is kept in the settings, set to no, but is not in the
+Options menu yet. It comes with making songs, in phase 3, where it can be tried. Is that all right?
+
+ANSWER:
+
 ## Entry 1 — What Suno's MCP server can do, and how BlisStudio can play songs (2026-11-29)
 
 ### The probe

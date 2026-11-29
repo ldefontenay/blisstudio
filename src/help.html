@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlisStudio guide</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; line-height: 1.55; margin: 2rem; max-width: 56rem; color: #111; background: #fff; }
+    h1, h2, h3 { line-height: 1.25; }
+    h2 { margin-top: 2.5rem; border-top: 1px solid #ccc; padding-top: 1rem; }
+    kbd { font-family: Consolas, "Courier New", monospace; border: 1px solid #999; border-radius: 0.2rem; padding: 0 0.25rem; background: #f7f7f7; }
+    th, td { text-align: left; padding: 0.3rem 1rem 0.3rem 0; vertical-align: top; }
+  </style>
+</head>
+<body>
+<h1>BlisStudio guide</h1>
+<p>Version {{VERSION}}. This is an early version of BlisStudio, so this guide is short. A full guide, with tutorials, comes with the versions that follow.</p>
+
+<h2>What BlisStudio is</h2>
+<p>BlisStudio is an accessible interface for <a href="https://suno.com">Suno</a>, the music maker, built for screen readers first. It works with your own Suno account, through Suno's official connection for apps. It never sees your password: you sign in on Suno's own page, in your browser.</p>
+
+<h2>Signing in</h2>
+<ol>
+  <li>Open the File menu with <kbd>Alt</kbd>+<kbd>F</kbd> and choose Sign in to Suno.</li>
+  <li>Your browser opens on Suno's sign-in page. Sign in as you usually do, then allow BlisStudio in.</li>
+  <li>When the page says you can close it, come back to BlisStudio. It says when you are signed in, then lists your songs.</li>
+</ol>
+<p>To cancel while the browser is open, press <kbd>Escape</kbd> in BlisStudio. To sign out, choose Sign out from the File menu.</p>
+
+<h2>Your library</h2>
+<p>The Library list holds your songs, newest first. Each reads its title, its style, how long it is and the day it was made. <kbd>Enter</kbd> on a song opens its page on suno.com in your browser, where it can be played. Playing inside BlisStudio comes in the next version.</p>
+<p>The context menu, on <kbd>Shift</kbd>+<kbd>F10</kbd> or the Applications key, opens the song's page or copies its link.</p>
+
+<h2>Keys</h2>
+<table>
+  <tr><th>Key</th><th>What it does</th></tr>
+  <tr><td><kbd>Enter</kbd></td><td>Play the chosen song: for now, open its page on suno.com</td></tr>
+  <tr><td><kbd>F5</kbd></td><td>Fetch your library again</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Say your plan and credits</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>Go to the Status box, or say it again</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>This guide</td></tr>
+</table>
+
+<h2>Sounds</h2>
+<p>BlisStudio plays a short sound when something you did has worked, when something has finished, and when something could not be done. The Options menu turns them off, or makes them quieter or louder. They are the same sounds as NoteFetch's, as the two apps come from the same family.</p>
+
+<h2>Where BlisStudio keeps things</h2>
+<p>Your settings are in <code>%APPDATA%\BlisStudio\blisstudio.conf</code>, a plain text file you can edit while BlisStudio is closed. Your sign-in is in the same folder, encrypted so only your Windows account can read it.</p>
+
+<h2>Credits</h2>
+<p>BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Suno is a trademark of Suno, Inc. BlisStudio is not made or endorsed by Suno.</p>
+</body>
+</html>

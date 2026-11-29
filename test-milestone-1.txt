@@ -1,0 +1,232 @@
+BlisStudio milestone 1 test: signing in, your library, credits
+
+This is the first BlisStudio you can use. It signs in to Suno, lists your
+songs, says your credits, and opens a song's page on suno.com. Playing inside
+BlisStudio comes next, in milestone 2.
+
+Nothing in this test spends credits. It uses your own Suno account and your
+own sign-in, which BlisStudio keeps in %APPDATA%\BlisStudio.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: STARTING FOR THE FIRST TIME
+
+1. Press Windows+R, paste this, and press Enter:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Expected: a ding, then a window headed "Welcome", with the welcome note
+   in a box you can read with the arrow keys.
+   What did JAWS say first?
+
+ANSWER:
+
+2. Read the welcome note with the arrow keys. Is anything unclear, too long,
+   or missing?
+
+ANSWER:
+
+3. Press Enter.
+   Expected: a question, "To list your songs, BlisStudio needs you to sign in
+   to Suno...", with the buttons Sign in and Not now. Sign in comes first.
+   Did it?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: SIGNING IN
+
+4. Press Enter on Sign in.
+   Expected: your browser opens on Suno's sign-in page. BlisStudio's Status
+   box says "Signing in to Suno. Your browser opens on Suno's sign-in page..."
+   Did the page open? Did JAWS say anything as it did?
+
+ANSWER:
+
+5. Sign in with Apple as you usually do, and allow BlisStudio in if Suno
+   asks. Expected: a page saying you can close it and go back to BlisStudio.
+   Did the sign-in work? Did the page read well?
+
+ANSWER:
+
+6. Go back to BlisStudio with Alt+Tab.
+   Expected: a rising sound and "Signed in to Suno.", then soon after,
+   "221 songs in your library." or however many you have.
+   What did you hear?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: YOUR LIBRARY
+
+7. Press Alt+L to go to the Library list, then Home.
+   Expected: your newest song, read as its title, the first words of its
+   style, its length, and the day it was made. For example "BlisStudio
+   probe, Gentle acoustic guitar instrumental, intimate close-miked
+   steel-string fingerpicking, 30 seconds, 29 November 2026".
+   Is that order right, and is it the right amount to hear on each song?
+
+ANSWER:
+
+8. Arrow down through a few songs. Suno makes two of each, so the same title
+   often comes twice, one after the other. Can you tell the two apart easily
+   enough by their length? (Log entry 2, question 2, asks the same.)
+
+ANSWER:
+
+9. Press End.
+   Expected: your oldest song. Is the whole library there?
+
+ANSWER:
+
+10. Choose a song and press Enter.
+    Expected: its page opens on suno.com in your browser, and BlisStudio says
+    "Opening (the title) on suno.com." Can you play the song on that page?
+
+ANSWER:
+
+11. Come back to BlisStudio, choose a different song, and press F5.
+    Expected: "Fetching your library from Suno." in the Status box, then a
+    rising sound and the number of songs. The song you were on is still the
+    chosen one.
+    Was it?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: THE CONTEXT MENU AND THE MENUS
+
+12. On a song, press Shift+F10 (or the Applications key).
+    Expected: a menu with Play, Open on suno.com and Copy link.
+    Did it open, and did JAWS read it?
+
+ANSWER:
+
+13. Choose Copy link. Expected: a short sound and "Copied the link to (the
+    title)." Paste it somewhere, such as in this file, to check it.
+
+ANSWER:
+
+14. Press Alt and go through the menus: File, Song, Account, View, Options,
+    Help. Each item says its shortcut, if it has one. Is anything badly
+    named, or in a place you would not look for it?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: CREDITS
+
+15. Press Ctrl+I.
+    Expected: something like "Pro Plan: 2490 of 2500 credits left, 26
+    download credits, 225 Visuals credits. Renews on 28 December 2026."
+    What did it say? Does it match what suno.com says?
+
+ANSWER:
+
+16. Open the Account menu and choose Get more credits on suno.com.
+    Expected: Suno's account page opens in your browser.
+    Did it?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 6: SOUNDS
+
+17. Open the Options menu, then Sound volume, and choose Normal.
+    Expected: the short sound at the new volume, and "Sound volume normal."
+    Try Loud and Quiet too. Which is right for you?
+
+ANSWER:
+
+18. Open the Options menu and choose Sounds.
+    Expected: "Sounds off." Choose it again: "Sounds on." with a sound.
+    Did both say what they did?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 7: HELP
+
+19. Press F1.
+    Expected: a short guide opens in your browser, with headings.
+    Does it read well with H to move between headings?
+
+ANSWER:
+
+20. Open the Help menu and choose About BlisStudio.
+    Expected: a window headed "About BlisStudio:", with the version and
+    the credits. Press Escape to close it.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 8: THE STATUS BOX
+
+21. Press Alt+T. Expected: focus on the Status box, which reads what was
+    last said. Press Alt+T again: it is said again.
+    Did it work both times?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 9: SIGNING OUT AND IN AGAIN
+
+22. Open the File menu and choose Sign out.
+    Expected: "Signed out of Suno. To sign in again, choose Sign in from the
+    File menu." and the list empties.
+    Did it?
+
+ANSWER:
+
+23. Open the File menu again. Expected: Sign out is unavailable now.
+    Choose Sign in to Suno, and this time, while the browser is open, come
+    back to BlisStudio and press Escape.
+    Expected: "Sign-in cancelled. You can sign in later from the File menu."
+
+ANSWER:
+
+24. Sign in again, all the way, so BlisStudio is ready for milestone 2.
+    Did it work the second time?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 10: ONLY ONE BLISSTUDIO
+
+25. With BlisStudio open, start it again from Windows+R as in step 1.
+    Expected: no second copy; the one already open comes to the front.
+    Did it?
+
+ANSWER:
+
+26. Press Alt+F4. Expected: BlisStudio closes. Start it again.
+    Expected: no welcome this time; it says "Signed in as (your name). 221
+    songs in your library." by itself.
+    Did it?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

@@ -1,0 +1,177 @@
+// BlisStudio's windows, as dialog templates compiled by rc.exe.
+//
+// THREE RULES, ALL LOAD-BEARING. Tidying the layout can silently break them.
+//
+// 1. Every label comes IMMEDIATELY BEFORE the control it names, in this file.
+//    Template order is tab order, and a screen reader takes a control's name
+//    from the static text just before it. oleacc only looks backwards: a label
+//    placed after its control leaves that control unnamed.
+// 2. Every mnemonic (&x) is unique within a window. In the main window the
+//    menu bar titles answer Alt+letter too, so they count (a unit test in
+//    ui.rs checks this). Main window, in use:
+//      Menus:     f File, s Song, a Account, v View, o Options, h Help
+//      Controls:  l Library, p Play, r Refresh, t Status
+// 3. Every control reads correctly on its own. JAWS does not announce group
+//    headings, so no label may depend on one, or on any other control.
+//
+// From VidFetch's vidfetch.rc (same author, MIT): the rules, the message and
+// question windows, and the main window's shape.
+
+#include <windows.h>
+
+1 RT_MANIFEST "blisstudio.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION    0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+FILEFLAGS      0
+FILEOS         VOS_NT_WINDOWS32
+FILETYPE       VFT_APP
+FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription",  "An accessible interface for Suno"
+            VALUE "FileVersion",      "0.1.0.0"
+            VALUE "InternalName",     "blisstudio"
+            VALUE "LegalCopyright",   "MIT licensed"
+            VALUE "OriginalFilename", "blisstudio.exe"
+            VALUE "ProductName",      "BlisStudio"
+            VALUE "ProductVersion",   "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+
+#define IDD_MAIN            100
+#define IDD_MESSAGE         101
+#define IDD_ASK             102
+#define IDR_MENU            200
+
+#define IDC_LIST_LABEL      1003
+#define IDC_STATUS          1004
+#define IDC_LIST            1005
+#define IDC_PLAY            1006
+#define IDC_REFRESH         1007
+#define IDC_MESSAGE         1017
+#define IDC_MESSAGE_LABEL   1018
+#define IDC_MESSAGE_COPY    1019
+#define IDC_ASK_TEXT        1020
+
+#define IDM_SIGN_IN         2001
+#define IDM_SIGN_OUT        2002
+#define IDM_EXIT            2003
+#define IDM_PLAY            2010
+#define IDM_OPEN_PAGE       2011
+#define IDM_COPY_LINK       2012
+#define IDM_CREDITS         2020
+#define IDM_MORE_CREDITS    2021
+#define IDM_REFRESH         2030
+#define IDM_SOUNDS          2040
+#define IDM_VOLUME_QUIET    2041
+#define IDM_VOLUME_NORMAL   2042
+#define IDM_VOLUME_LOUD     2043
+#define IDM_HELP            2050
+#define IDM_ABOUT           2051
+
+// The main window: the library, what Enter does with it, and the Status box.
+// Each song in the list also has a context menu (Shift+F10 or the
+// Applications key). Every command is in the menus too.
+IDD_MAIN DIALOGEX 0, 0, 400, 224
+STYLE DS_SETFONT | WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "BlisStudio"
+MENU IDR_MENU
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Library, newest first:", IDC_LIST_LABEL, 7, 7, 386, 8
+    LISTBOX    IDC_LIST, 7, 17, 386, 156,
+               LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_GROUP | WS_TABSTOP
+
+    DEFPUSHBUTTON "&Play  Enter", IDC_PLAY, 7, 180, 190, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "&Refresh  F5", IDC_REFRESH, 203, 180, 190, 14, WS_TABSTOP
+
+    LTEXT      "S&tatus:", -1, 7, 205, 30, 8
+    EDITTEXT   IDC_STATUS, 40, 203, 353, 12, ES_AUTOHSCROLL | ES_READONLY | WS_GROUP | WS_TABSTOP
+END
+
+// Every command, with its shortcut, so that commands can be found without the
+// help. Within each menu, every item's letter is unique.
+IDR_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
+        MENUITEM "Sign &out", IDM_SIGN_OUT
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", IDM_EXIT
+    END
+
+    POPUP "&Song"
+    BEGIN
+        MENUITEM "&Play\tEnter", IDM_PLAY
+        MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
+        MENUITEM "&Copy link", IDM_COPY_LINK
+    END
+
+    POPUP "&Account"
+    BEGIN
+        MENUITEM "&Credits and plan\tCtrl+I", IDM_CREDITS
+        MENUITEM "&Get more credits on suno.com", IDM_MORE_CREDITS
+    END
+
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Refresh\tF5", IDM_REFRESH
+    END
+
+    POPUP "&Options"
+    BEGIN
+        MENUITEM "&Sounds", IDM_SOUNDS
+        POPUP "Sound &volume"
+        BEGIN
+            MENUITEM "&Quiet", IDM_VOLUME_QUIET
+            MENUITEM "&Normal", IDM_VOLUME_NORMAL
+            MENUITEM "&Loud", IDM_VOLUME_LOUD
+        END
+    END
+
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "BlisStudio &guide\tF1", IDM_HELP
+        MENUITEM "&About BlisStudio", IDM_ABOUT
+    END
+END
+
+IDD_MESSAGE DIALOGEX 0, 0, 304, 244
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&What happened:", IDC_MESSAGE_LABEL, 7, 7, 290, 8
+    EDITTEXT   IDC_MESSAGE, 7, 19, 290, 198,
+               ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "C&opy all text", IDC_MESSAGE_COPY, 167, 223, 74, 14, WS_GROUP | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 247, 223, 50, 14, WS_TABSTOP
+END
+
+// A question with two answers. The answers' wording, and which is the default
+// for Enter, are set at run time: the safe answer is the default, and when it
+// is "no" the buttons swap so that it comes first (message.rs).
+IDD_ASK DIALOGEX 0, 0, 304, 180
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Question:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_ASK_TEXT, 7, 19, 290, 134,
+               ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Yes", IDOK, 7, 159, 143, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "No", IDCANCEL, 154, 159, 143, 14, WS_TABSTOP
+END
