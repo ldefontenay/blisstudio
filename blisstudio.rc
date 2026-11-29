@@ -135,7 +135,7 @@ BEGIN
     BEGIN
         MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
         MENUITEM "Sign &out", IDM_SIGN_OUT
-        MENUITEM "Sign in to suno.com for &playing...", IDM_WEB_SIGN_IN
+        MENUITEM "Sign in to suno.com for &streaming...", IDM_WEB_SIGN_IN
         MENUITEM SEPARATOR
         MENUITEM "Open the &download folder in File Explorer", IDM_FOLDER
         MENUITEM SEPARATOR
@@ -175,7 +175,7 @@ BEGIN
             MENUITEM "&Loud", IDM_VOLUME_LOUD
         END
         MENUITEM "&Play the next song at the end", IDM_PLAY_NEXT
-        MENUITEM "Play songs through Suno's &website", IDM_WEB_PLAY
+        MENUITEM "Stream songs using &internal browser", IDM_WEB_PLAY
     END
 
     POPUP "&Help"

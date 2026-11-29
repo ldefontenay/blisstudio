@@ -92,11 +92,11 @@ const WM_WARM: u32 = WM_APP + 15;
 
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
-BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in your browser, and Suno lets BlisStudio in.
+BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in a window of BlisStudio's, and Suno lets BlisStudio in.
 
 The list holds your songs, newest first. The Show box above it chooses others: the songs you like, those you have downloaded, a playlist or a workspace. Ctrl+F finds songs by their title or style.
 
-Enter plays a song in BlisStudio if it has been downloaded once. Suno lets apps play only those, so any other opens on suno.com in your browser, where it can be played. Ctrl+D downloads a song, after asking you, as the first download of a song uses one of your download credits.
+Enter plays a song in BlisStudio if it has been downloaded once. Suno lets apps play only those, so any other opens on suno.com in your browser, unless you choose Options, Stream songs using internal browser. Ctrl+D downloads a song, after asking you, as the first download of a song uses one of your download credits.
 
 The menus hold every command, with its shortcut. Press Alt to reach them. F1 opens the guide.
 
@@ -219,6 +219,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         // The menus' shortcuts, for this window only: the other windows are
         // modal and run their own loops.
         if msg.message == WM_KEYDOWN
+            && (msg.hwnd == hwnd || unsafe { IsChild(hwnd, msg.hwnd) }.as_bool())
             && let Some(id) = shortcut(msg.wParam.0 as u16)
         {
             unsafe {
@@ -276,7 +277,9 @@ unsafe extern "system" fn dialog_proc(
                     if app.cfg.play_through_website {
                         let _ = PostMessageW(Some(hwnd), WM_WARM, WPARAM(0), LPARAM(0));
                     }
-                    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v.starts_with("website:")) {
+                    if std::env::var("BLISSTUDIO_PROBE")
+                        .is_ok_and(|v| v.starts_with("website:") || v.ends_with("sign-in"))
+                    {
                         SetTimer(Some(hwnd), PROBE_TIMER, PROBE_MS, None);
                     }
                 }
@@ -295,7 +298,21 @@ unsafe extern "system" fn dialog_proc(
             }
             crate::web::WM_WEB_SIGNED_IN => {
                 if let Some(app) = app(hwnd) {
-                    web_signed_in(hwnd, app, wparam.0 == 1);
+                    if lparam.0 == 1 {
+                        signed_in_both(hwnd, app, wparam.0 == 1);
+                    } else {
+                        web_signed_in(hwnd, app, wparam.0 == 1);
+                    }
+                }
+                1
+            }
+            crate::web::WM_WEB_CLOSED => {
+                if let Some(app) = app(hwnd) {
+                    let _ = SetForegroundWindow(hwnd);
+                    focus(hwnd, IDC_LIST);
+                    if let Some(c) = app.signing_in.take() {
+                        c.cancel();
+                    }
                 }
                 1
             }
@@ -439,7 +456,7 @@ fn start(hwnd: HWND, app: &mut App) {
         if !app.signed_in
             && message::ask(
                 hwnd,
-                "To list your songs, BlisStudio needs you to sign in to Suno. Your browser will open on Suno's sign-in page. Sign in now?",
+                "To list your songs, BlisStudio needs you to sign in to Suno. Suno's sign-in page will open. Sign in now?",
                 "&Sign in",
                 "&Not now",
                 true,
@@ -460,7 +477,11 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             say(hwnd, &text);
         }
         UiEvent::Note(text) => set_text(hwnd, IDC_STATUS, &text),
-        UiEvent::SignInEnded => app.signing_in = None,
+        UiEvent::SignInEnded => {
+            app.signing_in = None;
+            crate::web::suno_sign_in_over();
+        }
+        UiEvent::SignInPage(url) => suno_sign_in_page(hwnd, app, &url),
         UiEvent::SignedIn(me) => {
             app.signed_in = true;
             app.me = Some(me);
@@ -481,9 +502,9 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         UiEvent::SignInNeeded(expired) => {
             app.signed_in = false;
             let text = if expired {
-                "Your Suno sign-in has expired. Sign in again now? Your browser will open on Suno's sign-in page."
+                "Your Suno sign-in has expired. Sign in again now? Suno's sign-in page will open."
             } else {
-                "You are not signed in to Suno. Sign in now? Your browser will open on Suno's sign-in page."
+                "You are not signed in to Suno. Sign in now? Suno's sign-in page will open."
             };
             if app.signing_in.is_none() && message::ask(hwnd, text, "&Sign in", "&Not now", true) {
                 command(hwnd, app, IDM_SIGN_IN);
@@ -870,7 +891,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             // in the browser (milestone 1 test, section 9).
             if !message::ask(
                 hwnd,
-                "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again in your browser to use it.",
+                "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again to use it.",
                 "Sign &out",
                 "&Stay signed in",
                 false,
@@ -898,11 +919,11 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                     crate::web::warm(hwnd);
                     say(
                         hwnd,
-                        "Every song now plays in BlisStudio. Those not downloaded play through Suno's website.",
+                        "Every song now plays in BlisStudio. Those not downloaded stream using the internal browser.",
                     );
                 } else if message::ask(
                     hwnd,
-                    "Every song now plays in BlisStudio. Those not downloaded play through Suno's website, in a browser inside BlisStudio, which needs signing in to suno.com once. Sign in to suno.com now?",
+                    "Every song now plays in BlisStudio. Those not downloaded stream from suno.com, using a browser inside BlisStudio, which needs signing in to suno.com once. Sign in to suno.com now?",
                     "&Sign in",
                     "&Not now",
                     true,
@@ -911,7 +932,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 } else {
                     say(
                         hwnd,
-                        "Not signed in to suno.com yet. File, Sign in to suno.com for playing, does it when you are ready.",
+                        "Not signed in to suno.com yet. File, Sign in to suno.com for streaming, does it when you are ready.",
                     );
                 }
                 fill_list(hwnd, app, false);
@@ -1052,7 +1073,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
     }
 }
 
-/// File, Sign in to suno.com for playing: the browser inside BlisStudio is
+/// File, Sign in to suno.com for streaming: the browser inside BlisStudio is
 /// shown, on suno.com's own sign-in page. It goes away by itself once
 /// signed in, or with Alt+F4; WM_WEB_SIGNED_IN then says how it went.
 fn web_sign_in(hwnd: HWND, app: &App) {
@@ -1073,24 +1094,85 @@ fn web_signed_in(hwnd: HWND, app: &mut App, yes: bool) {
         say(
             hwnd,
             if app.cfg.play_through_website {
-                "Signed in to suno.com for playing. Every song now plays in BlisStudio."
+                "Signed in to suno.com for streaming. Every song now plays in BlisStudio."
             } else {
-                "Signed in to suno.com for playing. Options, Play songs through Suno's website, turns it on."
+                "Signed in to suno.com for streaming. Options, Stream songs using internal browser, turns it on."
             },
         );
     } else {
         refused(
             hwnd,
             app,
-            "Not signed in to suno.com. File, Sign in to suno.com for playing, tries again.",
+            "Not signed in to suno.com. File, Sign in to suno.com for streaming, tries again.",
         );
     }
+}
+
+/// Suno's own sign-in page, for BlisStudio's connection to Suno, in the
+/// browser inside BlisStudio, so that suno.com is signed in for streaming
+/// at the same time. In the user's own browser if that browser cannot start.
+fn suno_sign_in_page(hwnd: HWND, app: &App, url: &str) {
+    if app.signing_in.is_none() {
+        return;
+    }
+    if crate::web::sign_in_suno(hwnd, url).is_ok() {
+        set_text(
+            hwnd,
+            IDC_STATUS,
+            "Suno's sign-in page is open in BlisStudio's own window. It goes away by itself once you are in; Alt+F4 cancels.",
+        );
+    } else if crate::auth::open_in_browser(url).is_ok() {
+        say(
+            hwnd,
+            "Suno's sign-in page is open in your web browser. Sign in there, then come back to BlisStudio. Escape here cancels.",
+        );
+    } else {
+        refused(hwnd, app, "Windows could not open Suno's sign-in page.");
+        if let Some(c) = &app.signing_in {
+            c.cancel();
+        }
+    }
+}
+
+/// After Suno's own sign-in in the browser inside BlisStudio: whether
+/// suno.com is signed in for streaming too. If so, streaming is turned on, as
+/// one sign-in was meant to serve both. If not, nothing is said: streaming
+/// keeps its own sign-in in the File menu.
+fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
+    app.web_signed_in = yes;
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+    }
+    focus(hwnd, IDC_LIST);
+    if !yes {
+        return;
+    }
+    if !app.cfg.play_through_website {
+        app.cfg.play_through_website = true;
+        if !save(hwnd, app) {
+            return;
+        }
+    }
+    crate::web::warm(hwnd);
+    say(
+        hwnd,
+        "Signed in to suno.com for streaming too. Every song now plays in BlisStudio.",
+    );
 }
 
 /// Development only, for trying out the website player unsigned and unheard
 /// (with BLISSTUDIO_SILENT): `BLISSTUDIO_PROBE=website:<id>` opens the Play
 /// window on that song, through suno.com, as BlisStudio starts.
+///
+/// `BLISSTUDIO_PROBE=web-sign-in` opens the sign-in window instead, to see
+/// where focus lands in it; `BLISSTUDIO_PROBE=sign-in` starts Suno's own
+/// sign-in, in that window.
 fn probe_website(hwnd: HWND, app: &mut App) {
+    match std::env::var("BLISSTUDIO_PROBE").as_deref() {
+        Ok("web-sign-in") => return web_sign_in(hwnd, app),
+        Ok("sign-in") => return command(hwnd, app, IDM_SIGN_IN),
+        _ => {}
+    }
     let Some(id) = std::env::var("BLISSTUDIO_PROBE")
         .ok()
         .and_then(|v| v.strip_prefix("website:").map(str::to_string))
@@ -1371,7 +1453,7 @@ fn sign_in(hwnd: HWND, app: &mut App) {
     if app.signing_in.is_some() {
         return say(
             hwnd,
-            "Already signing in. Finish in your browser, or press Escape here to cancel.",
+            "Already signing in. Finish on Suno's sign-in page, or press Escape here to cancel.",
         );
     }
     if app.signed_in {

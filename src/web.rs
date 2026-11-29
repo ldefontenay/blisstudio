@@ -46,12 +46,26 @@ use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, Lo
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, s, w};
 
 /// Posted to the window that asked for sign-in once it is known whether it
-/// worked: WPARAM 1 if signed in.
+/// worked: WPARAM 1 if signed in; LPARAM 1 if it was Suno's own sign-in,
+/// done in this browser, which signs in to suno.com too.
 pub const WM_WEB_SIGNED_IN: u32 = WM_APP + 14;
+
+/// Posted when the user closes the window during Suno's own sign-in, which
+/// is then cancelled.
+pub const WM_WEB_CLOSED: u32 = WM_APP + 16;
+
+/// Posted to the sign-in window by itself, to come to the front once the
+/// menu or message that opened it has finished: until then, Windows gives
+/// the main window back its focus.
+const WM_FRONT: u32 = WM_APP + 1;
+
+/// Where Suno's own sign-in hands back to BlisStudio, which listens there.
+const CALLBACK: &str = "http://127.0.0.1:";
 
 const SIGN_IN_PAGE: &str = "https://suno.com/sign-in";
 const HOME_PAGE: &str = "https://suno.com/";
@@ -170,8 +184,11 @@ enum Doing {
     Nothing,
     /// Loading a song's page, to press its Play button.
     Playing,
-    /// The window is shown for the user to sign in.
+    /// The window is shown for the user to sign in to suno.com.
     SigningIn,
+    /// The window is shown on Suno's own sign-in, for BlisStudio's
+    /// connection to Suno; done when the page reaches CALLBACK.
+    SigningInSuno,
     /// Finding out whether the sign-in worked.
     Checking,
 }
@@ -188,6 +205,13 @@ struct Browser {
     volume: u32,
     /// The song being started.
     song_id: Option<String>,
+    /// BlisStudio's main window.
+    owner: HWND,
+    /// The check under way follows Suno's own sign-in.
+    after_suno: bool,
+    /// The sign-in window has just been shown, and has yet to be seen in
+    /// front.
+    to_front: bool,
 }
 
 thread_local! {
@@ -329,17 +353,20 @@ fn ensure(owner: HWND) -> Result<(), String> {
             ..Default::default()
         };
         RegisterClassW(&wc);
-        // Owned by the main window, never shown except to sign in.
+        // Never shown except to sign in. Not owned by the main window: when
+        // it was, focus given to the page went back to the main window two
+        // seconds later, every time (seen with the a11y probe, 29 November;
+        // the user had to click into the page in the milestone 2b test).
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class(),
-            w!("Sign in to suno.com for playing, Alt+F4 closes - BlisStudio"),
+            w!("Sign in to Suno, Alt+F4 closes - BlisStudio"),
             WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             1100,
             800,
-            Some(owner),
+            None,
             None,
             Some(instance.into()),
             None,
@@ -424,6 +451,9 @@ fn ensure(owner: HWND) -> Result<(), String> {
             tell: None,
             volume: 100,
             song_id: None,
+            owner,
+            after_suno: false,
+            to_front: false,
         })
     });
     Ok(())
@@ -474,6 +504,11 @@ fn log(text: &str) {
 /// A page has loaded, or failed to.
 fn navigated(ok: bool) {
     log(&format!("navigated ok={ok}"));
+    with(|b| {
+        if matches!(b.doing, Doing::SigningIn | Doing::SigningInSuno) {
+            focus_page(b);
+        }
+    });
     with(|b| match b.doing {
         Doing::Playing => {
             if !ok {
@@ -504,6 +539,16 @@ fn navigated(ok: bool) {
         }
         // Signed in, the site moves on from its sign-in page by itself: the
         // window then goes, without the user having to close it.
+        // Suno's own sign-in has handed back to BlisStudio: the window goes,
+        // and whether suno.com is signed in too is found out of sight.
+        Doing::SigningInSuno => {
+            if source(&b.view).is_some_and(|u| u.starts_with(CALLBACK)) {
+                hide(b);
+                b.doing = Doing::Checking;
+                b.after_suno = true;
+                go(&b.view, HOME_PAGE);
+            }
+        }
         Doing::SigningIn => {
             if ok && let Some(url) = source(&b.view) {
                 let on_suno = url.starts_with("https://suno.com/");
@@ -526,14 +571,34 @@ fn source(view: &ICoreWebView2) -> Option<String> {
 }
 
 fn tell(b: &mut Browser, signed_in: bool) {
+    let after_suno = std::mem::take(&mut b.after_suno);
     if let Some(to) = b.tell.take() {
         unsafe {
             let _ = PostMessageW(
                 Some(to),
                 WM_WEB_SIGNED_IN,
                 WPARAM(signed_in as usize),
-                LPARAM(0),
+                LPARAM(after_suno as isize),
             );
+        }
+    }
+}
+
+/// Keyboard focus into the page, when the sign-in window is the one in
+/// front. WebView2 never takes focus by itself when a page loads (by
+/// design, Microsoft says), and asking before the first page has loaded does
+/// nothing, so this is done on every page of the sign-in. Not while another
+/// window is in front, such as Apple's own sign-in window.
+fn focus_page(b: &mut Browser) {
+    unsafe {
+        if b.to_front && IsWindowVisible(b.host).as_bool() {
+            let _ = SetForegroundWindow(b.host);
+        }
+        if GetForegroundWindow() == b.host {
+            b.to_front = false;
+            let _ = b
+                .controller
+                .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         }
     }
 }
@@ -555,9 +620,7 @@ fn heard(text: &str) {
                 }
                 Doing::SigningIn if yes => {
                     b.doing = Doing::Nothing;
-                    unsafe {
-                        let _ = ShowWindow(b.host, SW_HIDE);
-                    }
+                    hide(b);
                     tell(b, true);
                 }
                 _ => {}
@@ -575,7 +638,7 @@ fn heard(text: &str) {
                 b.doing = Doing::Nothing;
             }
             "signed-out" => {
-                s.failed = Some("suno.com would not show this song, as BlisStudio's browser is not signed in to suno.com. Choose Sign in to suno.com for playing, in the File menu, then try again.".into());
+                s.failed = Some("suno.com would not show this song, as BlisStudio's browser is not signed in to suno.com. Choose Sign in to suno.com for streaming, in the File menu, then try again.".into());
                 b.doing = Doing::Nothing;
             }
             "no-button" => {
@@ -648,20 +711,42 @@ pub fn warm(owner: HWND) {
 /// known whether that worked, `owner` is sent WM_WEB_SIGNED_IN. Err: why the
 /// browser could not start, in words.
 pub fn sign_in(owner: HWND) -> Result<(), String> {
+    show_sign_in(owner, SIGN_IN_PAGE, Doing::SigningIn)
+}
+
+/// Opens Suno's own sign-in page, for BlisStudio's connection to Suno, in
+/// the same window, so that one sign-in serves both. `url` holds the client
+/// ID, so it is never logged. Err: the browser could not start.
+pub fn sign_in_suno(owner: HWND, url: &str) -> Result<(), String> {
+    show_sign_in(owner, url, Doing::SigningInSuno)
+}
+
+/// Suno's own sign-in has ended, one way or another: its window goes, if it
+/// is still there.
+pub fn suno_sign_in_over() {
+    with(|b| {
+        if b.doing == Doing::SigningInSuno {
+            b.doing = Doing::Nothing;
+            hide(b);
+        }
+    });
+}
+
+fn show_sign_in(owner: HWND, url: &str, doing: Doing) -> Result<(), String> {
     ensure(owner)?;
     with(|b| {
-        b.doing = Doing::SigningIn;
+        b.doing = doing;
         b.tell = Some(owner);
+        b.after_suno = false;
+        b.to_front = true;
         // Any song playing stops: the window now holds the sign-in page.
         b.song = None;
-        go(&b.view, SIGN_IN_PAGE);
+        go(&b.view, url);
         unsafe {
             let _ = ShowWindow(b.host, SW_SHOWMAXIMIZED);
             let _ = SetForegroundWindow(b.host);
             fit(b.host, &b.controller);
-            let _ = b
-                .controller
-                .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            let _ = PostMessageW(Some(b.host), WM_FRONT, WPARAM(0), LPARAM(0));
         }
     });
     Ok(())
@@ -669,13 +754,31 @@ pub fn sign_in(owner: HWND) -> Result<(), String> {
 
 /// The sign-in window was closed by the user: whether it worked is found
 /// out on suno.com's home page, out of sight.
-fn closed(b: &mut Browser) {
+/// The sign-in window goes, and the main window comes back to the front:
+/// the sign-in window is not owned by it, so Windows would not do that.
+fn hide(b: &Browser) {
     unsafe {
         let _ = ShowWindow(b.host, SW_HIDE);
+        let _ = SetForegroundWindow(b.owner);
     }
-    if b.doing == Doing::SigningIn {
-        b.doing = Doing::Checking;
-        go(&b.view, HOME_PAGE);
+}
+
+fn closed(b: &mut Browser) {
+    hide(b);
+    match b.doing {
+        Doing::SigningIn => {
+            b.doing = Doing::Checking;
+            go(&b.view, HOME_PAGE);
+        }
+        Doing::SigningInSuno => {
+            b.doing = Doing::Nothing;
+            if let Some(to) = b.tell.take() {
+                unsafe {
+                    let _ = PostMessageW(Some(to), WM_WEB_CLOSED, WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -689,6 +792,14 @@ unsafe extern "system" fn host_proc(
         match msg {
             WM_SIZE => {
                 with(|b| fit(hwnd, &b.controller));
+                LRESULT(0)
+            }
+            WM_FRONT => {
+                with(|b| {
+                    let _ = SetForegroundWindow(b.host);
+                    let _ = SetFocus(Some(b.host));
+                    focus_page(b);
+                });
                 LRESULT(0)
             }
             WM_SETFOCUS => {

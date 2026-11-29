@@ -19,7 +19,7 @@ SECTION 1: STARTING, AND THE DOWNLOAD FOLDER
    %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
    Expected: as before, your songs, and focus on the list.
 
-ANSWER:
+ANSWER: Ok
 
 2. Open the File menu. Expected: Sign in to Suno, Sign out, then two new
    items: "Sign in to suno.com for playing", and "Open the download folder
@@ -27,9 +27,9 @@ ANSWER:
    Expected: "Opening (your Music folder)\BlisStudio in File Explorer.",
    and File Explorer opens there. Close it with Alt+F4.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: A QUICKER START, FOR SONGS DOWNLOADED ONCE
@@ -42,15 +42,15 @@ SECTION 2: A QUICKER START, FOR SONGS DOWNLOADED ONCE
    (Some songs start with a little silence, which nothing can remove.)
    Press Escape to close the Play window.
 
-ANSWER:
+ANSWER: Much better, not as quick as VidFetch, but acceptable.
 
 4. On "BlisStudio probe v1", press Ctrl+D. Expected: no question, then
    "Downloaded BlisStudio probe v1, as BlisStudio probe v1.mp3 in ...".
    The file is now named with v1, as the list names it.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD:  The download message says "it can be played with BlisStudio from now on". Confusing, rather say that it can now be played locally.
 
 
 SECTION 3: TURNING ON PLAYING THROUGH SUNO'S WEBSITE
@@ -61,7 +61,7 @@ SECTION 3: TURNING ON PLAYING THROUGH SUNO'S WEBSITE
    through a browser inside BlisStudio, which needs signing in to suno.com
    once. Sign in to suno.com now? Sign in is the first answer. Choose it.
 
-ANSWER:
+ANSWER: Ok.
 
 6. Expected: a window opens, titled "Sign in to suno.com for playing,
    Alt+F4 closes - BlisStudio", holding suno.com's sign-in page. It is a
@@ -76,16 +76,16 @@ ANSWER:
    If the window does not go away by itself once you are in, close it
    with Alt+F4, and say what was said.
 
-ANSWER:
+ANSWER: All as expected, except that focus didn't immediately switch to the Edge window. I had to click randomly on the screen with the Jaws cursor, which isn't elegant. Find a way around that, like simulating a mouse click somewhere, but maybe research the problem a bit.
 
 7. If Apple's sign-in would not work there: close the window with Alt+F4.
    Expected: after a few seconds, "Not signed in to suno.com. File, Sign
    in to suno.com for playing, tries again." Leave the rest of this test,
    and say so here.
 
-ANSWER:
+ANSWER: Apple sign-in worked.
 
-ANYTHING ODD:
+ANYTHING ODD: Once the Edge window works well, could it also be used for the main Suno sign-in and both functions are then activated?
 
 
 SECTION 4: PLAYING A SONG NEVER DOWNLOADED
@@ -95,7 +95,7 @@ SECTION 4: PLAYING A SONG NEVER DOWNLOADED
    within about 2 seconds. Nothing opens in your own browser.
    How long did it take to start?
 
-ANSWER:
+ANSWER: Maybe a second, comparable to using a browser to start a stream. Very good.
 
 9. Try the keys as in the last test: Enter to pause and play, Left and
    Right, Home, End, T, Up and Down for the volume, Shift+Up and Shift+Down
@@ -103,32 +103,32 @@ ANSWER:
    Does anything behave differently from a downloaded song? Is the speed
    change as good? (It keeps the pitch, as a browser does.)
 
-ANSWER:
+ANSWER: Very good.
 
 10. Press Page Down. Expected: the next song in the list plays, whether
     downloaded or not, and its name is said. It should start within about
     a second. Press Page Up to come back.
 
-ANSWER:
+ANSWER: Works brilliantly.
 
 11. Press End, and let the song play to its end.
     Expected: the next song starts by itself, and its name is said.
 
-ANSWER:
+ANSWER: Works. Skipping not as smooth as local playback, but very acceptable.
 
 12. Press Escape. Expected: the Play window closes, the sound stops, and
     focus is back on the song in the list. No sound carries on in the
     background.
 
-ANSWER:
+ANSWER: Yes
 
 13. Open the context menu with Shift+F10 on a song not downloaded.
     Expected: its first item now says "Play", not "Play on suno.com".
     Press Escape.
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: TURNING IT OFF, AND AFTER A RESTART
@@ -138,23 +138,23 @@ SECTION 5: TURNING IT OFF, AND AFTER A RESTART
     Expected: it plays, without signing in again. The first one may take
     a little longer, if BlisStudio has only just started.
 
-ANSWER:
+ANSWER: Ok
 
 15. Options, Play songs through Suno's website, again.
     Expected: "Songs not downloaded open on suno.com in your browser
     again." Enter on a song not downloaded now opens its page on suno.com,
     as before. Turn it back on if you want to keep it.
 
-ANSWER:
+ANSWER: Ok. I've kept it, its great. But please rename the option "stream songs using internal browser".
 
 16. Press F1. Expected: the guide has a new part, "Playing every song,
     through Suno's website". Does it read well?
 
-ANSWER:
+ANSWER: Good for now.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: No, great work!

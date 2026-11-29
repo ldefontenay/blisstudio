@@ -23,11 +23,16 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   Tested by the user (all good). Phase 2b is built on the same branch: every song plays through
   suno.com's own player in a hidden WebView2 (`src\web.rs`, an option, off by default), plus Open
   the download folder, v1/v2 file names and a quicker start. See log entry 4 and
-  `test-milestone-2b.txt`. Milestone 3: playlist management.
+  `test-milestone-2b.txt` (tested by the user, all good). Then, from those answers: Suno's own
+  sign-in also opens in that WebView, so one sign-in serves both; the sign-in window is unowned,
+  as an owned one lost focus to the main window two seconds after focus went into the page
+  (log entry 5, `test-milestone-2c.txt`). Milestone 3: playlist management.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
-  `BLISSTUDIO_PROBE_END=1` jumps near the end. `spike\web-probe` shows how suno.com's page is built.
+  `BLISSTUDIO_PROBE_END=1` jumps near the end. `BLISSTUDIO_PROBE=web-sign-in` opens the
+  streaming sign-in window and `BLISSTUDIO_PROBE=sign-in` Suno's own, after 8 seconds, to check
+  focus with the a11y probe (`-Mode watch`); neither signs anything in. `spike\web-probe` shows how suno.com's page is built.
 - The probe's own sign-in in `test-data` has lapsed (refresh refused, 29 November): it needs
   `cargo run -- login`, which needs the user in the browser. Ask before relying on it.
 - Committed locally only. The repository is not on GitHub yet; the user wants it public, like

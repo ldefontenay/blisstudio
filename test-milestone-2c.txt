@@ -1,0 +1,93 @@
+BlisStudio milestone 2c test: one sign-in, focus in the sign-in window
+
+A short test of your answers to the last one. The option is renamed, the
+sign-in window should now take focus by itself, and signing in to Suno
+happens in that same window, so one sign-in serves both.
+
+Nothing in this test spends a credit.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE NEW NAMES
+
+1. Close BlisStudio if it is open. Press Windows+R, paste this, and press
+   Enter:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Open the Options menu. Expected: "Stream songs using internal browser",
+   ticked. Press Escape.
+   Open the File menu. Expected: "Sign in to suno.com for streaming".
+   Press Escape.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: SIGNING IN TO SUNO, IN THE INTERNAL BROWSER
+
+2. File, Sign out. Answer yes. Expected: "Signed out of Suno", and the list
+   empties. This signs out BlisStudio's connection to Suno only. The
+   internal browser stays signed in to suno.com.
+
+ANSWER:
+
+3. File, Sign in to Suno.
+   Expected: a window titled "Sign in to Suno, Alt+F4 closes - BlisStudio"
+   opens, and focus goes into its page by itself, with no click. JAWS
+   should read it as a web page. As the internal browser is still signed in
+   to suno.com, Suno may go straight to its page asking you to allow
+   BlisStudio in, without asking you to sign in.
+   Allow BlisStudio in.
+   Expected: the window goes away by itself, focus is back on the list,
+   "Signed in to Suno", and your songs. A few seconds later: "Signed in to
+   suno.com for streaming too. Every song now plays in BlisStudio."
+   What happened? Did focus go into the page by itself? Did you need to
+   sign in with Apple?
+
+ANSWER:
+
+4. Press Enter on a song that does not say "downloaded".
+   Expected: it plays, as before. Press Escape.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: CANCELLING, AND THE STREAMING SIGN-IN
+
+5. File, Sign in to Suno again. Choose to sign in again when asked.
+   When the window opens, close it with Alt+F4.
+   Expected: focus back on the list, and "Sign-in cancelled". You are
+   still signed in as before.
+
+ANSWER:
+
+6. File, Sign in to suno.com for streaming.
+   Expected: the window opens, and focus goes into the page by itself. As
+   you are signed in already, suno.com may move on and the window may go
+   by itself, with "Signed in to suno.com for streaming". If it stays,
+   close it with Alt+F4.
+   Did focus go into the page by itself this time?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: DOWNLOADING
+
+7. On a song you have downloaded before, press Ctrl+D.
+   Expected: "Downloaded ..., as ... in .... From now on it plays in
+   BlisStudio's own player, which starts sooner." Is that clearer?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

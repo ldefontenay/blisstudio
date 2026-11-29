@@ -99,6 +99,8 @@ pub enum UiEvent {
     Note(String),
     /// Sign-in has finished, one way or another, so Escape has nothing to cancel.
     SignInEnded,
+    /// Suno's sign-in page, to show. It holds the client ID: never logged.
+    SignInPage(String),
     SignedIn(Me),
     SignedOut,
     /// The sign-in is missing or no longer works, so the window offers to
@@ -494,7 +496,7 @@ async fn download(
         .unwrap_or_default();
     sink.say(
         format!(
-            "Downloaded {title}, as {name} in {}. It can be played in BlisStudio from now on.",
+            "Downloaded {title}, as {name} in {}. From now on it plays in BlisStudio's own player, which starts sooner.",
             folder.display()
         ),
         Some(Sound::Finished),
@@ -575,14 +577,11 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
 /// Sign in through the browser. Escape cancels; it gives up by itself after
 /// five minutes.
 async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink) {
-    sink.say(
-        "Signing in to Suno. Your browser opens on Suno's sign-in page; come back here when it says you can. Press Escape here to cancel.",
-        None,
-    );
+    sink.say("Signing in to Suno. Opening Suno's sign-in page.", None);
     let result = async {
         let http = crate::http_client()?;
-        let status = |line: String| sink.send(UiEvent::Note(line));
-        crate::auth::sign_in(&http, &cancel, &status).await?;
+        let open = |url: String| sink.send(UiEvent::SignInPage(url));
+        crate::auth::sign_in(&http, &cancel, &open).await?;
         connect().await
     }
     .await;

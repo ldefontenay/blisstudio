@@ -2,6 +2,68 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 5 — Your milestone 2b answers: one sign-in, focus, new names (2026-11-29)
+
+### Done
+
+- **The option is renamed** "Stream songs using internal browser", in the Options menu. The File
+  menu item is now "Sign in to suno.com for streaming", and the guide and messages follow.
+- **The download message** now ends "From now on it plays in BlisStudio's own player, which starts
+  sooner." I did not write "locally": BlisStudio does not yet play the file it saved. It streams
+  the song from Suno's download link, which is free once downloaded. See Q1.
+- **Focus in the sign-in window.** I looked into it, as you asked, and found the cause rather than
+  faking a click:
+  - WebView2 never takes focus by itself when a page loads. Microsoft says this is by design,
+    because it has no address bar. So BlisStudio now moves focus into the page each time a page of
+    the sign-in finishes loading, but only while the sign-in window is the one in front, so it never
+    pulls focus away from Apple's own window.
+  - That alone was not enough. Watching with the probe, focus reached the page, then two seconds
+    later Windows gave it back to BlisStudio's main window, every time. This happened because the
+    sign-in window belonged to the main window. Now it is a window of its own, and focus stays in
+    the page.
+  - It now also comes to the front after the menu or question that opened it has closed.
+  - Checked with the probe: focus lands on "Welcome to Suno | Suno - Web content" and stays there.
+  - When the window goes, focus comes back to the list.
+  - Because it is a window of its own, it now shows in Alt+Tab while it is open.
+- **One sign-in for both**, as you suggested. File, Sign in to Suno now opens Suno's sign-in page
+  in that same internal browser window, not in your own browser. Signing in there signs the
+  internal browser in to suno.com as well.
+  - Once Suno hands back to BlisStudio, the window goes by itself. BlisStudio then checks, out of
+    sight, whether suno.com is signed in. If it is, BlisStudio turns on streaming and says "Signed
+    in to suno.com for streaming too."
+  - Alt+F4 in the window cancels the sign-in.
+  - If the internal browser cannot start, the page opens in your own browser, as before.
+  - Checked, not signed in: Suno's "Link Your Account" page loads in the window, then goes on to
+    the same suno.com sign-in page as streaming uses. So one sign-in should serve both. Signing in
+    to the end needs you.
+- A small fix along the way: while the sign-in window is open, BlisStudio's own shortcuts, such as
+  F5, are now left alone in it.
+
+### About your answer to entry 4, Q1
+
+You wrote: "I assume that any changes to the song on Suno would just create a new version." As far
+as I know, yes. Every change Suno makes to the sound, such as remaster, extend, cover or replacing a
+section, makes a new song in your library, with its own ID. Editing details changes only the title,
+lyrics or style. So a downloaded song's sound does not change under it.
+
+### Still untested, as it needs you
+
+- Signing in to Suno to the end in the internal browser: Apple, then Suno's "allow BlisStudio"
+  page, then the window going by itself.
+- Whether suno.com is then signed in for streaming without a second sign-in.
+- How JAWS reads the window now that focus goes into the page by itself.
+
+These are in `test-milestone-2c.txt`. It is short, and spends nothing. To try Suno's sign-in, it
+asks you to sign out of Suno in BlisStudio first, then sign in again.
+
+### Questions
+
+Q1. BlisStudio could play a song you have downloaded from the file it saved, rather than from
+Suno's link. It would start at once, as in VidFetch, and work without the internet. It would apply
+only to files BlisStudio downloaded and that are still where it put them. Shall I do that?
+
+ANSWER:
+
 ## Entry 4 — Phase 2b: every song plays, through Suno's website (2026-11-29)
 
 ### Done from your answers in entry 3 and the milestone 2 test
@@ -74,17 +136,17 @@ Q1. When the option is on, a song you have downloaded still plays in BlisStudio'
 which starts at once and can skip silence; others play through suno.com. Is that mix right, or
 would you rather every song went the same way?
 
-ANSWER:
+ANSWER: It makes sense to play downloaded songs locally. I assume that any changes to the song on Suno would just create a new version.
 
 Q2. A song played through suno.com counts as a play there, as it would in your browser. Downloaded
 songs played in BlisStudio do not. Is that all right?
 
-ANSWER:
+ANSWER: Yes.
 
 Q3. Next is milestone 3: making playlists, and adding and removing songs. Shall I go on to that once
 you have tested this?
 
-ANSWER:
+ANSWER: Yes.
 
 ## Entry 3 — Milestone 2: playing, downloading, lists, details, likes (2026-11-29)
 
