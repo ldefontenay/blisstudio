@@ -19,22 +19,22 @@ SECTION 1: STARTING FOR THE FIRST TIME
    in a box you can read with the arrow keys.
    What did JAWS say first?
 
-ANSWER:
+ANSWER: Displayed welcome message appropriately.
 
 2. Read the welcome note with the arrow keys. Is anything unclear, too long,
    or missing?
 
-ANSWER:
+ANSWER: No. Its good.
 
 3. Press Enter.
    Expected: a question, "To list your songs, BlisStudio needs you to sign in
    to Suno...", with the buttons Sign in and Not now. Sign in comes first.
    Did it?
 
-ANSWER:
+ANSWER: Yes
 
 ANYTHING ODD:
-
+No
 
 SECTION 2: SIGNING IN
 
@@ -43,22 +43,22 @@ SECTION 2: SIGNING IN
    box says "Signing in to Suno. Your browser opens on Suno's sign-in page..."
    Did the page open? Did JAWS say anything as it did?
 
-ANSWER:
+ANSWER: Yes, normal behaviour.
 
 5. Sign in with Apple as you usually do, and allow BlisStudio in if Suno
    asks. Expected: a page saying you can close it and go back to BlisStudio.
    Did the sign-in work? Did the page read well?
 
-ANSWER:
+ANSWER: Yes.
 
 6. Go back to BlisStudio with Alt+Tab.
    Expected: a rising sound and "Signed in to Suno.", then soon after,
    "221 songs in your library." or however many you have.
    What did you hear?
 
-ANSWER:
+ANSWER: As expected.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: YOUR LIBRARY
@@ -70,24 +70,24 @@ SECTION 3: YOUR LIBRARY
    steel-string fingerpicking, 30 seconds, 29 November 2026".
    Is that order right, and is it the right amount to hear on each song?
 
-ANSWER:
+ANSWER: Yes
 
 8. Arrow down through a few songs. Suno makes two of each, so the same title
    often comes twice, one after the other. Can you tell the two apart easily
    enough by their length? (Log entry 2, question 2, asks the same.)
 
-ANSWER:
+ANSWER: No, see log.
 
 9. Press End.
    Expected: your oldest song. Is the whole library there?
 
-ANSWER:
+ANSWER: Yes
 
 10. Choose a song and press Enter.
     Expected: its page opens on suno.com in your browser, and BlisStudio says
     "Opening (the title) on suno.com." Can you play the song on that page?
 
-ANSWER:
+ANSWER: Yes.
 
 11. Come back to BlisStudio, choose a different song, and press F5.
     Expected: "Fetching your library from Suno." in the Status box, then a
@@ -95,9 +95,9 @@ ANSWER:
     chosen one.
     Was it?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 4: THE CONTEXT MENU AND THE MENUS
@@ -106,20 +106,20 @@ SECTION 4: THE CONTEXT MENU AND THE MENUS
     Expected: a menu with Play, Open on suno.com and Copy link.
     Did it open, and did JAWS read it?
 
-ANSWER:
+ANSWER: Yes
 
 13. Choose Copy link. Expected: a short sound and "Copied the link to (the
     title)." Paste it somewhere, such as in this file, to check it.
 
-ANSWER:
+ANSWER: Yes
 
 14. Press Alt and go through the menus: File, Song, Account, View, Options,
     Help. Each item says its shortcut, if it has one. Is anything badly
     named, or in a place you would not look for it?
 
-ANSWER:
+ANSWER: No
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 5: CREDITS
@@ -129,15 +129,15 @@ SECTION 5: CREDITS
     download credits, 225 Visuals credits. Renews on 28 December 2026."
     What did it say? Does it match what suno.com says?
 
-ANSWER:
+ANSWER: Yes, all good.
 
 16. Open the Account menu and choose Get more credits on suno.com.
     Expected: Suno's account page opens in your browser.
     Did it?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 6: SOUNDS
@@ -146,15 +146,15 @@ SECTION 6: SOUNDS
     Expected: the short sound at the new volume, and "Sound volume normal."
     Try Loud and Quiet too. Which is right for you?
 
-ANSWER:
+ANSWER: All works, quiet is right.
 
 18. Open the Options menu and choose Sounds.
     Expected: "Sounds off." Choose it again: "Sounds on." with a sound.
     Did both say what they did?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 7: HELP
@@ -163,15 +163,15 @@ SECTION 7: HELP
     Expected: a short guide opens in your browser, with headings.
     Does it read well with H to move between headings?
 
-ANSWER:
+ANSWER: Yes
 
 20. Open the Help menu and choose About BlisStudio.
     Expected: a window headed "About BlisStudio:", with the version and
     the credits. Press Escape to close it.
 
-ANSWER:
+ANSWER: Yes, as expected.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 8: THE STATUS BOX
@@ -180,9 +180,9 @@ SECTION 8: THE STATUS BOX
     last said. Press Alt+T again: it is said again.
     Did it work both times?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 9: SIGNING OUT AND IN AGAIN
@@ -192,21 +192,21 @@ SECTION 9: SIGNING OUT AND IN AGAIN
     File menu." and the list empties.
     Did it?
 
-ANSWER:
+ANSWER: Yes.
 
 23. Open the File menu again. Expected: Sign out is unavailable now.
     Choose Sign in to Suno, and this time, while the browser is open, come
     back to BlisStudio and press Escape.
     Expected: "Sign-in cancelled. You can sign in later from the File menu."
 
-ANSWER:
+ANSWER: Yes, as expected.
 
 24. Sign in again, all the way, so BlisStudio is ready for milestone 2.
     Did it work the second time?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: Signing out should ask for confirmation. Doing it by accident could be really annoying.
 
 
 SECTION 10: ONLY ONE BLISSTUDIO
@@ -215,18 +215,19 @@ SECTION 10: ONLY ONE BLISSTUDIO
     Expected: no second copy; the one already open comes to the front.
     Did it?
 
-ANSWER:
+ANSWER: Yes, as expected.
 
 26. Press Alt+F4. Expected: BlisStudio closes. Start it again.
     Expected: no welcome this time; it says "Signed in as (your name). 221
     songs in your library." by itself.
     Did it?
 
-ANSWER:
+ANSWER: Yes, as expected.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: This may be a future feature, but the ability to fully use and manage playlists would be helpful.
+

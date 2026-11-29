@@ -83,6 +83,8 @@ struct App {
     worker: Option<Worker>,
     events: Arc<Mutex<VecDeque<UiEvent>>>,
     songs: Vec<Song>,
+    /// What the list shows now, one line per song.
+    shown: Vec<String>,
     /// The song to choose again when the list is filled afresh.
     keep: Option<String>,
     me: Option<Me>,
@@ -101,6 +103,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         worker: None,
         events: Arc::default(),
         songs: Vec::new(),
+        shown: Vec::new(),
         keep: None,
         me: None,
         usage: None,
@@ -410,16 +413,33 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
 fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
     let lb = list(hwnd);
     unsafe {
-        let shown = if afresh {
+        let texts = crate::suno::list_texts(&app.songs);
+        if afresh {
             SendMessageW(lb, LB_RESETCONTENT, None, None);
-            0
-        } else {
-            SendMessageW(lb, LB_GETCOUNT, None, None).0.max(0) as usize
-        };
-        for song in app.songs.iter().skip(shown) {
-            let t = wide(&song.list_text());
+            app.shown.clear();
+        }
+        let shown = app.shown.len();
+        let chosen_now = SendMessageW(lb, LB_GETCURSEL, None, None).0;
+        for (i, text) in texts.iter().enumerate().take(shown) {
+            if app.shown[i] != *text {
+                let t = wide(text);
+                SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(i)), None);
+                SendMessageW(
+                    lb,
+                    LB_INSERTSTRING,
+                    Some(WPARAM(i)),
+                    Some(LPARAM(t.as_ptr() as isize)),
+                );
+                if chosen_now == i as isize {
+                    SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(i)), None);
+                }
+            }
+        }
+        for text in texts.iter().skip(shown) {
+            let t = wide(text);
             SendMessageW(lb, LB_ADDSTRING, None, Some(LPARAM(t.as_ptr() as isize)));
         }
+        app.shown = texts;
         if afresh && !app.songs.is_empty() {
             let at = app
                 .keep
@@ -477,6 +497,17 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                     app,
                     "You are not signed in to Suno, so there is nothing to sign out of.",
                 );
+            }
+            // Asked first: signing out by accident means signing in again
+            // in the browser (milestone 1 test, section 9).
+            if !message::ask(
+                hwnd,
+                "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again in your browser to use it.",
+                "Sign &out",
+                "&Stay signed in",
+                false,
+            ) {
+                return say(hwnd, "Still signed in.");
             }
             set_text(hwnd, IDC_STATUS, "Signing out of Suno.");
             send(app, Command::SignOut);

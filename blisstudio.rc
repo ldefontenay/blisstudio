@@ -34,6 +34,7 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
+            VALUE "CompanyName",      "Laurent Cadet de Fontenay"
             VALUE "FileDescription",  "An accessible interface for Suno"
             VALUE "FileVersion",      "0.1.0.0"
             VALUE "InternalName",     "blisstudio"

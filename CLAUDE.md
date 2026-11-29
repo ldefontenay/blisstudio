@@ -20,7 +20,8 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 - Phase 1 (skeleton) is built on the `phase-1` branch: sign-in, the library list, credits,
   sounds, help. See log entry 2 and `test-milestone-1.txt`.
 - Committed locally only. The repository is not on GitHub yet; the user wants it public, like
-  VidFetch. Never put private details in anything committed.
+  VidFetch. Never put private details in anything committed; the user's name in LICENSE and the exe's
+  version information is agreed (log entry 2, Q4).
 - Playback is the open question: the MCP gives no stream address. A song downloaded once can be
   streamed free afterwards from fresh `audio-download` links (proven); see log entry 1.
 

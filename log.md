@@ -48,13 +48,13 @@ when making songs comes in. Are you happy for BlisStudio to share NoteFetch's so
 you rather it had its own?
 
 ANSWER:
-
+Happy with the same sounds.
 Q2. Two songs of the same name. Suno makes two versions of each song, so the list often has two
 "Bubu-Bubu" one under the other, told apart only by their length. Would you like something more,
 such as "version 1" and "version 2", or is the length enough?
 
 ANSWER:
-
+The length may be clumsy to listen to. add "v1" and "v2" etc.
 Q3. Writing to Suno. Suno has no accessibility contact that I could find. The only official ways
 in are support@suno.com and a feedback form (forms.gle/TK4PPs6uHM5HTR9e8). The note is drafted
 in `note-to-suno.txt`, in the BlisStudio folder. Git ignores that file, so it will never be
@@ -63,17 +63,18 @@ offer until then, and asks whom to talk to about accessibility. It ends with "[y
 you to fill in. Would you read it, change what you like, and send it yourself?
 
 ANSWER:
-
+Yes.
 Q4. Your name in the exe. VidFetch's exe carries your full name as its "company". BlisStudio's
 leaves it out for now, as the repository will be public and CLAUDE.md says no private details.
 The MIT licence file has your name, as VidFetch's does. Would you like your name in the exe too?
 
 ANSWER:
-
+Yes.
 Q5. "Play new songs when they are ready" is kept in the settings, set to no, but is not in the
 Options menu yet. It comes with making songs, in phase 3, where it can be tried. Is that all right?
 
 ANSWER:
+Yes
 
 ## Entry 1 — What Suno's MCP server can do, and how BlisStudio can play songs (2026-11-29)
 

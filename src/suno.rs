@@ -175,12 +175,17 @@ impl Usage {
 impl Song {
     /// How the song reads in the list: title first, as a screen reader user
     /// arrows down it, then what tells songs of the same title apart.
-    pub fn list_text(&self) -> String {
-        let mut parts = vec![if self.title.is_empty() {
-            "Untitled".to_string()
-        } else {
-            self.title.clone()
-        }];
+    /// `version` is the song's number among its neighbours of the same
+    /// title, as [`list_texts`] works it out.
+    pub fn list_text(&self, version: Option<usize>) -> String {
+        let mut title = match self.title.trim() {
+            "" => "Untitled".to_string(),
+            t => t.to_string(),
+        };
+        if let Some(v) = version {
+            title.push_str(&format!(" v{v}"));
+        }
+        let mut parts = vec![title];
         if !self.style.is_empty() {
             parts.push(first_words(&self.style, 8));
         }
@@ -203,6 +208,29 @@ impl Song {
         }
         parts.join(", ")
     }
+}
+
+/// How each song in a list reads. Suno makes two songs at a time with one
+/// title, so they sit side by side; telling them apart by their length was
+/// clumsy to listen to (log entry 2, Q2), so each song in a run of the same
+/// title gets "v1", "v2" and so on after it. v1 is the oldest, which in a
+/// list of newest first is the last of the run.
+pub fn list_texts(songs: &[Song]) -> Vec<String> {
+    let key = |s: &Song| s.title.trim().to_lowercase();
+    let mut out = Vec::with_capacity(songs.len());
+    let mut i = 0;
+    while i < songs.len() {
+        let mut end = i + 1;
+        while end < songs.len() && key(&songs[end]) == key(&songs[i]) {
+            end += 1;
+        }
+        let run = end - i;
+        for (n, song) in songs[i..end].iter().enumerate() {
+            out.push(song.list_text((run > 1).then_some(run - n)));
+        }
+        i = end;
+    }
+    out
 }
 
 /// "3 minutes 5 seconds", or "55 seconds".
@@ -248,7 +276,10 @@ pub fn date(iso: &str) -> String {
 /// way, and an ellipsis is either said aloud or not at all.
 fn first_words(text: &str, n: usize) -> String {
     let words: Vec<&str> = text.split_whitespace().take(n).collect();
-    words.join(" ").trim_end_matches([',', '.', ';', ':', '-']).to_string()
+    words
+        .join(" ")
+        .trim_end_matches([',', '.', ';', ':', '-'])
+        .to_string()
 }
 
 fn text(v: &Value) -> String {
@@ -305,7 +336,7 @@ mod tests {
             "metadata": { "style": "warm acoustic folk, fingerpicked guitar, soft harmonies, brushed drums", "duration": 185.4 }
         });
         assert_eq!(
-            parse_song(&v).list_text(),
+            parse_song(&v).list_text(None),
             "Save a Little Room, warm acoustic folk, fingerpicked guitar, soft harmonies, brushed, 3 minutes 5 seconds, 16 November 2026, liked"
         );
     }
@@ -313,10 +344,33 @@ mod tests {
     #[test]
     fn missing_fields_do_not_break_a_song() {
         let s = parse_song(&json!({ "id": "y", "status": "submitted" }));
-        assert_eq!(s.list_text(), "Untitled, still being made");
+        assert_eq!(s.list_text(None), "Untitled, still being made");
         assert_eq!(
             parse_page(&json!({ "items": [], "next_cursor": "" })).next_cursor,
             None
+        );
+    }
+
+    #[test]
+    fn songs_of_one_title_side_by_side_are_numbered_oldest_first() {
+        let song = |t: &str| Song {
+            title: t.into(),
+            ..Default::default()
+        };
+        let texts = list_texts(&[
+            song("Bubu"),
+            song("bubu "),
+            song("Rain"),
+            song("Bubu"),
+            song("Sun"),
+            song("Sun"),
+            song("Sun"),
+        ]);
+        assert_eq!(
+            texts,
+            [
+                "Bubu v2", "bubu v1", "Rain", "Bubu", "Sun v3", "Sun v2", "Sun v1"
+            ]
         );
     }
 
