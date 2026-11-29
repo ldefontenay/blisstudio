@@ -128,17 +128,25 @@ fn reader_of(source: &str) -> Result<IMFSourceReader, String> {
     }
 }
 
-/// How long `source`, a file or a web address, plays, in seconds; nought if
-/// it does not say.
-pub fn length(source: &str) -> Result<f64, String> {
+/// `source` opened, to read from.
+pub struct Opened(IMFSourceReader);
+
+/// Opens `source`, a file or a web address, and says how long it plays, in
+/// seconds; nought if it does not say. The same reader then plays it, as a
+/// web address opened a second time costs a second trip to the server
+/// (milestone 2 test, 3: "this took maybe half a second").
+pub fn open(source: &str) -> Result<(Opened, f64), String> {
     let r = reader_of(source)?;
-    Ok(unsafe { secs_of(&r) })
+    let secs = unsafe { secs_of(&r) };
+    Ok((Opened(r), secs))
 }
 
 /// The sound of `source` from `from` seconds to the end, as 16-bit samples
 /// at `rate` with `channels`, each piece handed over with the time it starts
 /// at. Seeking lands near `from`, not on it. False if `stop` was set.
+/// `opened`: `source` already opened, used instead of opening it again.
 pub fn sound_from(
+    opened: Option<Opened>,
     source: &str,
     from: f64,
     rate: u32,
@@ -148,7 +156,10 @@ pub fn sound_from(
 ) -> Result<bool, String> {
     let fail = |e| unreadable(e, source);
     unsafe {
-        let r = reader_of(source)?;
+        let r = match opened {
+            Some(Opened(r)) => r,
+            None => reader_of(source)?,
+        };
         r.SetStreamSelection(ALL, false).map_err(fail)?;
         if r.SetStreamSelection(AUDIO, true).is_err() {
             return Err("It has no sound to play.".into());

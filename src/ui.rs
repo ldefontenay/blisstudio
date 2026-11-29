@@ -40,6 +40,7 @@ const IDC_DOWNLOAD: i32 = 1009;
 const IDM_SIGN_IN: i32 = 2001;
 const IDM_SIGN_OUT: i32 = 2002;
 const IDM_EXIT: i32 = 2003;
+const IDM_FOLDER: i32 = 2004;
 const IDM_PLAY: i32 = 2010;
 const IDM_OPEN_PAGE: i32 = 2011;
 const IDM_COPY_LINK: i32 = 2012;
@@ -61,6 +62,7 @@ const IDM_ABOUT: i32 = 2051;
 const EM_SETSEL: u32 = 0x00B1;
 const EM_SCROLLCARET: u32 = 0x00B7;
 const EN_SETFOCUS: u32 = 0x0100;
+const LBN_SELCHANGE: u32 = 1;
 const LBN_DBLCLK: u32 = 2;
 const CBN_SELCHANGE: u32 = 1;
 
@@ -72,6 +74,11 @@ const WM_START: u32 = WM_APP + 13;
 /// fetched only once the user has stayed on one this long.
 const SHOW_TIMER: usize = 41;
 const SHOW_MS: u32 = 500;
+
+/// Resting on a song that plays here fetches its link to play, so that Enter
+/// plays at once; arrowing past songs fetches nothing.
+const PREFETCH_TIMER: usize = 42;
+const PREFETCH_MS: u32 = 400;
 
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
@@ -264,6 +271,21 @@ unsafe extern "system" fn dialog_proc(
                 }
                 1
             }
+            WM_TIMER if wparam.0 == PREFETCH_TIMER => {
+                let _ = KillTimer(Some(hwnd), PREFETCH_TIMER);
+                if let Some(app) = app(hwnd)
+                    && app.signed_in
+                    && let Some(song) = chosen(hwnd, app).filter(|s| playable(app, s))
+                {
+                    send(
+                        app,
+                        Command::Prefetch {
+                            id: song.id.clone(),
+                        },
+                    );
+                }
+                0
+            }
             WM_TIMER if wparam.0 == SHOW_TIMER => {
                 let _ = KillTimer(Some(hwnd), SHOW_TIMER);
                 if let Some(app) = app(hwnd) {
@@ -281,6 +303,10 @@ unsafe extern "system" fn dialog_proc(
                         SetTimer(Some(hwnd), SHOW_TIMER, SHOW_MS, None);
                     }
                     (IDC_LIST, LBN_DBLCLK) => command(hwnd, app, IDM_PLAY),
+                    (IDC_LIST, LBN_SELCHANGE) => {
+                        SetTimer(Some(hwnd), PREFETCH_TIMER, PREFETCH_MS, None);
+                        return 0;
+                    }
                     (IDC_LIST | IDC_STATUS | IDC_SHOW, _) => return 0,
                     // The buttons do what their menu items do. Enter is Play
                     // anywhere it is the default.
@@ -492,7 +518,11 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.downloaded = Some(ids);
             fill_list(hwnd, app, false);
         }
-        UiEvent::NeedsCredit { song, credits } => {
+        UiEvent::NeedsCredit {
+            song,
+            name,
+            credits,
+        } => {
             let title = suno::title_of(&song);
             if credits <= 0 {
                 return refused(
@@ -513,6 +543,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
                     app,
                     Command::Download {
                         song,
+                        name,
                         folder: app.cfg.download_folder.clone(),
                         spend: true,
                     },
@@ -808,6 +839,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_EXIT => unsafe {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
         },
+        IDM_FOLDER => open_folder(hwnd, app),
         IDM_PLAY => play_chosen(hwnd, app),
         IDM_OPEN_PAGE => {
             let Some(song) = chosen(hwnd, app).cloned() else {
@@ -834,11 +866,12 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             }
         }
         IDM_DOWNLOAD => {
-            let Some(song) = chosen(hwnd, app).cloned() else {
+            let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
                 return no_song(hwnd, app);
             };
             if !needs_sign_in(hwnd, app) {
-                download(hwnd, app, song);
+                let name = song_names(&app.songs).swap_remove(i);
+                download(hwnd, app, app.songs[i].clone(), name);
             }
         }
         IDM_DETAILS => {
@@ -942,6 +975,38 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
     }
 }
 
+/// File, Open the download folder: File Explorer at the folder songs are
+/// downloaded to, made first if nothing has been downloaded yet (milestone 2
+/// test, section 6). From VidFetch's Open library in file explorer.
+fn open_folder(hwnd: HWND, app: &App) {
+    let folder = &app.cfg.download_folder;
+    if let Err(e) = std::fs::create_dir_all(folder) {
+        return refused(
+            hwnd,
+            app,
+            &crate::error::disk("create the folder", folder, &e).to_string(),
+        );
+    }
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &HSTRING::from(folder.as_os_str()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if r.0 as isize > 32 {
+        say(
+            hwnd,
+            &format!("Opening {} in File Explorer.", folder.display()),
+        );
+    } else {
+        refused(hwnd, app, "Windows could not open File Explorer.");
+    }
+}
+
 /// Opens the song's page on suno.com. `why`: say that it opens there because
 /// it cannot be played here.
 fn open_page(hwnd: HWND, app: &App, song: &Song, why: bool) {
@@ -983,7 +1048,19 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
         let songs = songs.clone();
         let can_play = can_play.clone();
         let names = names.clone();
-        move |i: usize| track(&worker, &songs[i], &names[i], &folder, &can_play, i)
+        move |i: usize| {
+            let t = track(&worker, &songs[i], &names[i], &folder, &can_play, i);
+            // The next one's link fetched meanwhile, so it too starts at once.
+            if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j]) {
+                worker.send(
+                    Command::Prefetch {
+                        id: songs[j].id.clone(),
+                    },
+                    Cancel::new(),
+                );
+            }
+            t
+        }
     };
     let first = track_at(i);
     let mut at = i;
@@ -1028,11 +1105,17 @@ fn song_names(songs: &[Song]) -> Vec<String> {
 }
 
 /// Asks the worker for a link to play, answered on the channel returned.
-fn ask_link(worker: &Worker, id: &str) -> std::sync::mpsc::Receiver<Result<String, String>> {
+/// `fresh`: a new one, as the last failed.
+fn ask_link(
+    worker: &Worker,
+    id: &str,
+    fresh: bool,
+) -> std::sync::mpsc::Receiver<Result<String, String>> {
     let (tx, rx) = std::sync::mpsc::channel();
     worker.send(
         Command::Link {
             id: id.to_string(),
+            fresh,
             reply: tx,
         },
         Cancel::new(),
@@ -1054,8 +1137,9 @@ fn track(
     let down_song = song.clone();
     let folder = folder.to_path_buf();
     let title = suno::title_of(song);
+    let down_name = name.to_string();
     Track {
-        source: Source::Coming(ask_link(worker, &song.id)),
+        source: Source::Coming(ask_link(worker, &song.id, false)),
         name: name.to_string(),
         has_next: can_play.iter().skip(i + 1).any(|&p| p),
         has_previous: can_play.iter().take(i).any(|&p| p),
@@ -1065,6 +1149,7 @@ fn track(
             down_worker.send(
                 Command::Download {
                     song: down_song.clone(),
+                    name: down_name.clone(),
                     folder: folder.clone(),
                     spend: false,
                 },
@@ -1072,13 +1157,13 @@ fn track(
             );
             format!("Downloading {title}.")
         })),
-        fresh: Some(Box::new(move || ask_link(&fresh_worker, &fresh_id))),
+        fresh: Some(Box::new(move || ask_link(&fresh_worker, &fresh_id, true))),
     }
 }
 
 /// Ctrl+D: download, asking first if a credit would be spent. The worker
 /// finds out, without spending, and the window asks (event NeedsCredit).
-fn download(hwnd: HWND, app: &App, song: Song) {
+fn download(hwnd: HWND, app: &App, song: Song, name: String) {
     set_text(
         hwnd,
         IDC_STATUS,
@@ -1088,6 +1173,7 @@ fn download(hwnd: HWND, app: &App, song: Song) {
         app,
         Command::Download {
             song,
+            name,
             folder: app.cfg.download_folder.clone(),
             spend: false,
         },
@@ -1664,6 +1750,7 @@ mod tests {
             ("IDM_SIGN_IN", IDM_SIGN_IN),
             ("IDM_SIGN_OUT", IDM_SIGN_OUT),
             ("IDM_EXIT", IDM_EXIT),
+            ("IDM_FOLDER", IDM_FOLDER),
             ("IDM_PLAY", IDM_PLAY),
             ("IDM_OPEN_PAGE", IDM_OPEN_PAGE),
             ("IDM_COPY_LINK", IDM_COPY_LINK),

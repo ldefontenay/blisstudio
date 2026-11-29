@@ -7,9 +7,10 @@
 //! window drains the queue on its own thread, which is the only thread that
 //! touches windows.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
@@ -27,6 +28,10 @@ pub const WM_APP_EVENTS: u32 = WM_APP + 10;
 
 /// The most pages of songs one list fetches: 2,000 songs.
 const MOST_PAGES: usize = 40;
+
+/// How long a link to play is used again. Suno's last an hour; one that has
+/// failed is asked for afresh anyway.
+const LINK_KEPT: Duration = Duration::from_secs(40 * 60);
 
 /// Where a link to play is sent: the link, or why there is none, in words.
 pub type LinkReply = std::sync::mpsc::Sender<Result<String, String>>;
@@ -55,15 +60,24 @@ pub enum Command {
     },
     /// The playlists and workspaces, for the Show box.
     Groups,
-    /// A link to play the song, without spending anything.
+    /// A link to play the song, without spending anything: one fetched in
+    /// the last 40 minutes, or, with `fresh`, a new one, as the last failed.
     Link {
         id: String,
+        fresh: bool,
         reply: LinkReply,
+    },
+    /// Fetch a link to play the song, and keep it, so that Enter plays at
+    /// once. Nothing is said, whatever happens.
+    Prefetch {
+        id: String,
     },
     /// Download the song into `folder`. Without `spend`, a song that needs a
     /// download credit is not downloaded, and the window asks.
     Download {
         song: Song,
+        /// What the list calls it, such as "Bubu-Bubu v2": the file's name.
+        name: String,
         folder: PathBuf,
         spend: bool,
     },
@@ -115,6 +129,7 @@ pub enum UiEvent {
     /// This song needs a download credit; the user has this many.
     NeedsCredit {
         song: Song,
+        name: String,
         credits: i64,
     },
     /// The song was downloaded and can be played from now on.
@@ -212,10 +227,44 @@ impl Worker {
     }
 }
 
-/// The connection to Suno, made once and kept until sign-out.
+/// The connection to Suno, made once and kept until sign-out, and the links
+/// to play fetched lately, by song.
 #[derive(Default)]
 struct Shared {
     client: AsyncMutex<Option<Arc<Client>>>,
+    links: Mutex<HashMap<String, (String, Instant)>>,
+}
+
+impl Shared {
+    fn kept_link(&self, id: &str) -> Option<String> {
+        let links = self.links.lock().ok()?;
+        links
+            .get(id)
+            .filter(|(_, when)| when.elapsed() < LINK_KEPT)
+            .map(|(url, _)| url.clone())
+    }
+
+    /// A link to play `id`: kept, unless `fresh`, or fetched now and kept.
+    async fn link(&self, id: &str, fresh: bool) -> Result<String, String> {
+        if !fresh && let Some(url) = self.kept_link(id) {
+            return Ok(url);
+        }
+        let c = client_quietly(self).await.map_err(|e| e.to_string())?;
+        match suno::link(&c, id, false).await {
+            Ok(Link::Ready(url)) => {
+                if let Ok(mut links) = self.links.lock() {
+                    links.retain(|_, (_, when)| when.elapsed() < LINK_KEPT);
+                    links.insert(id.to_string(), (url.clone(), Instant::now()));
+                }
+                Ok(url)
+            }
+            Ok(Link::NeedsCredit(_)) => Err(
+                "it has not been downloaded yet, so for now it can only be played on suno.com. Downloading it once, with Ctrl+D, lets BlisStudio play it from then on."
+                    .to_string(),
+            ),
+            Err(e) => Err(e.to_string()),
+        }
+    }
 }
 
 async fn run(mut rx: mpsc::UnboundedReceiver<(Command, Cancel)>, sink: Sink) {
@@ -231,19 +280,12 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         Command::SignOut => return sign_out(&shared, &sink).await,
         // A link answers through its own channel, which the Play window
         // waits on, and never offers to sign in from behind that window.
-        Command::Link { id, reply } => {
-            let answer = match client_quietly(&shared).await {
-                Ok(c) => match suno::link(&c, &id, false).await {
-                    Ok(Link::Ready(url)) => Ok(url),
-                    Ok(Link::NeedsCredit(_)) => Err(
-                        "it has not been downloaded yet, so for now it can only be played on suno.com. Downloading it once, with Ctrl+D, lets BlisStudio play it from then on."
-                            .to_string(),
-                    ),
-                    Err(e) => Err(e.to_string()),
-                },
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = reply.send(answer);
+        Command::Link { id, fresh, reply } => {
+            let _ = reply.send(shared.link(&id, fresh).await);
+            return;
+        }
+        Command::Prefetch { id } => {
+            let _ = shared.link(&id, false).await;
             return;
         }
         _ => {}
@@ -270,9 +312,10 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         },
         Command::Download {
             song,
+            name,
             folder,
             spend,
-        } => download(&client, &sink, song, &folder, spend).await,
+        } => download(&client, &sink, song, name, &folder, spend).await,
         Command::Details { id } => match suno::song(&client, &id).await {
             Ok(s) => sink.send(UiEvent::Details(s)),
             Err(e) => sink.error(e),
@@ -289,7 +332,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             }
             Err(e) => sink.error(e),
         },
-        Command::SignIn | Command::SignOut | Command::Link { .. } => {}
+        Command::SignIn | Command::SignOut | Command::Link { .. } | Command::Prefetch { .. } => {}
     }
 }
 
@@ -409,7 +452,14 @@ async fn downloaded(client: &Client, sink: &Sink) {
 
 /// Download the song's MP3 under a temporary name, renamed when whole
 /// (CLAUDE.md, constraint 7).
-async fn download(client: &Client, sink: &Sink, song: Song, folder: &Path, spend: bool) {
+async fn download(
+    client: &Client,
+    sink: &Sink,
+    song: Song,
+    name: String,
+    folder: &Path,
+    spend: bool,
+) {
     let title = crate::suno::title_of(&song);
     let url = match suno::link(client, &song.id, spend).await {
         Ok(Link::Ready(url)) => url,
@@ -421,12 +471,16 @@ async fn download(client: &Client, sink: &Sink, song: Song, folder: &Path, spend
                     Some(Sound::Refused),
                 );
             }
-            return sink.send(UiEvent::NeedsCredit { song, credits });
+            return sink.send(UiEvent::NeedsCredit {
+                song,
+                name,
+                credits,
+            });
         }
         Err(e) => return sink.error(e),
     };
     sink.send(UiEvent::Note(format!("Downloading {title}.")));
-    let path = match save(&url, folder, &title).await {
+    let path = match save(&url, folder, &name).await {
         Ok(p) => p,
         Err(e) => return sink.error(e),
     };
@@ -447,11 +501,12 @@ async fn download(client: &Client, sink: &Sink, song: Song, folder: &Path, spend
     );
 }
 
-async fn save(url: &str, folder: &Path, title: &str) -> Result<PathBuf, Error> {
+/// Saved as `name`, with " (2)" and so on after it if that is taken.
+async fn save(url: &str, folder: &Path, name: &str) -> Result<PathBuf, Error> {
     tokio::fs::create_dir_all(folder)
         .await
         .map_err(|e| crate::error::disk("create the folder", folder, &e))?;
-    let path = free_name(folder, &file_name(title));
+    let path = free_name(folder, &file_name(name));
     let part = path.with_extension("mp3.part");
     let result = async {
         let mut resp = crate::http_client()?.get(url).send().await?;
@@ -485,8 +540,8 @@ async fn save(url: &str, folder: &Path, title: &str) -> Result<PathBuf, Error> {
     result
 }
 
-/// A file name for the song: its title, with what Windows does not allow
-/// in a name taken out.
+/// A file name for the song: its name in the list, such as "Bubu-Bubu v2"
+/// (log entry 3, Q3), with what Windows does not allow in a name taken out.
 pub fn file_name(title: &str) -> String {
     let clean: String = title
         .chars()
@@ -582,5 +637,6 @@ mod tests {
         assert_eq!(file_name("11-12-2026_19:53:37"), "11-12-2026_19 53 37.mp3");
         assert_eq!(file_name("What? / Why..."), "What Why.mp3");
         assert_eq!(file_name("  "), "Untitled.mp3");
+        assert_eq!(file_name("Bubu-Bubu v2"), "Bubu-Bubu v2.mp3");
     }
 }

@@ -535,7 +535,9 @@ fn run(
     shared: &Shared,
 ) -> Result<(), String> {
     let _session = media::Session::start()?;
-    let secs = media::length(source)?;
+    let (opened, secs) = media::open(source)?;
+    // The first run plays from it; any after a seek opens afresh.
+    let mut opened = Some(opened);
     shared
         .length_ms
         .store((secs.max(0.0) * 1000.0) as u64, Ordering::Relaxed);
@@ -584,25 +586,33 @@ fn run(
         run.next = None;
         let first = (run.base * RATE as f64).round() as i64;
         let stop = AtomicBool::new(false);
-        let decoded = media::sound_from(source, run.base, RATE, CHANNELS, &stop, &mut |at, s| {
-            let start = (at * RATE as f64).round() as i64;
-            // Seeking lands near the place, not on it.
-            let skip = (first - start).clamp(0, (s.len() / per) as i64) as usize;
-            heard |= !s.is_empty();
-            let cut = run.keep(&s[skip * per..]);
-            run.used += cut as f64;
-            let kept = std::mem::take(&mut run.kept);
-            run.stretch.push(&kept);
-            run.kept = kept;
-            let before = run.pending.len();
-            run.stretch.pull(&mut run.pending);
-            run.used += ((run.pending.len() - before) / per) as f64 * run.stretch.speed();
-            if run.send(false) {
-                Ok(())
-            } else {
-                Err(BROKEN_OFF.into())
-            }
-        });
+        let decoded = media::sound_from(
+            opened.take(),
+            source,
+            run.base,
+            RATE,
+            CHANNELS,
+            &stop,
+            &mut |at, s| {
+                let start = (at * RATE as f64).round() as i64;
+                // Seeking lands near the place, not on it.
+                let skip = (first - start).clamp(0, (s.len() / per) as i64) as usize;
+                heard |= !s.is_empty();
+                let cut = run.keep(&s[skip * per..]);
+                run.used += cut as f64;
+                let kept = std::mem::take(&mut run.kept);
+                run.stretch.push(&kept);
+                run.kept = kept;
+                let before = run.pending.len();
+                run.stretch.pull(&mut run.pending);
+                run.used += ((run.pending.len() - before) / per) as f64 * run.stretch.speed();
+                if run.send(false) {
+                    Ok(())
+                } else {
+                    Err(BROKEN_OFF.into())
+                }
+            },
+        );
         match decoded {
             Err(why) if why != BROKEN_OFF => return Err(why),
             Err(_) => {}

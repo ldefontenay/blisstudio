@@ -139,8 +139,28 @@ pub fn window() -> Option<HWND> {
     OPEN.with(|o| o.get())
 }
 
+/// A link already fetched comes back from the worker within a few
+/// milliseconds: it is waited for briefly, so playing starts at once rather
+/// than at the next tick.
+fn settle(track: &mut Track) {
+    let Source::Coming(rx) = &track.source else {
+        return;
+    };
+    match rx.recv_timeout(std::time::Duration::from_millis(40)) {
+        Ok(Ok(address)) => track.source = Source::Ready(address),
+        // Why not, put back for the tick to say once the window is open.
+        Ok(Err(why)) => {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = tx.send(Err(why));
+            track.source = Source::Coming(rx);
+        }
+        Err(_) => {}
+    }
+}
+
 /// Opens the window and plays, and on through the list as the user goes.
 pub fn show(owner: HWND, listen: &mut Listen) {
+    settle(&mut listen.track);
     let player = match &listen.track.source {
         Source::Ready(s) => Some(Player::open(s, listen.speed, false)),
         Source::Coming(_) => None,
@@ -341,6 +361,7 @@ fn go(hwnd: HWND, s: &mut State, next: bool) {
     // Stopped at once: the old sound must not run on under the new name.
     s.player = None;
     s.listen.track = track;
+    settle(&mut s.listen.track);
     s.stepped = true;
     s.resume = None;
     s.renewed = false;
