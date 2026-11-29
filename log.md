@@ -2,6 +2,90 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 4 — Phase 2b: every song plays, through Suno's website (2026-11-29)
+
+### Done from your answers in entry 3 and the milestone 2 test
+
+- **Open the download folder**: File, Open the download folder in File Explorer.
+- **v1 and v2 in file names**: a download is now named as the list names it, such as
+  "Bubu-Bubu v2.mp3". It was little work after all. If that name is taken, " (2)" is still added.
+- **A quicker start**, for songs downloaded once. The half second had two causes, both
+  BlisStudio's, not silence in the file:
+  - BlisStudio asked Suno for the song's link only after Enter. It now asks while you rest on a
+    song, and for the next song while one plays, and keeps each link for 40 minutes.
+  - The player opened the song's address twice, once for its length and once to play. Now once.
+
+  I could not time it against a real song, as the probe's own sign-in has lapsed (more below), so
+  this is for you to judge in the test.
+
+### Playing every song
+
+**Options, Play songs through Suno's website**, off until you turn it on. Then every song plays in
+the Play window, with the same keys. A song you have downloaded still plays in BlisStudio's own
+player; any other plays through suno.com's own player, in a browser hidden inside BlisStudio.
+**File, Sign in to suno.com for playing** shows that browser on suno.com's sign-in page, once.
+When you are in, it goes away by itself. Turning the option on offers to do it there and then.
+
+What I found about suno.com, by opening it in that browser, not signed in, on a public song:
+
+- The site has one lasting player, which BlisStudio can pause, move, speed up and make quieter,
+  and which says where it is. A song's page has a Play button that starts it.
+- The site does not play from an address BlisStudio could hand to its own player: it streams in
+  small pieces through its own background script. So the browser has to play it, as planned in
+  entry 1. That also means no "skip silence" there, and speed keeps the pitch as a browser does.
+- Loading a song's page takes five to seven seconds before it will play. Moving from song to song
+  inside the site, as the site does when you click a song, takes one or two. So when the option is
+  on, BlisStudio opens suno.com out of sight as it starts, and moves within it. Measured, with a
+  public song: about 2 seconds from Enter to sound for the first song, 1 second for the next.
+- At the end of a song the site goes back to the start; BlisStudio hears that, and goes on to the
+  next song as usual. Checked.
+- The browser is Windows' WebView2, part of Windows 11. It normally needs a small extra file
+  beside the program; BlisStudio starts it without, so it is still one file, now 1.6 MB.
+- Its sign-in and pages are kept in `%LOCALAPPDATA%\BlisStudio\Browser`. Nothing is taken from your
+  own browser. The guide explains all this, including Suno's terms, as you agreed in entry 1.
+
+### What I checked, and what I could not
+
+- 39 automatic tests pass, and clippy finds nothing.
+- In a scratch copy, silent, not signed in to anything, on a public song: the Play window opens,
+  reads correctly with the probe, plays the song, counts its time, and notices its end. The main
+  window still reads correctly.
+- No credits were spent.
+- Untested, as it needs you:
+  - signing in to suno.com in that browser, and above all whether **Apple's sign-in works inside
+    it**, and whether BlisStudio then notices you are in;
+  - your own songs, which are private, so a page I have never seen signed in;
+  - every key in the Play window through the website;
+  - how JAWS reads the sign-in window;
+  - the quicker start for downloaded songs.
+
+  These are in `test-milestone-2b.txt`. No step spends a credit.
+
+### The probe's sign-in
+
+The probe in `spike\suno-probe` has its own sign-in, in `test-data`. Suno refused to renew it today,
+probably because last session's test renewed it from BlisStudio's side. It only matters when I
+need to try something against your account myself; when it does, I will ask you to sign it in
+again, which takes your browser for a minute.
+
+### Questions
+
+Q1. When the option is on, a song you have downloaded still plays in BlisStudio's own player,
+which starts at once and can skip silence; others play through suno.com. Is that mix right, or
+would you rather every song went the same way?
+
+ANSWER:
+
+Q2. A song played through suno.com counts as a play there, as it would in your browser. Downloaded
+songs played in BlisStudio do not. Is that all right?
+
+ANSWER:
+
+Q3. Next is milestone 3: making playlists, and adding and removing songs. Shall I go on to that once
+you have tested this?
+
+ANSWER:
+
 ## Entry 3 — Milestone 2: playing, downloading, lists, details, likes (2026-11-29)
 
 ### Done from your answers in entry 2

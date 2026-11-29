@@ -1,0 +1,160 @@
+BlisStudio milestone 2b test: every song played through Suno's website
+
+This BlisStudio can play every song, through suno.com's own player, in a
+browser hidden inside BlisStudio. It also has your three requests from the
+last test: a quicker start, v1 and v2 in file names, and a way to open the
+download folder.
+
+Nothing in this test spends a credit. The one download, in step 4, is of a
+song you have downloaded before, which costs nothing.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: STARTING, AND THE DOWNLOAD FOLDER
+
+1. Close BlisStudio if it is open. Press Windows+R, paste this, and press
+   Enter:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Expected: as before, your songs, and focus on the list.
+
+ANSWER:
+
+2. Open the File menu. Expected: Sign in to Suno, Sign out, then two new
+   items: "Sign in to suno.com for playing", and "Open the download folder
+   in File Explorer". Choose Open the download folder.
+   Expected: "Opening (your Music folder)\BlisStudio in File Explorer.",
+   and File Explorer opens there. Close it with Alt+F4.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: A QUICKER START, FOR SONGS DOWNLOADED ONCE
+
+3. Arrow to "BlisStudio probe v1" and wait a second on it, then press
+   Enter. Before, it took about half a second to start. BlisStudio now
+   fetches the song's link while you rest on it, and opens the sound once
+   rather than twice.
+   Is it quicker? Is it as quick as VidFetch, or still slower?
+   (Some songs start with a little silence, which nothing can remove.)
+   Press Escape to close the Play window.
+
+ANSWER:
+
+4. On "BlisStudio probe v1", press Ctrl+D. Expected: no question, then
+   "Downloaded BlisStudio probe v1, as BlisStudio probe v1.mp3 in ...".
+   The file is now named with v1, as the list names it.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: TURNING ON PLAYING THROUGH SUNO'S WEBSITE
+
+5. Open the Options menu. Expected: a new item, "Play songs through Suno's
+   website", not ticked. Choose it.
+   Expected: a sound, then a question: every song now plays in BlisStudio,
+   through a browser inside BlisStudio, which needs signing in to suno.com
+   once. Sign in to suno.com now? Sign in is the first answer. Choose it.
+
+ANSWER:
+
+6. Expected: a window opens, titled "Sign in to suno.com for playing,
+   Alt+F4 closes - BlisStudio", holding suno.com's sign-in page. It is a
+   web page, so JAWS should read it as in Edge.
+   Sign in with Apple, as you do on suno.com. Apple may open a second
+   window of its own for its sign-in.
+   Expected, once you are in: the window goes away by itself, a rising
+   sound, and "Signed in to suno.com for playing. Every song now plays in
+   BlisStudio." Focus is back on the list.
+   What happened? Did JAWS read the sign-in page well? Did Apple's sign-in
+   work inside it?
+   If the window does not go away by itself once you are in, close it
+   with Alt+F4, and say what was said.
+
+ANSWER:
+
+7. If Apple's sign-in would not work there: close the window with Alt+F4.
+   Expected: after a few seconds, "Not signed in to suno.com. File, Sign
+   in to suno.com for playing, tries again." Leave the rest of this test,
+   and say so here.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: PLAYING A SONG NEVER DOWNLOADED
+
+8. Arrow to a song that does not say "downloaded", and press Enter.
+   Expected: the Play window, "Please wait" perhaps, then the song plays,
+   within about 2 seconds. Nothing opens in your own browser.
+   How long did it take to start?
+
+ANSWER:
+
+9. Try the keys as in the last test: Enter to pause and play, Left and
+   Right, Home, End, T, Up and Down for the volume, Shift+Up and Shift+Down
+   for the speed. Expected: the same announcements as before.
+   Does anything behave differently from a downloaded song? Is the speed
+   change as good? (It keeps the pitch, as a browser does.)
+
+ANSWER:
+
+10. Press Page Down. Expected: the next song in the list plays, whether
+    downloaded or not, and its name is said. It should start within about
+    a second. Press Page Up to come back.
+
+ANSWER:
+
+11. Press End, and let the song play to its end.
+    Expected: the next song starts by itself, and its name is said.
+
+ANSWER:
+
+12. Press Escape. Expected: the Play window closes, the sound stops, and
+    focus is back on the song in the list. No sound carries on in the
+    background.
+
+ANSWER:
+
+13. Open the context menu with Shift+F10 on a song not downloaded.
+    Expected: its first item now says "Play", not "Play on suno.com".
+    Press Escape.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: TURNING IT OFF, AND AFTER A RESTART
+
+14. Close BlisStudio and open it again as in step 1. Wait a few seconds,
+    then press Enter on a song not downloaded.
+    Expected: it plays, without signing in again. The first one may take
+    a little longer, if BlisStudio has only just started.
+
+ANSWER:
+
+15. Options, Play songs through Suno's website, again.
+    Expected: "Songs not downloaded open on suno.com in your browser
+    again." Enter on a song not downloaded now opens its page on suno.com,
+    as before. Turn it back on if you want to keep it.
+
+ANSWER:
+
+16. Press F1. Expected: the guide has a new part, "Playing every song,
+    through Suno's website". Does it read well?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

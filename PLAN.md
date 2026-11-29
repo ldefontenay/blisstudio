@@ -28,8 +28,9 @@ Decided with the user (29 November 2026):
   all the ids until each is `streaming` or `complete`, then announces them.
 - **Playback**: VidFetch's player (Media Foundation and waveOut, WSOLA speed, an HTTP-range IStream).
   The audio comes from a fresh `audio-download` link (an hour long), which is free once a song has
-  been downloaded. Until then, Enter opens the song's suno.com page. A browser-based player is under
-  discussion; see log entry 1.
+  been downloaded. Until then, Enter opens the song's suno.com page, unless the user has turned on
+  Options, Play songs through Suno's website: then suno.com's own player plays it, in a WebView2
+  browser hidden inside BlisStudio (`web.rs`, phase 2b, log entry 4).
 - **Downloads**: Song, Download MP3 or WAV, says when a download credit will be spent. Files go to
   `Music\BlisStudio`, under a temporary name and then renamed, with tags.
 
@@ -57,6 +58,7 @@ Details are settled at each phase.
    - Song details; Enter plays or opens the page.
    - The Play window; Download MP3 or WAV.
    - Like, edit details, publish settings.
+   - 2b, done: every song plays through suno.com's player, as an option.
 3. **Create.** The Create dialog, simple and custom with advanced controls, voices, models and Max
    Mode. Jobs, announcements, the earcon and autoplay. Sounds and Speech.
 4. **Edit and remix.** Cover, Extend (from a time or the play position), Mashup, Get whole song,

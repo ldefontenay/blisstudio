@@ -613,6 +613,17 @@ fn heard(text: &str) {
                             !s.want_playing
                         ),
                     );
+                    // Development only: to see the end of a song without
+                    // waiting for it.
+                    if std::env::var_os("BLISSTUDIO_PROBE_END").is_some() && s.secs > 5.0 {
+                        run(
+                            &view,
+                            &format!(
+                                "window.__blisstudio.audio().currentTime = {};",
+                                s.secs - 3.0
+                            ),
+                        );
+                    }
                 }
             }
             _ => {}

@@ -20,13 +20,23 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 - Phase 1 (skeleton) is done and tested by the user, merged into `main`.
 - Phase 2, milestone 2, is built on the `phase-2` branch: the Play window for songs downloaded
   once, Download, the Show box (liked, downloaded, playlists, workspaces), Find, details, likes.
-  See log entry 3 and `test-milestone-2.txt`. Milestone 3: playlist management.
+  Tested by the user (all good). Phase 2b is built on the same branch: every song plays through
+  suno.com's own player in a hidden WebView2 (`src\web.rs`, an option, off by default), plus Open
+  the download folder, v1/v2 file names and a quicker start. See log entry 4 and
+  `test-milestone-2b.txt`. Milestone 3: playlist management.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
+  `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
+  sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
+  `BLISSTUDIO_PROBE_END=1` jumps near the end. `spike\web-probe` shows how suno.com's page is built.
+- The probe's own sign-in in `test-data` has lapsed (refresh refused, 29 November): it needs
+  `cargo run -- login`, which needs the user in the browser. Ask before relying on it.
 - Committed locally only. The repository is not on GitHub yet; the user wants it public, like
   VidFetch. Never put private details in anything committed; the user's name in LICENSE and the exe's
   version information is agreed (log entry 2, Q4).
-- Playback is the open question: the MCP gives no stream address. A song downloaded once can be
-  streamed free afterwards from fresh `audio-download` links (proven); see log entry 1.
+- Playback: the MCP gives no stream address. A song downloaded once streams free from fresh
+  `audio-download` links (proven); any other plays through suno.com's player, when the user turns
+  that on (log entries 1 and 4). suno.com streams in pieces through its own service worker, so
+  there is no plain address to give BlisStudio's own player.
 
 ## Editing practice
 
