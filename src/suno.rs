@@ -146,6 +146,8 @@ pub struct Group {
     pub id: String,
     pub name: String,
     pub count: i64,
+    /// A playlist anyone can see, as Suno says; workspaces are never public.
+    pub public: bool,
 }
 
 /// The user's playlists, or their workspaces, every page of them.
@@ -188,6 +190,7 @@ pub fn parse_groups(v: &Value, key: &str) -> Vec<Group> {
             id: text(&g["id"]),
             name: text(&g["name"]),
             count: num(&g["clip_count"]),
+            public: text(&g["visibility"]) == "public",
         })
         .filter(|g| !g.id.is_empty())
         .collect()
@@ -795,14 +798,26 @@ mod tests {
 
     #[test]
     fn playlists_and_workspaces() {
-        let v = json!({ "playlists": [{ "id": "p", "name": "Calm", "clip_count": 4 }, { "name": "no id" }] });
+        let v = json!({ "playlists": [
+            { "id": "p", "name": "Calm", "clip_count": 4, "visibility": "private" },
+            { "id": "q", "name": "Loud", "clip_count": 1, "visibility": "public" },
+            { "name": "no id" }] });
         assert_eq!(
             parse_groups(&v, "playlists"),
-            [Group {
-                id: "p".into(),
-                name: "Calm".into(),
-                count: 4
-            }]
+            [
+                Group {
+                    id: "p".into(),
+                    name: "Calm".into(),
+                    count: 4,
+                    public: false,
+                },
+                Group {
+                    id: "q".into(),
+                    name: "Loud".into(),
+                    count: 1,
+                    public: true,
+                }
+            ]
         );
     }
 

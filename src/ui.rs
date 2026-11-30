@@ -14,12 +14,12 @@ use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
     HTREEITEM, NMHDR, TVE_EXPAND, TVE_TOGGLE, TVGN_CARET, TVGN_CHILD, TVGN_NEXT, TVGN_ROOT,
-    TVI_LAST, TVI_ROOT, TVIF_PARAM, TVIF_TEXT, TVINSERTSTRUCTW, TVINSERTSTRUCTW_0, TVIS_EXPANDED,
-    TVITEMW, TVM_DELETEITEM, TVM_EXPAND, TVM_GETITEMSTATE, TVM_GETITEMW, TVM_GETNEXTITEM,
-    TVM_INSERTITEMW, TVM_SELECTITEM, TVN_SELCHANGEDW,
+    TVHITTESTINFO, TVI_LAST, TVI_ROOT, TVIF_PARAM, TVIF_TEXT, TVINSERTSTRUCTW, TVINSERTSTRUCTW_0,
+    TVIS_EXPANDED, TVITEMW, TVM_DELETEITEM, TVM_EXPAND, TVM_GETITEMRECT, TVM_GETITEMSTATE,
+    TVM_GETITEMW, TVM_GETNEXTITEM, TVM_HITTEST, TVM_INSERTITEMW, TVM_SELECTITEM, TVN_SELCHANGEDW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F5, VK_MENU,
+    GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2, VK_F5, VK_MENU,
     VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -32,6 +32,7 @@ use crate::listen::{self, Listen, Source, Track};
 use crate::message;
 use crate::sound::{self, Sound};
 use crate::suno::{self, Group, Me, Song, Usage, View};
+use crate::web::Task;
 use crate::wide;
 use crate::worker::{Change, Command, UiEvent, WM_APP_EVENTS, Worker};
 
@@ -60,6 +61,9 @@ const IDM_NEW_WORKSPACE: i32 = 2018;
 const IDM_OUT_OF_WORKSPACE: i32 = 2019;
 const IDM_CREATE: i32 = 2025;
 const IDM_PLAY_NEW: i32 = 2046;
+const IDM_RENAME_GROUP: i32 = 2060;
+const IDM_DELETE_GROUP: i32 = 2061;
+const IDM_PUBLIC: i32 = 2062;
 /// The playlists and workspaces in the Add and Move submenus, made as the
 /// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
 const IDM_PLAYLISTS: i32 = 3000;
@@ -175,6 +179,9 @@ struct App {
     /// Signed in to suno.com in the browser inside BlisStudio, as far as
     /// is known this time.
     web_signed_in: bool,
+    /// A change being made on suno.com's own pages, and the playlist or
+    /// workspace as it was.
+    acting: Option<(Task, Group)>,
 }
 
 pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
@@ -206,6 +213,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         greeted: false,
         signing_in: None,
         web_signed_in: false,
+        acting: None,
     });
     let hwnd = unsafe {
         let Ok(instance) = GetModuleHandleW(None) else {
@@ -277,7 +285,11 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         // modal and run their own loops.
         if msg.message == WM_KEYDOWN
             && (msg.hwnd == hwnd || unsafe { IsChild(hwnd, msg.hwnd) }.as_bool())
-            && let Some(id) = shortcut(msg.wParam.0 as u16, msg.hwnd == list(hwnd))
+            && let Some(id) = shortcut(
+                msg.wParam.0 as u16,
+                msg.hwnd == list(hwnd),
+                msg.hwnd == tree(hwnd),
+            )
         {
             unsafe {
                 SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(id as usize)), None);
@@ -338,6 +350,7 @@ unsafe extern "system" fn dialog_proc(
                         v.starts_with("website:")
                             || v.ends_with("sign-in")
                             || v.starts_with("create")
+                            || v.starts_with("act:")
                     }) {
                         SetTimer(Some(hwnd), PROBE_TIMER, PROBE_MS, None);
                     }
@@ -371,6 +384,12 @@ unsafe extern "system" fn dialog_proc(
                     } else {
                         streaming_checked(hwnd, app, wparam.0 == 1);
                     }
+                }
+                1
+            }
+            crate::web::WM_WEB_DONE => {
+                if let Some(app) = app(hwnd) {
+                    acted(hwnd, app, wparam.0 == 1);
                 }
                 1
             }
@@ -440,13 +459,16 @@ unsafe extern "system" fn dialog_proc(
                 }
                 1
             }
-            // Shift+F10, the Applications key or a right click on the list.
+            // Shift+F10, the Applications key or a right click on the list
+            // or the Show tree.
             WM_CONTEXTMENU => {
-                if wparam.0 != list(hwnd).0 as usize {
-                    return 0;
-                }
-                if let Some(app) = app(hwnd) {
+                let Some(app) = app(hwnd) else { return 0 };
+                if wparam.0 == list(hwnd).0 as usize {
                     context_menu(hwnd, app, lparam);
+                } else if wparam.0 == tree(hwnd).0 as usize {
+                    tree_menu(hwnd, app, lparam);
+                } else {
+                    return 0;
                 }
                 1
             }
@@ -1380,6 +1402,9 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 );
             }
         }
+        IDM_RENAME_GROUP => rename_group(hwnd, app),
+        IDM_DELETE_GROUP => delete_group(hwnd, app),
+        IDM_PUBLIC => publish_group(hwnd, app),
         IDM_HELP => help(hwnd),
         IDM_ABOUT => message::about(hwnd, &ABOUT.replace("{VERSION}", env!("CARGO_PKG_VERSION"))),
         IDM_NEW_PLAYLIST | IDM_NEW_WORKSPACE => {
@@ -1417,7 +1442,11 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             View::Playlist(id, name) => change(
                 hwnd,
                 app,
-                Change::RemoveFromPlaylist(Group { id, name, count: 0 }),
+                Change::RemoveFromPlaylist(Group {
+                    id,
+                    name,
+                    ..Group::default()
+                }),
             ),
             _ => refused(
                 hwnd,
@@ -1429,7 +1458,11 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             View::Workspace(id, name) => change(
                 hwnd,
                 app,
-                Change::OutOfWorkspace(Group { id, name, count: 0 }),
+                Change::OutOfWorkspace(Group {
+                    id,
+                    name,
+                    ..Group::default()
+                }),
             ),
             _ => refused(
                 hwnd,
@@ -1456,6 +1489,383 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             }
         }
         _ => {}
+    }
+}
+
+/// The playlist or workspace chosen in the Show tree, or else the one shown:
+/// true for a playlist.
+fn group_target(hwnd: HWND, app: &App) -> Option<(bool, Group)> {
+    let tv = tree(hwnd);
+    let picked = item_view(tv, selected_item(tv)).and_then(|i| app.offered.get(i));
+    let view = match picked {
+        Some(v @ (View::Playlist(..) | View::Workspace(..))) => v,
+        _ => &app.view,
+    };
+    let find = |groups: &[Group], id: &str, name: &str| {
+        groups
+            .iter()
+            .find(|g| g.id == id)
+            .cloned()
+            .unwrap_or(Group {
+                id: id.to_string(),
+                name: name.to_string(),
+                ..Group::default()
+            })
+    };
+    match view {
+        View::Playlist(id, name) => Some((true, find(&app.playlists, id, name))),
+        View::Workspace(id, name) => Some((false, find(&app.workspaces, id, name))),
+        _ => None,
+    }
+}
+
+/// The Library items, worded for the playlist or workspace they act on, and
+/// whether each applies.
+fn group_items(target: Option<&(bool, Group)>) -> [(i32, String, bool); 3] {
+    match target {
+        Some((playlist, g)) => {
+            let what = if *playlist { "playlist" } else { "workspace" };
+            let name = g.name.replace('&', "&&");
+            let public = if *playlist && g.public {
+                format!("Make playlist {name} &private")
+            } else if *playlist {
+                format!("Make playlist {name} &public")
+            } else {
+                "Make this playlist &public".to_string()
+            };
+            [
+                (
+                    IDM_RENAME_GROUP,
+                    format!("&Rename {what} {name}...\tF2"),
+                    true,
+                ),
+                (
+                    IDM_DELETE_GROUP,
+                    format!("&Delete {what} {name}...\tDelete"),
+                    true,
+                ),
+                (IDM_PUBLIC, public, *playlist),
+            ]
+        }
+        None => [
+            (
+                IDM_RENAME_GROUP,
+                "&Rename this playlist or workspace...\tF2".into(),
+                false,
+            ),
+            (
+                IDM_DELETE_GROUP,
+                "&Delete this playlist or workspace...\tDelete".into(),
+                false,
+            ),
+            (IDM_PUBLIC, "Make this playlist &public".into(), false),
+        ],
+    }
+}
+
+const NO_GROUP: &str = "This is not a playlist or a workspace. Choose one in the Show tree first: they are in its Playlists and Workspaces branches.";
+
+fn what(playlist: bool) -> &'static str {
+    if playlist { "playlist" } else { "workspace" }
+}
+
+/// Renames the playlist or workspace, on suno.com's own page, as Suno lets
+/// apps do it only there (log entry 6).
+fn rename_group(hwnd: HWND, app: &mut App) {
+    let Some((playlist, g)) = group_target(hwnd, app) else {
+        return refused(hwnd, app, NO_GROUP);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let what = what(playlist);
+    let Some(name) = crate::namebox::ask(
+        hwnd,
+        &format!("Rename {what} - BlisStudio"),
+        &format!("&New name for the {what} {}:", g.name.replace('&', "&&")),
+        &g.name,
+        check_group_name,
+    ) else {
+        return say(hwnd, "Nothing renamed.");
+    };
+    let name = name.trim().to_string();
+    if name == g.name {
+        return say(hwnd, &format!("The {what} is already called {name}."));
+    }
+    let task = if playlist {
+        Task::RenamePlaylist {
+            id: g.id.clone(),
+            name: name.clone(),
+        }
+    } else {
+        Task::RenameWorkspace {
+            id: g.id.clone(),
+            old: g.name.clone(),
+            name: name.clone(),
+        }
+    };
+    let doing = format!("Renaming the {what} {} to {name}, on suno.com.", g.name);
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Moves the playlist or workspace to the trash on suno.com, after asking.
+fn delete_group(hwnd: HWND, app: &mut App) {
+    let Some((playlist, g)) = group_target(hwnd, app) else {
+        return refused(hwnd, app, NO_GROUP);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let what = what(playlist);
+    let songs = if playlist {
+        "Its songs stay in your library."
+    } else {
+        "Its songs may go to the trash with it, as Suno decides; they can be recovered there too."
+    };
+    let question = format!(
+        "Delete the {what} {}? It goes to the trash on suno.com, where it can be recovered. {songs}",
+        g.name
+    );
+    if !message::ask(hwnd, &question, "&Delete", "&Keep it", false) {
+        return say(hwnd, "Nothing deleted.");
+    }
+    let task = if playlist {
+        Task::DeletePlaylist { id: g.id.clone() }
+    } else {
+        Task::DeleteWorkspace {
+            id: g.id.clone(),
+            old: g.name.clone(),
+        }
+    };
+    let doing = format!("Deleting the {what} {}, on suno.com.", g.name);
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Makes the playlist public, after asking, or private again.
+fn publish_group(hwnd: HWND, app: &mut App) {
+    let Some((playlist, g)) = group_target(hwnd, app) else {
+        return refused(hwnd, app, NO_GROUP);
+    };
+    if !playlist {
+        return refused(
+            hwnd,
+            app,
+            "Only a playlist can be made public. Workspaces are always private to you.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let public = !g.public;
+    if public
+        && !message::ask(
+            hwnd,
+            &format!(
+                "Make the playlist {} public? Anyone will be able to find it and play it on suno.com.",
+                g.name
+            ),
+            "Make &public",
+            "&Keep it private",
+            false,
+        )
+    {
+        return say(hwnd, "The playlist stays private.");
+    }
+    let task = Task::Visibility {
+        id: g.id.clone(),
+        public,
+    };
+    let doing = format!(
+        "Making the playlist {} {}, on suno.com.",
+        g.name,
+        if public { "public" } else { "private" }
+    );
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Starts a change on suno.com's own page, out of sight.
+fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
+    if app.acting.is_some() {
+        return refused(
+            hwnd,
+            app,
+            "BlisStudio is still making the last change on suno.com. Wait for it to finish, then try again.",
+        );
+    }
+    match crate::web::act(hwnd, task.clone()) {
+        Ok(()) => {
+            app.acting = Some((task, g));
+            say(hwnd, doing);
+        }
+        Err(e) => refused(hwnd, app, &e),
+    }
+}
+
+/// A change on suno.com is over: said, and the Show tree brought up to date.
+fn acted(hwnd: HWND, app: &mut App, ok: bool) {
+    let Some((task, g)) = app.acting.take() else {
+        return;
+    };
+    let why = crate::web::outcome();
+    let playlist = !matches!(
+        task,
+        Task::RenameWorkspace { .. } | Task::DeleteWorkspace { .. }
+    );
+    let what = what(playlist);
+    if !ok {
+        let first = match &task {
+            Task::RenamePlaylist { .. } | Task::RenameWorkspace { .. } => {
+                format!("Could not rename the {what} {}.", g.name)
+            }
+            Task::DeletePlaylist { .. } | Task::DeleteWorkspace { .. } => {
+                format!("Could not delete the {what} {}.", g.name)
+            }
+            Task::Visibility { public, .. } => format!(
+                "Could not make the playlist {} {}.",
+                g.name,
+                if *public { "public" } else { "private" }
+            ),
+        };
+        let reason = match why.as_str() {
+            "offline" => "suno.com could not be reached. Check your internet connection, then try again.".to_string(),
+            "signed-out" => "BlisStudio's internal browser is not signed in to suno.com. Choose Sign in to Suno, in the File menu, then try again.".to_string(),
+            "no-page" | "too-long" => format!("suno.com did not show the {what}'s page in time. Try again in a moment."),
+            _ => format!("suno.com's page did not do what BlisStudio expected, so the change may not have been made. Suno may have changed its site. F5 shows how things are now, and the {what} can be changed on suno.com itself."),
+        };
+        send(app, Command::Groups);
+        return refused(hwnd, app, &format!("{first} {reason}"));
+    }
+    let mut gone = false;
+    let said = match &task {
+        Task::RenamePlaylist { id, name } | Task::RenameWorkspace { id, name, .. } => {
+            let groups = if playlist {
+                &mut app.playlists
+            } else {
+                &mut app.workspaces
+            };
+            if let Some(x) = groups.iter_mut().find(|x| &x.id == id) {
+                x.name = name.clone();
+            }
+            if let View::Playlist(v, n) | View::Workspace(v, n) = &mut app.view
+                && v == id
+            {
+                *n = name.clone();
+            }
+            format!("Renamed the {what} {} to {name}.", g.name)
+        }
+        Task::DeletePlaylist { id } | Task::DeleteWorkspace { id, .. } => {
+            app.playlists.retain(|x| &x.id != id);
+            app.workspaces.retain(|x| &x.id != id);
+            gone = matches!(&app.view, View::Playlist(v, _) | View::Workspace(v, _) if v == id);
+            format!(
+                "Deleted the {what} {}. It is in the trash on suno.com, where it can be recovered.",
+                g.name
+            )
+        }
+        Task::Visibility { id, public } => {
+            if let Some(x) = app.playlists.iter_mut().find(|x| &x.id == id) {
+                x.public = *public;
+            }
+            let now = if *public { "public" } else { "private" };
+            if why == "already" {
+                format!("The playlist {} was already {now}.", g.name)
+            } else if *public {
+                format!(
+                    "The playlist {} is now public: anyone can find it on suno.com.",
+                    g.name
+                )
+            } else {
+                format!("The playlist {} is now private.", g.name)
+            }
+        }
+    };
+    play(app, Sound::Done);
+    if gone {
+        show_view(hwnd, app, View::Mine, false);
+    }
+    fill_show(hwnd, app);
+    say(hwnd, &said);
+    send(app, Command::Groups);
+}
+
+/// The Show tree's context menu: the Library items, for the playlist or
+/// workspace chosen.
+fn tree_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
+    let tv = tree(hwnd);
+    let (x, y) = (
+        (at.0 & 0xFFFF) as i16 as i32,
+        ((at.0 >> 16) & 0xFFFF) as i16 as i32,
+    );
+    let mut point = POINT { x, y };
+    unsafe {
+        if (x, y) == (-1, -1) {
+            // From the keyboard: under the chosen item. TVM_GETITEMRECT is
+            // given the item in the rectangle's place.
+            let mut r = RECT::default();
+            *(&mut r as *mut RECT as *mut isize) = selected_item(tv).0;
+            SendMessageW(
+                tv,
+                TVM_GETITEMRECT,
+                Some(WPARAM(1)),
+                Some(LPARAM(&mut r as *mut RECT as isize)),
+            );
+            point = POINT {
+                x: r.left + 8,
+                y: r.bottom,
+            };
+            let _ = ClientToScreen(tv, &mut point);
+        } else {
+            // A right click chooses the item under it first.
+            let mut hit = TVHITTESTINFO {
+                pt: point,
+                ..Default::default()
+            };
+            let _ = ScreenToClient(tv, &mut hit.pt);
+            let h = SendMessageW(
+                tv,
+                TVM_HITTEST,
+                None,
+                Some(LPARAM(&mut hit as *mut TVHITTESTINFO as isize)),
+            )
+            .0;
+            if h != 0 {
+                SendMessageW(
+                    tv,
+                    TVM_SELECTITEM,
+                    Some(WPARAM(TVGN_CARET as usize)),
+                    Some(LPARAM(h)),
+                );
+            }
+        }
+    }
+    let target = group_target(hwnd, app);
+    if target.is_none() {
+        return refused(hwnd, app, NO_GROUP);
+    }
+    let id = unsafe {
+        let Ok(menu) = CreatePopupMenu() else { return };
+        for (id, text, applies) in group_items(target.as_ref()) {
+            // Only what applies: a context menu is made for the moment.
+            if applies {
+                let t = wide(&text);
+                let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+            }
+        }
+        let id = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            point.x,
+            point.y,
+            None,
+            hwnd,
+            None,
+        )
+        .0;
+        let _ = DestroyMenu(menu);
+        id
+    };
+    if id != 0 {
+        command(hwnd, app, id);
     }
 }
 
@@ -1676,6 +2086,46 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
         return command(hwnd, app, IDM_SIGN_IN);
     }
+    // `act:<kind>:<id>:<old name>:<new name>`: one change on suno.com's own
+    // page, as the Library menu makes it, without asking and without
+    // BlisStudio's own sign-in. Kinds: rename-playlist, rename-workspace,
+    // delete-playlist, delete-workspace, public, private. It changes the
+    // user's account: development only.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && let Some(rest) = v.strip_prefix("act:")
+    {
+        let parts: Vec<&str> = rest.splitn(4, ':').collect();
+        let [kind, id, old, new] =
+            [0, 1, 2, 3].map(|i| parts.get(i).copied().unwrap_or("").to_string());
+        let task = match kind.as_str() {
+            "rename-playlist" => Task::RenamePlaylist {
+                id: id.clone(),
+                name: new,
+            },
+            "rename-workspace" => Task::RenameWorkspace {
+                id: id.clone(),
+                old: old.clone(),
+                name: new,
+            },
+            "delete-playlist" => Task::DeletePlaylist { id: id.clone() },
+            "delete-workspace" => Task::DeleteWorkspace {
+                id: id.clone(),
+                old: old.clone(),
+            },
+            "public" | "private" => Task::Visibility {
+                id: id.clone(),
+                public: kind == "public",
+            },
+            _ => return say(hwnd, "Unknown act probe."),
+        };
+        let g = Group {
+            id,
+            name: old,
+            public: kind == "private",
+            ..Group::default()
+        };
+        return act(hwnd, app, task, "Acting, for the probe.", g);
+    }
     // `create` or `create-custom`: the Create window, sending nothing.
     if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
         && v.starts_with("create")
@@ -1776,7 +2226,7 @@ fn create_song(hwnd: HWND, app: &mut App) {
         start.workspace = Some(Group {
             id: id.clone(),
             name: name.clone(),
-            count: 0,
+            ..Group::default()
         });
     }
     let credits = app.usage.as_ref().map(|u| u.credits);
@@ -2350,6 +2800,25 @@ fn init_menu(hwnd: HWND, app: &mut App) {
             MF_BYCOMMAND.0,
         );
     }
+    let target = group_target(hwnd, app);
+    for (id, text, applies) in group_items(target.as_ref()) {
+        let t = wide(&text);
+        unsafe {
+            let _ = ModifyMenuW(
+                bar,
+                id as u32,
+                MF_BYCOMMAND
+                    | MF_STRING
+                    | if applies && signed {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
+                id as usize,
+                PCWSTR(t.as_ptr()),
+            );
+        }
+    }
     check(IDM_SOUNDS, app.cfg.sounds);
     check(IDM_PLAY_NEXT, app.cfg.play_next);
     check(IDM_PLAY_NEW, app.cfg.play_new_songs);
@@ -2358,7 +2827,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
 
 /// The main window's shortcuts. F1 is the dialog's own, as WM_HELP, and
 /// Alt+Enter is caught in the message loop.
-fn shortcut(key: u16, on_list: bool) -> Option<i32> {
+fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
     let down = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
     if down(VK_MENU) || down(VK_SHIFT) {
         return None;
@@ -2366,8 +2835,11 @@ fn shortcut(key: u16, on_list: bool) -> Option<i32> {
     if !down(VK_CONTROL) {
         return match key {
             k if k == VK_F5.0 => Some(IDM_REFRESH),
-            // Delete on a song, not in the Show tree.
+            // Delete on a song takes it out of the playlist; in the Show
+            // tree, it deletes the playlist or workspace, after asking.
             k if k == VK_DELETE.0 && on_list => Some(IDM_REMOVE),
+            k if k == VK_DELETE.0 && on_tree => Some(IDM_DELETE_GROUP),
+            k if k == VK_F2.0 && on_tree => Some(IDM_RENAME_GROUP),
             _ => None,
         };
     }
@@ -2594,7 +3066,7 @@ mod tests {
                 .filter(|l| l.starts_with("    POPUP"))
                 .filter_map(letter),
         );
-        assert_eq!(letters.len(), 13, "{letters:?}");
+        assert_eq!(letters.len(), 14, "{letters:?}");
         let mut sorted = letters.clone();
         sorted.sort();
         sorted.dedup();
@@ -2688,6 +3160,9 @@ mod tests {
             ("IDM_LIKE", IDM_LIKE),
             ("IDM_CREATE", IDM_CREATE),
             ("IDM_PLAY_NEW", IDM_PLAY_NEW),
+            ("IDM_RENAME_GROUP", IDM_RENAME_GROUP),
+            ("IDM_DELETE_GROUP", IDM_DELETE_GROUP),
+            ("IDM_PUBLIC", IDM_PUBLIC),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),

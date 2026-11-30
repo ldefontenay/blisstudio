@@ -38,6 +38,15 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   Play new songs when ready. Untested against Suno, as it spends credits (log entry 8,
   `test-milestone-4.txt`). `BLISSTUDIO_PROBE=create` or `create-custom` opens the window after 8
   seconds, sending nothing.
+- Then (log entry 9, `test-milestone-4b.txt`): the Show box is a tree (SysTreeView32, Playlists
+  and Workspaces branches); new songs go to the top at once; credits are fetched again after a
+  Create; Play new songs is on by default. The Library menu (Alt+I) renames, deletes and
+  publishes playlists, and renames and deletes workspaces, on suno.com's own pages in the hidden
+  WebView (`web::act`, `web::Task`). Renaming both was tried against Suno and undone; delete and
+  publish are untested. suno.com's Delete playlist asks nothing: it trashes at once.
+  `BLISSTUDIO_PROBE=act:<kind>:<id>:<old>:<new>` makes one such change after 8 seconds (it changes
+  the account). When testing with a copied browser folder, give `BLISSTUDIO_DATA` a full path:
+  a relative one makes WebView2 open a new, signed-out profile beside the exe.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

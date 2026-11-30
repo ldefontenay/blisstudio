@@ -496,7 +496,7 @@ mod tests {
             workspace: Some(Group {
                 id: "w1".into(),
                 name: "Drafts".into(),
-                count: 0,
+                ..Group::default()
             }),
             ..Default::default()
         };

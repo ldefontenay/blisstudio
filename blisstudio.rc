@@ -119,6 +119,9 @@ END
 #define IDM_OUT_OF_WORKSPACE 2019
 #define IDM_CREATE          2025
 #define IDM_PLAY_NEW        2046
+#define IDM_RENAME_GROUP    2060
+#define IDM_DELETE_GROUP    2061
+#define IDM_PUBLIC          2062
 #define IDM_CREDITS         2020
 #define IDM_MORE_CREDITS    2021
 #define IDM_REFRESH         2030
@@ -193,6 +196,13 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
+    END
+
+    POPUP "L&ibrary"
+    BEGIN
+        MENUITEM "&Rename this playlist or workspace...\tF2", IDM_RENAME_GROUP
+        MENUITEM "&Delete this playlist or workspace...\tDelete", IDM_DELETE_GROUP
+        MENUITEM "Make this playlist &public", IDM_PUBLIC
     END
 
     POPUP "&Create"

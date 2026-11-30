@@ -79,7 +79,15 @@
   <li><strong>Song, Move to workspace</strong> lists your workspaces: choose one, and the song moves there, out of any other. <strong>New workspace...</strong> makes one and moves the song into it.</li>
   <li><strong>Song, Take out of this workspace</strong> takes the song out of the workspace shown. It stays in your library, in no workspace.</li>
 </ul>
-<p>The same items are in the context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. None of this spends a credit. Suno does not let apps rename, delete or reorder playlists; suno.com does that.</p>
+<p>The same items are in the context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. None of this spends a credit.</p>
+<h3>Renaming, deleting and publishing</h3>
+<p>The <strong>Library</strong> menu, <kbd>Alt</kbd>+<kbd>I</kbd>, acts on the playlist or workspace chosen in the Show tree, and names it in each item:</p>
+<ul>
+  <li><strong>Rename</strong>, or <kbd>F2</kbd> in the Show tree, asks for the new name.</li>
+  <li><strong>Delete</strong>, or <kbd>Delete</kbd> in the Show tree, asks first, then puts it in the trash on suno.com, where it can be recovered. A playlist's songs stay in your library. A workspace's songs may go to the trash with it, as Suno decides; they can be recovered there too.</li>
+  <li><strong>Make public</strong> asks first, then lets anyone find the playlist on suno.com. <strong>Make private</strong> undoes it. Workspaces are always private.</li>
+</ul>
+<p>The same items are in the Show tree's context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. Suno does not let apps do these things through its connection for apps, so BlisStudio does them on suno.com's own page, in its internal browser, out of sight, as you would there. That browser must be signed in, which signing in to Suno does. It takes a few seconds; BlisStudio says when it is done, or what went wrong. It may stop working when Suno changes its website, until BlisStudio is mended; suno.com itself can always do it. While the internal browser is playing a song, close the Play window first.</p>
 
 <h2>Keys in the main window</h2>
 <table>
@@ -88,7 +96,8 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Download it</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>Its details and lyrics</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Like it, or take the like away</td></tr>
-  <tr><td><kbd>Delete</kbd></td><td>Remove it from the playlist shown</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Remove it from the playlist shown; in the Show tree, delete the playlist or workspace, after asking</td></tr>
+  <tr><td><kbd>F2</kbd>, in the Show tree</td><td>Rename the playlist or workspace</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>Make a new song</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Find songs</td></tr>
   <tr><td><kbd>F5</kbd></td><td>Fetch the list again</td></tr>

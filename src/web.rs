@@ -60,6 +60,14 @@ pub const WM_WEB_SIGNED_IN: u32 = WM_APP + 14;
 /// is then cancelled.
 pub const WM_WEB_CLOSED: u32 = WM_APP + 16;
 
+/// Posted when a change made on suno.com's own pages (`act`) is over: WPARAM
+/// 1 if it was made. `outcome` then says how it went.
+pub const WM_WEB_DONE: u32 = WM_APP + 18;
+
+/// How long a change on suno.com may take before it is given up.
+const ACT_TIMER: usize = 1;
+const ACT_MS: u32 = 60_000;
+
 /// Posted to the sign-in window by itself, to come to the front once the
 /// menu or message that opened it has finished: until then, Windows gives
 /// the main window back its focus.
@@ -155,6 +163,126 @@ const WATCH: &str = r#"
       post({ kind: 'signed-in', value: !loggedOut() });
     },
     audio: () => document.getElementById('active-audio-play'),
+    // Makes a change Suno lets apps make only on its own pages: renames,
+    // deletes or publishes a playlist, renames or deletes a workspace, as a
+    // person would with the page's own menus. Says 'done', with a reason
+    // when it did not work.
+    act: async t => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const until = async (f, ms) => {
+        const end = Date.now() + ms;
+        for (;;) { const v = f(); if (v || Date.now() > end) return v; await wait(150); }
+      };
+      const done = (ok, why) => post({ kind: 'done', ok, why: why || '' });
+      // Each step, for BLISSTUDIO_WEB_LOG.
+      const step = s => post({ kind: 'step', step: s });
+      step('begun ' + t.kind);
+      const label = b => b.getAttribute('aria-label') || '';
+      const text = e => (e.textContent || '').trim();
+      // The site's menus open on a pointer press, not on a click alone.
+      const press = b => {
+        const r = b.getBoundingClientRect();
+        const o = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1,
+          clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+        b.dispatchEvent(new PointerEvent('pointerdown', o));
+        b.dispatchEvent(new MouseEvent('mousedown', o));
+        b.focus();
+        const up = { ...o, buttons: 0 };
+        b.dispatchEvent(new PointerEvent('pointerup', up));
+        b.dispatchEvent(new MouseEvent('mouseup', up));
+        b.dispatchEvent(new MouseEvent('click', up));
+      };
+      const choose = async name => {
+        const i = await until(() => [...document.querySelectorAll('[role=menuitem]')].find(e => text(e) === name), 5000);
+        step((i ? 'chose ' : 'no item ') + name);
+        if (i) i.click();
+        return i;
+      };
+      // Text typed into a box the page's own code watches.
+      const typeIn = (box, value) => {
+        const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(box, value);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      // A question the page may ask before deleting or publishing: its
+      // button that goes ahead is pressed, as the user has already said yes.
+      const confirm = async words => {
+        const b = await until(() => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')]
+          .find(b => words.test(text(b)) && !/Ad personalization/.test(b.closest('[role=dialog], [role=alertdialog]').textContent)), 2500);
+        if (b) b.click();
+      };
+      const shown = b => !b.closest('[role=menu]');
+      try {
+        await until(() => document.readyState === 'complete', 15000);
+        const playlist = t.kind !== 'rename-workspace' && t.kind !== 'delete-workspace';
+        const more = await until(() => buttons().find(b => playlist
+          ? label(b) === 'More actions' : label(b) === 'More options for ' + t.old), 20000);
+        if (!more) {
+          step('no menu on ' + location.pathname + ' | ' + document.title + ' | ' + innerWidth + 'x' + innerHeight + ' | log in: ' + loggedOut() + ' | labels ' + buttons().map(b => label(b) || text(b)).filter(Boolean).slice(0, 25).join(', '));
+          return done(false, loggedOut() ? 'signed-out' : 'no-page');
+        }
+        await wait(500);
+        press(more);
+        step('menu pressed, open: ' + more.getAttribute('aria-expanded'));
+        if (t.kind === 'rename-playlist') {
+          if (!await choose('Edit playlist details')) return done(false, 'no-item');
+          const box = await until(() => document.querySelector('[role=dialog] input[placeholder="Untitled playlist"]'), 5000);
+          if (!box) return done(false, 'no-box');
+          typeIn(box, t.name);
+          await wait(400);
+          const save = [...box.closest('[role=dialog]').querySelectorAll('button')].find(b => text(b) === 'Save');
+          if (!save) return done(false, 'no-save');
+          save.click();
+          const gone = await until(() => !document.contains(box), 10000);
+          return done(!!gone, gone ? '' : 'not-saved');
+        }
+        if (t.kind === 'delete-playlist') {
+          if (!await choose('Delete playlist')) return done(false, 'no-item');
+          await confirm(/^(delete|delete playlist|move to trash|confirm|yes)$/i);
+          const said = await until(() => /moved to trash/i.test(document.body.innerText), 10000);
+          return done(!!said, said ? '' : 'unconfirmed');
+        }
+        if (t.kind === 'visibility') {
+          const want = t.public ? 'Make public' : 'Make private';
+          const other = t.public ? 'Make private' : 'Make public';
+          const i = await until(() => [...document.querySelectorAll('[role=menuitem]')].find(e => text(e) === want || text(e) === other), 5000);
+          if (!i) return done(false, 'no-item');
+          if (text(i) === other) return done(true, 'already');
+          i.click();
+          await confirm(/^(make public|make private|publish|confirm|continue|yes)$/i);
+          const flipped = await until(() => buttons().some(b => shown(b) && text(b) === other)
+            || !buttons().some(b => shown(b) && text(b) === want), 10000);
+          return done(!!flipped, flipped ? '' : 'unconfirmed');
+        }
+        if (t.kind === 'rename-workspace') {
+          if (!await choose('Rename')) return done(false, 'no-item');
+          const box = await until(() => document.querySelector('input[aria-label="Workspace name"]'), 5000);
+          if (!box) return done(false, 'no-box');
+          box.focus();
+          typeIn(box, t.name);
+          await wait(400);
+          const enter = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+          box.dispatchEvent(new KeyboardEvent('keydown', enter));
+          box.dispatchEvent(new KeyboardEvent('keyup', enter));
+          const named = () => buttons().some(b => label(b) === 'More options for ' + t.name);
+          let ok = await until(named, 5000);
+          if (!ok && document.contains(box)) {
+            box.blur();
+            ok = await until(named, 5000);
+          }
+          return done(!!ok, ok ? '' : 'not-saved');
+        }
+        if (t.kind === 'delete-workspace') {
+          if (!await choose('Move to Trash')) return done(false, 'no-item');
+          await confirm(/^(move to trash|delete|confirm|yes)$/i);
+          const gone = await until(() => !buttons().some(b => label(b) === 'More options for ' + t.old), 10000);
+          return done(!!gone, gone ? '' : 'unconfirmed');
+        }
+        return done(false, 'unknown');
+      } catch (e) {
+        return done(false, 'error');
+      }
+    },
   };
 })();
 "#;
@@ -189,6 +317,78 @@ enum Doing {
     SigningInSuno,
     /// Finding out whether the sign-in worked.
     Checking,
+    /// Making a change on one of suno.com's pages, out of sight.
+    Acting,
+}
+
+/// A change Suno lets apps make only on its own pages, made there out of
+/// sight, as the user would make it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Task {
+    RenamePlaylist {
+        id: String,
+        name: String,
+    },
+    DeletePlaylist {
+        id: String,
+    },
+    Visibility {
+        id: String,
+        public: bool,
+    },
+    /// A workspace's menu is found by its name, `old`.
+    RenameWorkspace {
+        id: String,
+        old: String,
+        name: String,
+    },
+    DeleteWorkspace {
+        id: String,
+        old: String,
+    },
+}
+
+impl Task {
+    fn id(&self) -> &str {
+        match self {
+            Task::RenamePlaylist { id, .. }
+            | Task::DeletePlaylist { id }
+            | Task::Visibility { id, .. }
+            | Task::RenameWorkspace { id, .. }
+            | Task::DeleteWorkspace { id, .. } => id,
+        }
+    }
+
+    /// The page the change is made on.
+    fn page(&self) -> String {
+        match self {
+            Task::RenameWorkspace { id, .. } | Task::DeleteWorkspace { id, .. } => {
+                format!("https://suno.com/create?wid={id}")
+            }
+            _ => format!("https://suno.com/playlist/{}", self.id()),
+        }
+    }
+
+    /// What the page's script is given. Names go in as JSON, so nothing in
+    /// them can break out of the script.
+    fn script(&self) -> String {
+        let spec = match self {
+            Task::RenamePlaylist { name, .. } => {
+                serde_json::json!({ "kind": "rename-playlist", "name": name })
+            }
+            Task::DeletePlaylist { .. } => serde_json::json!({ "kind": "delete-playlist" }),
+            Task::Visibility { public, .. } => {
+                serde_json::json!({ "kind": "visibility", "public": public })
+            }
+            Task::RenameWorkspace { old, name, .. } => {
+                serde_json::json!({ "kind": "rename-workspace", "old": old, "name": name })
+            }
+            Task::DeleteWorkspace { old, .. } => {
+                serde_json::json!({ "kind": "delete-workspace", "old": old })
+            }
+        };
+        format!("window.__blisstudio && window.__blisstudio.act({spec})")
+    }
 }
 
 struct Browser {
@@ -210,6 +410,10 @@ struct Browser {
     /// The sign-in window has just been shown, and has yet to be seen in
     /// front.
     to_front: bool,
+    /// The change to make once its page has loaded.
+    task: Option<Task>,
+    /// How the last change went: empty when made, or the page's reason.
+    outcome: String,
 }
 
 thread_local! {
@@ -452,6 +656,8 @@ fn ensure(owner: HWND) -> Result<(), String> {
             owner,
             after: 0,
             to_front: false,
+            task: None,
+            outcome: String::new(),
         })
     });
     Ok(())
@@ -547,8 +753,31 @@ fn navigated(ok: bool) {
                 go(&b.view, HOME_PAGE);
             }
         }
+        Doing::Acting => {
+            log(&format!("acting, task waiting: {}", b.task.is_some()));
+            if !ok {
+                act_over(b, false, "offline");
+            } else if let Some(t) = b.task.take() {
+                run(&b.view, &t.script());
+            }
+        }
         Doing::Nothing => {}
     });
+}
+
+/// A change on suno.com is over: the main window is told.
+fn act_over(b: &mut Browser, ok: bool, why: &str) {
+    b.doing = Doing::Nothing;
+    b.task = None;
+    b.outcome = why.to_string();
+    unsafe {
+        let _ = KillTimer(Some(b.host), ACT_TIMER);
+    }
+    if let Some(to) = b.tell.take() {
+        unsafe {
+            let _ = PostMessageW(Some(to), WM_WEB_DONE, WPARAM(ok as usize), LPARAM(0));
+        }
+    }
 }
 
 fn source(view: &ICoreWebView2) -> Option<String> {
@@ -598,6 +827,13 @@ fn heard(text: &str) {
     };
     let kind = m["kind"].as_str().unwrap_or_default();
     with(|b| {
+        if kind == "done" {
+            if b.doing == Doing::Acting {
+                let ok = m["ok"].as_bool().unwrap_or(false);
+                act_over(b, ok, m["why"].as_str().unwrap_or_default());
+            }
+            return;
+        }
         if kind == "signed-in" {
             let yes = m["value"].as_bool().unwrap_or(false);
             if b.doing == Doing::Checking {
@@ -701,6 +937,44 @@ pub fn check(owner: HWND) -> Result<(), String> {
     Ok(())
 }
 
+/// Makes `task` on suno.com's own page, out of sight. `owner` is sent
+/// WM_WEB_DONE when it is over, and `outcome` then says how it went. Err: the
+/// browser could not start, or is busy, in words.
+pub fn act(owner: HWND, task: Task) -> Result<(), String> {
+    // Only an ID goes into the page's address.
+    let id = task.id();
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Suno gave this an ID BlisStudio does not understand.".into());
+    }
+    ensure(owner)?;
+    let busy = "BlisStudio's internal browser is busy. Wait a moment, then try again.";
+    with(|b| {
+        if b.song.is_some() {
+            return Err("This is done on suno.com, in BlisStudio's internal browser, which is playing a song now. Close the Play window, then try again.".to_string());
+        }
+        if b.doing != Doing::Nothing {
+            return Err(busy.to_string());
+        }
+        b.doing = Doing::Acting;
+        b.tell = Some(owner);
+        b.outcome.clear();
+        go(&b.view, &task.page());
+        b.task = Some(task);
+        unsafe {
+            SetTimer(Some(b.host), ACT_TIMER, ACT_MS, None);
+        }
+        Ok(())
+    })
+    .unwrap_or_else(|| Err(busy.to_string()))
+}
+
+/// How the last change on suno.com went: empty when it was made, or why not,
+/// as a short code: offline, signed-out, no-page, too-long, already, or what
+/// the page found missing.
+pub fn outcome() -> String {
+    with(|b| b.outcome.clone()).unwrap_or_default()
+}
+
 /// Opens Suno's own sign-in page, for BlisStudio's connection to Suno, in
 /// the same window, so that one sign-in serves both. `url` holds the client
 /// ID, so it is never logged. Err: the browser could not start.
@@ -786,6 +1060,15 @@ unsafe extern "system" fn host_proc(
                     let _ = b
                         .controller
                         .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                });
+                LRESULT(0)
+            }
+            WM_TIMER if wparam.0 == ACT_TIMER => {
+                let _ = KillTimer(Some(hwnd), ACT_TIMER);
+                with(|b| {
+                    if b.doing == Doing::Acting {
+                        act_over(b, false, "too-long");
+                    }
                 });
                 LRESULT(0)
             }
@@ -986,5 +1269,40 @@ impl Drop for WebPlayer {
             }
             b.song = None;
         });
+    }
+}
+
+#[cfg(test)]
+mod act_tests {
+    use super::*;
+
+    /// A name goes into the page's script as JSON, so quotes and the like
+    /// stay inside it; each change opens its own page.
+    #[test]
+    fn tasks_make_safe_scripts_and_the_right_pages() {
+        let t = Task::RenamePlaylist {
+            id: "p1".into(),
+            name: "Rock \"n\" roll'); alert(1); ('".into(),
+        };
+        let js = t.script();
+        let arg = js
+            .strip_prefix("window.__blisstudio && window.__blisstudio.act(")
+            .and_then(|r| r.strip_suffix(')'))
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_str(arg).unwrap();
+        assert_eq!(v["kind"], "rename-playlist");
+        assert_eq!(v["name"], "Rock \"n\" roll'); alert(1); ('");
+        assert_eq!(t.page(), "https://suno.com/playlist/p1");
+        let w = Task::DeleteWorkspace {
+            id: "w1".into(),
+            old: "Drafts".into(),
+        };
+        assert_eq!(w.page(), "https://suno.com/create?wid=w1");
+        assert!(w.script().contains(r#""old":"Drafts""#));
+        let v = Task::Visibility {
+            id: "p2".into(),
+            public: true,
+        };
+        assert!(v.script().contains(r#""public":true"#));
     }
 }

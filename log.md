@@ -2,6 +2,123 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 9 — The Show tree, the Library menu, and your Create answers (2026-11-30)
+
+Thank you for the answers in `test-milestone-3b.txt`, `test-milestone-4.txt` and entries 6 to 8.
+Everything here is on the `phase-2` branch. The test is `test-milestone-4b.txt`.
+
+### From your answers
+
+- **New songs needed F5.** Fixed: when the songs are ready, they go straight to the top of My
+  songs, keeping your place.
+- **The credits lagged.** BlisStudio fetched them as Create began, before Suno had charged for
+  the songs. Now it fetches them again once the songs are ready, so the New song window and Ctrl+I
+  are right after each Create.
+- **Play new songs when ready** is now on from the start, as you asked (entry 8, Q2).
+- **Slowing down** is kept as it is now, as you found it much better.
+
+### The Show tree
+
+As you asked (entry 7, Q2), the Show box is now a tree, with Alt+W as before:
+
+- My songs, Liked songs and Downloaded songs come first.
+- Then a **Playlists** branch and a **Workspaces** branch. Each says how many it holds, such as
+  "Playlists, 3". Right Arrow opens a branch and Left Arrow closes it. Enter opens or closes it
+  too.
+- Inside, each reads its name first, then its count, such as "BlisStudio Test, 1 song". Typing
+  the first letters of a name goes to it.
+- Resting on a list for half a second shows it, as before. Enter shows it at once and takes you to
+  the list.
+- After a search, "Songs found for ..." is at the bottom.
+
+The probe reads it as a tree ("outline") named "Show:", with its items, and finds no defects.
+
+### Renaming, deleting and publishing, through the internal browser
+
+You asked for this in entry 6, and said yes to publishing (entry 7, Q3). Suno's connection for
+apps cannot do any of it, so BlisStudio does it on suno.com's own page, out of sight, in its
+internal browser.
+
+There is a new **Library** menu, Alt+I. Alt+L is the list's own key, which is why it uses I. It
+acts on the playlist or workspace chosen in the Show tree, and names it in each item, such as
+"Rename playlist BlisStudio Test...". Its items:
+
+- **Rename**, or F2 in the Show tree. A box asks for the new name, filled with the old one.
+- **Delete**, or Delete in the Show tree. It asks first, with Keep it as the default. Suno then puts
+  the playlist or workspace in its trash, where it can be recovered.
+- **Make public** or **Make private**, for playlists. Making one public asks first.
+
+The same items are in the Show tree's context menu, Shift+F10. In the Library menu, items that do
+not apply are greyed out, such as when My songs is chosen, or Make public on a workspace.
+
+BlisStudio says what it is doing, such as "Renaming the playlist ... on suno.com." A few seconds
+later it plays the Done sound and says "Renamed the playlist ... to ...", or says why it could not.
+The tree is then brought up to date from Suno.
+
+**Tried against Suno:**
+
+- Renaming a playlist worked: BlisStudio Test became BlisStudio Test 2, and back again.
+- Renaming a workspace worked too: BlisStudio Test became BlisStudio Test 2, and back again.
+- Each took about four to six seconds. I checked both names on suno.com each time, and both are
+  back as they were.
+
+**Not tried by me:**
+
+- Delete and Make public, as one deletes and the other publishes. Your test does both, on the
+  BlisStudio Test playlist.
+- I don't know yet what Suno's own list says about a playlist in the trash. If Suno still lists it,
+  it would come back into the tree when the tree is brought up to date from Suno. The test asks you
+  to look.
+
+### A mistake of mine
+
+Your answer was to choose the best way to look at suno.com signed in (entry 7, Q1). I made copies
+of BlisStudio's own browser folder in test-data while BlisStudio was closed, and used them only on
+this computer. I have deleted all the copies now.
+
+While reading the playlist page's menu, I opened its Delete playlist item, expecting a question
+first. suno.com asks none: it moved the **BlisStudio Test** playlist to the trash at once. I
+recovered it straight away, with the page's own Recover playlist item. It is back, with its song,
+and I checked it on suno.com.
+
+Nothing else was changed, apart from the renames above, which are undone. Because of this,
+BlisStudio's own Delete always asks you first.
+
+### Older models (your note in test 4)
+
+The New song window offers exactly the models Suno lists for apps on your account. Suno's
+connection for apps gives that list as `allowed_models`. In phase 0 it was v6-mini, v6 and v6-wild.
+
+Suno's own description of making a song says that a model your plan does not hold "returns 403".
+So older models such as v5 or v4.5 may be allowed on suno.com but not for apps. Or they may be
+allowed but not listed. I can't tell without trying, and a try that works spends credits. See Q1.
+
+### Checked
+
+- 48 automatic tests pass. A new one checks that names with quotes or brackets cannot break out of
+  the page's script.
+- Clippy finds nothing.
+- No song credits or download credits were spent.
+
+### Questions
+
+Q1. Shall I try an older model? I would add v5 to the Model box. A Create that Suno refuses spends
+nothing, and BlisStudio would say what Suno said. If Suno accepts it, it makes two songs, about 10
+to 20 credits. If yes, I'll make it a step in the next test rather than try it myself.
+
+ANSWER:
+
+Q2. suno.com has a trash, for songs, playlists and workspaces. Would you like a Trash in the Show
+tree, with Recover, done through the internal browser the same way?
+
+ANSWER:
+
+Q3. You asked earlier whether the BlisStudio Test playlist and workspace could be deleted. The
+test deletes the playlist, as a real try of Delete. Should it delete the workspace too? Its four
+songs may go to the trash with it, as Suno decides, though they can be recovered.
+
+ANSWER:
+
 ## Entry 8 — Create: making songs (2026-11-30)
 
 You said yes to Create in entry 6, Q3. It is built on the `phase-2` branch, but not yet tried
