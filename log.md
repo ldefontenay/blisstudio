@@ -51,12 +51,12 @@ test, `test-milestone-4.txt`, makes one Create in simple mode and one in custom 
 40 credits in all, out of your 2,500 a month. You run it, so you spend them, but I wanted you to
 know first. Is that all right?
 
-ANSWER:
+ANSWER: Yes, absolutely.
 
 Q2. Should Play new songs when ready be on from the start? It is off now, so a new song never
 interrupts what you are doing. Turned on, it opens the Play window by itself.
 
-ANSWER:
+ANSWER: Have it on for now, it sounds engaging. I'll let you know if its problematic.
 
 ## Entry 7 — Your milestone 2c and 3 answers (2026-11-30)
 
@@ -112,7 +112,7 @@ prefer?
 - (b) The probe opens its own browser window, and you sign in to suno.com in it once, as you did in
   BlisStudio's.
 
-ANSWER:
+ANSWER: I dont mind, please choose the best option.
 
 Q2. Your idea of a tree view instead of the Show box: My songs, Liked, Downloaded, then
 "Playlists" and "Workspaces" branches that open with Right Arrow. JAWS reads tree views well, and
@@ -121,12 +121,12 @@ step than now. With names first, first-letter navigation already works in the Sh
 suggestion is to keep the box for now, and change to a tree if you find you have many playlists.
 Is that all right, or would you like the tree now?
 
-ANSWER:
+ANSWER: I'd like the tree now please. I don't have many playlists because using them has always been a pain, nevermind workspaces. But now I'll be in a much better position to enjoy what Suno has to offer, thanks to you! :)
 
 Q3. Entry 6, Q1: you asked for a way to make an existing playlist public. Suno's tools for apps
 cannot do that either, so it belongs with Q1's work, through the internal browser. Agreed?
 
-ANSWER:
+ANSWER: Yes
 
 ## Entry 6 — Milestone 3: playlists and workspaces (2026-11-29)
 

@@ -41,6 +41,14 @@ fn main() {
     // pickers and the JAWS programming interface insist.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        // The Show tree is a common control, registered here before the
+        // window that holds it is made.
+        let icc = windows::Win32::UI::Controls::INITCOMMONCONTROLSEX {
+            dwSize: std::mem::size_of::<windows::Win32::UI::Controls::INITCOMMONCONTROLSEX>()
+                as u32,
+            dwICC: windows::Win32::UI::Controls::ICC_TREEVIEW_CLASSES,
+        };
+        let _ = windows::Win32::UI::Controls::InitCommonControlsEx(&icc);
     }
     let first_run = !config::Config::exists();
     let (cfg, problems) = config::Config::load();

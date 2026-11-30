@@ -19,15 +19,15 @@ SECTION 1: THE SHOW BOX AND THE FILE MENU
    the letter takes you to it. Choose it.
    Expected: "BlisStudio test (playlist): 1 song." Go back to My songs.
 
-ANSWER:
+ANSWER: Ok
 
 2. Open the File menu. Expected: Sign in to Suno, Sign out, Open the
    download folder, Exit. "Sign in to suno.com for streaming" is gone.
    Press Escape.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: SIGNING IN AGAIN, AND STREAMING
@@ -36,7 +36,7 @@ SECTION 2: SIGNING IN AGAIN, AND STREAMING
    Expected: as last time, the window opens, BlisStudio is let in, and the
    window goes away. Now your songs should come by themselves, without F5.
 
-ANSWER:
+ANSWER: Ok
 
 4. Options, Stream songs using internal browser, to turn it off. Then
    choose it again, to turn it on.
@@ -44,9 +44,9 @@ ANSWER:
    downloaded stream using the internal browser." No question, and no
    window, as the internal browser is signed in.
 
-ANSWER:
+ANSWER: Ok.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: THE LOCAL COPY
@@ -55,14 +55,14 @@ SECTION 3: THE LOCAL COPY
    Expected: "Downloaded ..., as ... in .... From now on it plays from this
    local copy."
 
-ANSWER:
+ANSWER: Ok
 
 6. Press Enter on that song.
    Expected: it starts at once, as in VidFetch. Is it quicker than before?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 4: THE SPEED
@@ -73,16 +73,16 @@ SECTION 4: THE SPEED
    player. Streamed songs are slowed by the browser, which has not
    changed.)
 
-ANSWER:
+ANSWER: Yes, still a tiny bit of distortion, but much better.
 
 8. Press Page Down. Expected: the next song starts at normal speed.
    Press Escape, then Enter on a song again. Expected: normal speed too.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
-ANYTHING ELSE you noticed, liked or missed:
+ANYTHING ELSE you noticed, liked or missed: 
 
-ANSWER:
+ANSWER:Very good.

@@ -73,7 +73,7 @@ pub enum Command {
         list: u64,
         asked: bool,
     },
-    /// The playlists and workspaces, for the Show box.
+    /// The playlists and workspaces, for the Show tree.
     Groups,
     /// A link to play the song, without spending anything: one fetched in
     /// the last 40 minutes, or, with `fresh`, a new one, as the last failed.
@@ -512,6 +512,11 @@ async fn create(client: &Client, sink: &Sink, request: &crate::create::Request) 
             }
             Err(e) => return sink.error(e),
         }
+    }
+    // Suno takes the credits once the songs are made, so they are asked for
+    // again now (milestone 4 test: the credits shown lagged behind).
+    if let Ok(u) = suno::usage(client).await {
+        sink.send(UiEvent::Usage(u));
     }
     sink.send(UiEvent::Created { songs, what });
 }

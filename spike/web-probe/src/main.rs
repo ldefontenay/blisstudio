@@ -200,7 +200,7 @@ fn main() -> Result<()> {
     }
     let data = std::env::current_dir()
         .unwrap()
-        .join(r"..\..\test-data\web-probe")
+        .join(std::env::var("PROBE_DATA").unwrap_or(r"..\..\test-data\web-probe".into()))
         .to_string_lossy()
         .into_owned();
     let env = environment(&data)?;
@@ -294,6 +294,41 @@ fn main() -> Result<()> {
                     println!("  song {}: sound at {} ms", &id[..6], t.elapsed().as_millis());
                     break;
                 }
+            }
+        }
+        return Ok(());
+    }
+    // Read-only look at a page: PROBE_PAGE=<url>, optionally PROBE_OPEN=<regex> to press the
+    // first button whose label or text matches (a menu, never an action), then list again.
+    if let Ok(url) = std::env::var("PROBE_PAGE") {
+        navigate(&w, &url);
+        pump(9000);
+        let list = r#"(() => {
+  const out = ['page: ' + location.pathname + ' | ' + document.title];
+  const name = e => ((e.getAttribute('aria-label') || '') + ' / ' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + (e.getAttribute('data-testid') ? ' testid=' + e.getAttribute('data-testid') : '') + (e.getAttribute('aria-haspopup') ? ' haspopup=' + e.getAttribute('aria-haspopup') : ''));
+  out.push('links to playlists: ' + [...new Set([...document.querySelectorAll('a[href*="/playlist/"]')].map(a => a.getAttribute('href') + ' ' + (a.textContent||'').trim().slice(0, 30)))].slice(0, 10).join(' | '));
+  const btns = [...document.querySelectorAll('button, [role=button], [role=menuitem], [role=menuitemradio], [role=option], [role=switch], input, textarea, [contenteditable=true]')];
+  out.push('controls: ' + btns.length);
+  for (const b of btns.slice(0, 120)) out.push('  ' + b.tagName + (b.getAttribute('role') ? ' role=' + b.getAttribute('role') : '') + (b.type ? ' type=' + b.type : '') + ' : ' + name(b) + (b.value && b.tagName === 'INPUT' ? ' value=' + b.value.slice(0, 30) : ''));
+  const dialogs = [...document.querySelectorAll('[role=dialog], [role=menu], [role=listbox]')];
+  out.push('dialogs and menus: ' + dialogs.map(d => d.getAttribute('role') + ':' + (d.getAttribute('aria-label') || (d.textContent||'').trim().slice(0, 80))).join(' | '));
+  return out.join('\n');
+})()"#;
+        println!("{}", serde_unquote(&eval(&w, list)));
+        if let Ok(re) = std::env::var("PROBE_OPEN") {
+            let js = format!(
+                r#"(() => {{ const re = new RegExp({re:?}, 'i'); const b = [...document.querySelectorAll('button, [role=button]')].find(b => re.test((b.getAttribute('aria-label')||'') + ' ' + (b.textContent||'').trim())); if (!b) return 'nothing matches'; const o = {{bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, isPrimary: true}}; b.dispatchEvent(new PointerEvent('pointerdown', o)); b.dispatchEvent(new PointerEvent('pointerup', o)); b.dispatchEvent(new MouseEvent('click', o)); return 'opened: ' + (b.getAttribute('aria-label') || b.textContent.trim().slice(0, 40)); }})()"#
+            );
+            println!("--- {} ---", unquote(&eval(&w, &js)));
+            pump(2500);
+            println!("{}", serde_unquote(&eval(&w, list)));
+        }
+        // PROBE_JS=<file>: scripts separated by lines of "----", each run in turn, 2.5 s apart.
+        if let Ok(file) = std::env::var("PROBE_JS") {
+            let all = std::fs::read_to_string(file).unwrap();
+            for js in all.split("\n----\n") {
+                println!("--- script ---\n{}", serde_unquote(&eval(&w, js)));
+                pump(2500);
             }
         }
         return Ok(());

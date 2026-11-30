@@ -51,7 +51,7 @@ impl Default for Config {
             download_folder: music_folder().join("BlisStudio"),
             sounds: true,
             sound_volume: Volume::Quiet,
-            play_new_songs: false,
+            play_new_songs: true,
             play_next: true,
             play_through_website: false,
         }

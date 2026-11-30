@@ -3,7 +3,7 @@
 //!
 //! From VidFetch's `ui.rs` (same author, MIT): the message loop, the menu
 //! shortcuts, greying menu items as a menu opens, the context menu, the
-//! Show box, the Status box, help, and the control helpers.
+//! Show tree, the Status box, help, and the control helpers.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
@@ -12,13 +12,19 @@ use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::{
+    HTREEITEM, NMHDR, TVE_EXPAND, TVE_TOGGLE, TVGN_CARET, TVGN_CHILD, TVGN_NEXT, TVGN_ROOT,
+    TVI_LAST, TVI_ROOT, TVIF_PARAM, TVIF_TEXT, TVINSERTSTRUCTW, TVINSERTSTRUCTW_0, TVIS_EXPANDED,
+    TVITEMW, TVM_DELETEITEM, TVM_EXPAND, TVM_GETITEMSTATE, TVM_GETITEMW, TVM_GETNEXTITEM,
+    TVM_INSERTITEMW, TVM_SELECTITEM, TVN_SELCHANGEDW,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F5, VK_MENU,
     VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR, PWSTR};
 
 use crate::cancel::Cancel;
 use crate::config::{self, Config};
@@ -77,13 +83,12 @@ const EM_SCROLLCARET: u32 = 0x00B7;
 const EN_SETFOCUS: u32 = 0x0100;
 const LBN_SELCHANGE: u32 = 1;
 const LBN_DBLCLK: u32 = 2;
-const CBN_SELCHANGE: u32 = 1;
 
 /// Posted at start, after the window is shown: the welcome, or a note about
 /// the settings file, then sign-in.
 const WM_START: u32 = WM_APP + 13;
 
-/// Arrowing through the Show box chooses each list in turn; the list is
+/// Arrowing through the Show tree chooses each list in turn; the list is
 /// fetched only once the user has stayed on one this long.
 const SHOW_TIMER: usize = 41;
 const SHOW_MS: u32 = 500;
@@ -109,7 +114,7 @@ const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, 
 
 BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in a window of BlisStudio's, and Suno lets BlisStudio in.
 
-The list holds your songs, newest first. The Show box above it chooses others: the songs you like, those you have downloaded, a playlist or a workspace. Ctrl+F finds songs by their title or style.
+The list holds your songs, newest first. The Show tree beside it chooses others: the songs you like, those you have downloaded, and, in its Playlists and Workspaces branches, which Right Arrow opens, each playlist and workspace. Ctrl+F finds songs by their title or style.
 
 Enter plays a song in BlisStudio if it has been downloaded once. Suno lets apps play only those, so any other opens on suno.com in your browser, unless you choose Options, Stream songs using internal browser. Ctrl+D downloads a song, after asking you, as the first download of a song uses one of your download credits.
 
@@ -152,8 +157,11 @@ struct App {
     /// that a choice means what was offered even if the lists change.
     menu_playlists: Vec<Group>,
     menu_workspaces: Vec<Group>,
-    /// What the Show box offers, in its order.
+    /// What the Show tree offers; each item's number is its place here.
     offered: Vec<View>,
+    /// The Show tree's lines as last filled, so it is filled again only
+    /// when something in it has changed.
+    tree_lines: Vec<String>,
     /// The last words found, offered again by Ctrl+F.
     last_find: String,
     me: Option<Me>,
@@ -189,6 +197,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         menu_playlists: Vec::new(),
         menu_workspaces: Vec::new(),
         offered: Vec::new(),
+        tree_lines: Vec::new(),
         last_find: String::new(),
         me: None,
         usage: None,
@@ -232,6 +241,30 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
                 crate::announce::say(hwnd, &get_text(hwnd, IDC_STATUS));
                 continue;
             }
+        }
+        // Enter in the Show tree: that list now, and on to it.
+        if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 && msg.hwnd == tree(hwnd)
+        {
+            let tv = tree(hwnd);
+            let at = selected_item(tv);
+            if item_view(tv, at).is_none() {
+                // A branch: Enter opens or closes it, as Right and Left do.
+                unsafe {
+                    SendMessageW(
+                        tv,
+                        TVM_EXPAND,
+                        Some(WPARAM(TVE_TOGGLE.0 as usize)),
+                        Some(LPARAM(at.0)),
+                    );
+                }
+            } else if let Some(app) = unsafe { self::app(hwnd) } {
+                unsafe {
+                    let _ = KillTimer(Some(hwnd), SHOW_TIMER);
+                }
+                show_chosen(hwnd, app);
+                focus(hwnd, IDC_LIST);
+            }
+            continue;
         }
         // Alt+Enter: the chosen song's details, as Windows' Properties.
         if msg.message == WM_SYSKEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 {
@@ -388,9 +421,6 @@ unsafe extern "system" fn dialog_proc(
                 let Some(app) = app(hwnd) else { return 0 };
                 match (id, code) {
                     (IDC_STATUS, EN_SETFOCUS) => caret_to_start(hwnd, IDC_STATUS),
-                    (IDC_SHOW, CBN_SELCHANGE) => {
-                        SetTimer(Some(hwnd), SHOW_TIMER, SHOW_MS, None);
-                    }
                     (IDC_LIST, LBN_DBLCLK) => command(hwnd, app, IDM_PLAY),
                     (IDC_LIST, LBN_SELCHANGE) => {
                         SetTimer(Some(hwnd), PREFETCH_TIMER, PREFETCH_MS, None);
@@ -419,6 +449,15 @@ unsafe extern "system" fn dialog_proc(
                     context_menu(hwnd, app, lparam);
                 }
                 1
+            }
+            WM_NOTIFY => {
+                let hdr = &*(lparam.0 as *const NMHDR);
+                // A list chosen in the Show tree is fetched once the
+                // arrows have rested on it.
+                if hdr.idFrom == IDC_SHOW as usize && hdr.code == TVN_SELCHANGEDW {
+                    SetTimer(Some(hwnd), SHOW_TIMER, SHOW_MS, None);
+                }
+                0
             }
             WM_INITMENUPOPUP => {
                 if let Some(app) = app(hwnd) {
@@ -738,15 +777,28 @@ fn list_label(view: &View) -> String {
     }
 }
 
-/// Fill the Show box: the user's own lists, then each playlist and
-/// workspace, then the songs last found. The list shown is chosen.
-fn fill_show(hwnd: HWND, app: &mut App) {
+/// One line of the Show tree: its words, its depth (0 or 1), and the list
+/// it shows, as a place in `offered`, or None for a branch.
+struct TreeLine {
+    words: String,
+    depth: u8,
+    view: Option<usize>,
+}
+
+/// The Show tree's lines: the user's own lists, then a Playlists branch and
+/// a Workspaces branch, then the songs last found (milestone 3 test: a tree,
+/// so playlists and workspaces are each one step away, found by name).
+fn tree_lines(app: &App) -> (Vec<TreeLine>, Vec<View>) {
     let mut offered = vec![View::Mine, View::Liked, View::Downloaded];
-    let mut words = vec![
-        "My songs".to_string(),
-        "Liked songs".to_string(),
-        "Downloaded songs".to_string(),
-    ];
+    let mut lines: Vec<TreeLine> = ["My songs", "Liked songs", "Downloaded songs"]
+        .iter()
+        .enumerate()
+        .map(|(i, w)| TreeLine {
+            words: w.to_string(),
+            depth: 0,
+            view: Some(i),
+        })
+        .collect();
     let count = |n: i64| {
         if n == 1 {
             "1 song".to_string()
@@ -754,37 +806,234 @@ fn fill_show(hwnd: HWND, app: &mut App) {
             format!("{n} songs")
         }
     };
+    let branch = |what: &str, n: usize| match n {
+        0 => format!("{what}, none yet"),
+        _ => format!("{what}, {n}"),
+    };
+    lines.push(TreeLine {
+        words: branch("Playlists", app.playlists.len()),
+        depth: 0,
+        view: None,
+    });
     for g in &app.playlists {
+        lines.push(TreeLine {
+            words: format!("{}, {}", g.name, count(g.count)),
+            depth: 1,
+            view: Some(offered.len()),
+        });
         offered.push(View::Playlist(g.id.clone(), g.name.clone()));
-        words.push(format!("{} (playlist), {}", g.name, count(g.count)));
     }
+    lines.push(TreeLine {
+        words: branch("Workspaces", app.workspaces.len()),
+        depth: 0,
+        view: None,
+    });
     for g in &app.workspaces {
+        lines.push(TreeLine {
+            words: format!("{}, {}", g.name, count(g.count)),
+            depth: 1,
+            view: Some(offered.len()),
+        });
         offered.push(View::Workspace(g.id.clone(), g.name.clone()));
-        words.push(format!("{} (workspace), {}", g.name, count(g.count)));
     }
     if let View::Search(q) = &app.view {
+        lines.push(TreeLine {
+            words: format!("Songs found for {q}"),
+            depth: 0,
+            view: Some(offered.len()),
+        });
         offered.push(app.view.clone());
-        words.push(format!("Songs found for {q}"));
     }
-    let combo = unsafe { GetDlgItem(Some(hwnd), IDC_SHOW).unwrap_or_default() };
+    (lines, offered)
+}
+
+fn tree(hwnd: HWND) -> HWND {
+    unsafe { GetDlgItem(Some(hwnd), IDC_SHOW).unwrap_or_default() }
+}
+
+/// Fill the Show tree, if anything in it has changed, and choose the list
+/// shown. A branch holding that list is opened.
+fn fill_show(hwnd: HWND, app: &mut App) {
+    let (lines, offered) = tree_lines(app);
+    let words: Vec<String> = lines
+        .iter()
+        .map(|l| format!("{}{}", l.depth, l.words))
+        .collect();
+    let at = offered.iter().position(|v| *v == app.view).unwrap_or(0);
+    let tv = tree(hwnd);
+    let mut chosen = None;
     unsafe {
-        SendMessageW(combo, CB_RESETCONTENT, None, None);
-        for w in &words {
-            let t = wide(w);
-            SendMessageW(combo, CB_ADDSTRING, None, Some(LPARAM(t.as_ptr() as isize)));
+        if words != app.tree_lines {
+            // Branches open now stay open.
+            let open: Vec<String> = tree_items(tv)
+                .into_iter()
+                .filter(|&(h, _)| {
+                    SendMessageW(
+                        tv,
+                        TVM_GETITEMSTATE,
+                        Some(WPARAM(h.0 as usize)),
+                        Some(LPARAM(TVIS_EXPANDED.0 as isize)),
+                    )
+                    .0 & TVIS_EXPANDED.0 as isize
+                        != 0
+                })
+                .map(|(_, w)| w)
+                .collect();
+            SendMessageW(tv, TVM_DELETEITEM, None, Some(LPARAM(TVI_ROOT.0)));
+            let mut parent = TVI_ROOT;
+            for l in &lines {
+                let mut t = wide(&l.words);
+                let insert = TVINSERTSTRUCTW {
+                    hParent: if l.depth == 0 { TVI_ROOT } else { parent },
+                    hInsertAfter: TVI_LAST,
+                    Anonymous: TVINSERTSTRUCTW_0 {
+                        item: TVITEMW {
+                            mask: TVIF_TEXT | TVIF_PARAM,
+                            pszText: PWSTR(t.as_mut_ptr()),
+                            lParam: LPARAM(l.view.map_or(-1, |v| v as isize)),
+                            ..Default::default()
+                        },
+                    },
+                };
+                let h = HTREEITEM(
+                    SendMessageW(
+                        tv,
+                        TVM_INSERTITEMW,
+                        None,
+                        Some(LPARAM(&insert as *const _ as isize)),
+                    )
+                    .0,
+                );
+                if l.depth == 0 {
+                    parent = h;
+                }
+                if l.view == Some(at) {
+                    chosen = Some((h, parent, l.depth));
+                }
+            }
+            for (h, w) in tree_items(tv) {
+                if open.contains(&w) {
+                    SendMessageW(
+                        tv,
+                        TVM_EXPAND,
+                        Some(WPARAM(TVE_EXPAND.0 as usize)),
+                        Some(LPARAM(h.0)),
+                    );
+                }
+            }
+            app.tree_lines = words;
+        } else {
+            chosen = tree_items(tv)
+                .into_iter()
+                .find(|&(h, _)| item_view(tv, h) == Some(at))
+                .map(|(h, _)| (h, HTREEITEM::default(), 0));
         }
-        let at = offered.iter().position(|v| *v == app.view).unwrap_or(0);
-        SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(at)), None);
+        if let Some((h, parent, depth)) = chosen {
+            if depth == 1 {
+                SendMessageW(
+                    tv,
+                    TVM_EXPAND,
+                    Some(WPARAM(TVE_EXPAND.0 as usize)),
+                    Some(LPARAM(parent.0)),
+                );
+            }
+            if item_view(tv, selected_item(tv)) != Some(at) {
+                SendMessageW(
+                    tv,
+                    TVM_SELECTITEM,
+                    Some(WPARAM(TVGN_CARET as usize)),
+                    Some(LPARAM(h.0)),
+                );
+            }
+        }
     }
     app.offered = offered;
     set_text(hwnd, IDC_LIST_LABEL, &list_label(&app.view));
 }
 
-/// The Show box has stayed on a list: fetch it, unless it is the one shown.
+/// Every item in the tree, with its words, top to bottom, branches open
+/// or not.
+fn tree_items(tv: HWND) -> Vec<(HTREEITEM, String)> {
+    let mut out = Vec::new();
+    unsafe {
+        let next = |h: HTREEITEM, how: u32| {
+            HTREEITEM(
+                SendMessageW(
+                    tv,
+                    TVM_GETNEXTITEM,
+                    Some(WPARAM(how as usize)),
+                    Some(LPARAM(h.0)),
+                )
+                .0,
+            )
+        };
+        let mut top = next(HTREEITEM::default(), TVGN_ROOT);
+        while top.0 != 0 {
+            out.push((top, item_words(tv, top)));
+            let mut child = next(top, TVGN_CHILD);
+            while child.0 != 0 {
+                out.push((child, item_words(tv, child)));
+                child = next(child, TVGN_NEXT);
+            }
+            top = next(top, TVGN_NEXT);
+        }
+    }
+    out
+}
+
+fn item_words(tv: HWND, h: HTREEITEM) -> String {
+    let mut buf = [0u16; 512];
+    let mut item = TVITEMW {
+        mask: TVIF_TEXT,
+        hItem: h,
+        pszText: PWSTR(buf.as_mut_ptr()),
+        cchTextMax: buf.len() as i32,
+        ..Default::default()
+    };
+    unsafe {
+        SendMessageW(
+            tv,
+            TVM_GETITEMW,
+            None,
+            Some(LPARAM(&mut item as *mut _ as isize)),
+        );
+    }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// The list an item shows, as a place in `offered`; None for a branch.
+fn item_view(tv: HWND, h: HTREEITEM) -> Option<usize> {
+    if h.0 == 0 {
+        return None;
+    }
+    let mut item = TVITEMW {
+        mask: TVIF_PARAM,
+        hItem: h,
+        ..Default::default()
+    };
+    unsafe {
+        SendMessageW(
+            tv,
+            TVM_GETITEMW,
+            None,
+            Some(LPARAM(&mut item as *mut _ as isize)),
+        );
+    }
+    usize::try_from(item.lParam.0).ok()
+}
+
+fn selected_item(tv: HWND) -> HTREEITEM {
+    unsafe {
+        HTREEITEM(SendMessageW(tv, TVM_GETNEXTITEM, Some(WPARAM(TVGN_CARET as usize)), None).0)
+    }
+}
+
+/// The Show tree has stayed on a list: fetch it, unless it is the one shown.
+/// A branch shows nothing by itself.
 fn show_chosen(hwnd: HWND, app: &mut App) {
-    let at = unsafe { SendDlgItemMessageW(hwnd, IDC_SHOW, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
-    let Some(view) = usize::try_from(at)
-        .ok()
+    let tv = tree(hwnd);
+    let Some(view) = item_view(tv, selected_item(tv))
         .and_then(|i| app.offered.get(i))
         .cloned()
     else {
@@ -1173,7 +1422,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             _ => refused(
                 hwnd,
                 app,
-                "This list is not a playlist, so there is nothing to remove the song from. Choose a playlist in the Show box first.",
+                "This list is not a playlist, so there is nothing to remove the song from. Choose a playlist in the Show tree first.",
             ),
         },
         IDM_OUT_OF_WORKSPACE => match app.view.clone() {
@@ -1185,7 +1434,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             _ => refused(
                 hwnd,
                 app,
-                "This list is not a workspace. Choose a workspace in the Show box first, or use Move to workspace.",
+                "This list is not a workspace. Choose a workspace in the Show tree first, or use Move to workspace.",
             ),
         },
         id if (IDM_PLAYLISTS..IDM_PLAYLISTS + MOST_IN_MENU).contains(&id) => {
@@ -1582,9 +1831,29 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
         "They are at the top of My songs, where Enter opens them on suno.com, or Options, Stream songs using internal browser, plays them here."
     };
     say(hwnd, &format!("Ready: {list}. {how}"));
-    if app.view == View::Mine && !app.fetching {
-        app.keep = chosen(hwnd, app).map(|s| s.id.clone());
-        show_view(hwnd, app, View::Mine, false);
+    // Put at the top of My songs at once: Suno's own list may not hold
+    // them yet, so fetching it afresh showed nothing new (milestone 4 test).
+    if app.view == View::Mine {
+        let fresh: Vec<Song> = ready
+            .iter()
+            .filter(|s| !app.songs.iter().any(|o| o.id == s.id))
+            .cloned()
+            .collect();
+        if !fresh.is_empty() {
+            let at = chosen_index(hwnd);
+            let n = fresh.len();
+            app.songs.splice(0..0, fresh);
+            fill_list(hwnd, app, false);
+            let lb = self::list(hwnd);
+            unsafe {
+                SendMessageW(
+                    lb,
+                    LB_SETCURSEL,
+                    Some(WPARAM(at.map_or(0, |i| i + n))),
+                    None,
+                );
+            }
+        }
     }
     send(app, Command::Groups);
     if can_play && app.cfg.play_new_songs {
@@ -2097,7 +2366,7 @@ fn shortcut(key: u16, on_list: bool) -> Option<i32> {
     if !down(VK_CONTROL) {
         return match key {
             k if k == VK_F5.0 => Some(IDM_REFRESH),
-            // Delete on a song, not in the Show box.
+            // Delete on a song, not in the Show tree.
             k if k == VK_DELETE.0 && on_list => Some(IDM_REMOVE),
             _ => None,
         };

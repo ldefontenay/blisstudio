@@ -140,7 +140,7 @@ pub async fn songs(client: &Client, view: &View, cursor: Option<&str>) -> Result
     Ok(parse_page(&client.call_tool(tool, args).await?))
 }
 
-/// A playlist or a workspace, as the Show box lists it.
+/// A playlist or a workspace, as the Show tree lists it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Group {
     pub id: String,

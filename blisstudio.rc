@@ -20,6 +20,7 @@
 // question windows, and the main window's shape.
 
 #include <windows.h>
+#include <commctrl.h>
 
 1 RT_MANIFEST "blisstudio.manifest"
 
@@ -141,11 +142,13 @@ CAPTION "BlisStudio"
 MENU IDR_MENU
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    LTEXT      "Sho&w:", -1, 7, 9, 40, 8
-    COMBOBOX   IDC_SHOW, 50, 7, 343, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    LTEXT      "Sho&w:", -1, 7, 7, 120, 8
+    CONTROL    "", IDC_SHOW, "SysTreeView32",
+               TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS | WS_BORDER | WS_GROUP | WS_TABSTOP,
+               7, 17, 120, 158
 
-    LTEXT      "&List, My songs, newest first:", IDC_LIST_LABEL, 7, 25, 386, 8
-    LISTBOX    IDC_LIST, 7, 35, 386, 140,
+    LTEXT      "&List, My songs, newest first:", IDC_LIST_LABEL, 134, 7, 259, 8
+    LISTBOX    IDC_LIST, 134, 17, 259, 158,
                LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_GROUP | WS_TABSTOP
 
     DEFPUSHBUTTON "&Play  Enter", IDC_PLAY, 7, 182, 124, 14, WS_GROUP | WS_TABSTOP
