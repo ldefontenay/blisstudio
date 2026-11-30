@@ -26,7 +26,9 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `test-milestone-2b.txt` (tested by the user, all good). Then, from those answers: Suno's own
   sign-in also opens in that WebView, so one sign-in serves both; the sign-in window is unowned,
   as an owned one lost focus to the main window two seconds after focus went into the page
-  (log entry 5, `test-milestone-2c.txt`). Milestone 3: playlist management.
+  (log entry 5, `test-milestone-2c.txt`). Milestone 3, playlists and workspaces (add, remove,
+  new, move; Song menu submenus filled in `init_menu`, Delete on the list), is built on the same
+  branch, untested against Suno (log entry 6, `test-milestone-3.txt`). Next: Create.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

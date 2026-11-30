@@ -38,6 +38,18 @@ pub type LinkReply = std::sync::mpsc::Sender<Result<String, String>>;
 
 // A song is a few hundred bytes, and commands are few: not worth a box.
 #[allow(clippy::large_enum_variant)]
+/// A change to playlists or workspaces, for one song. None spends a credit.
+pub enum Change {
+    AddToPlaylist(Group),
+    /// A new private playlist, by this name, with the song in it.
+    NewPlaylist(String),
+    RemoveFromPlaylist(Group),
+    MoveToWorkspace(Group),
+    /// A new workspace, by this name, with the song moved into it.
+    NewWorkspace(String),
+    OutOfWorkspace(Group),
+}
+
 pub enum Command {
     /// Connect with the saved sign-in, then fetch the account, the user's
     /// songs, their playlists and workspaces, and which songs can be played.
@@ -75,7 +87,7 @@ pub enum Command {
     /// Download the song into `folder`. Without `spend`, a song that needs a
     /// download credit is not downloaded, and the window asks.
     Download {
-        song: Song,
+        song: Box<Song>,
         /// What the list calls it, such as "Bubu-Bubu v2": the file's name.
         name: String,
         folder: PathBuf,
@@ -84,6 +96,15 @@ pub enum Command {
     /// The song in full, for the Song details window.
     Details {
         id: String,
+    },
+    /// A change to playlists or workspaces. With `leaves`, the song leaves
+    /// list `list` if it works.
+    Change {
+        change: Change,
+        id: String,
+        title: String,
+        list: u64,
+        leaves: bool,
     },
     Like {
         id: String,
@@ -133,6 +154,11 @@ pub enum UiEvent {
         song: Song,
         name: String,
         credits: i64,
+    },
+    /// The song has left list `list`: out of its playlist or workspace.
+    Removed {
+        list: u64,
+        id: String,
     },
     /// The song was downloaded and can be played from now on.
     Saved {
@@ -317,9 +343,26 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             name,
             folder,
             spend,
-        } => download(&client, &sink, song, name, &folder, spend).await,
+        } => download(&client, &sink, *song, name, &folder, spend).await,
         Command::Details { id } => match suno::song(&client, &id).await {
             Ok(s) => sink.send(UiEvent::Details(s)),
+            Err(e) => sink.error(e),
+        },
+        Command::Change {
+            change,
+            id,
+            title,
+            list,
+            leaves,
+        } => match change_one(&client, change, &id, &title).await {
+            Ok((said, worked)) => {
+                if worked && leaves {
+                    sink.send(UiEvent::Removed { list, id });
+                }
+                let s = if worked { Sound::Done } else { Sound::Refused };
+                sink.say(said, Some(s));
+                groups(&client, &sink).await;
+            }
             Err(e) => sink.error(e),
         },
         Command::Like { id, title, on } => match suno::like(&client, &id, on).await {
@@ -419,6 +462,74 @@ async fn show(client: &Client, sink: &Sink, view: &View, list: u64, asked: bool)
         more: cursor.is_some(),
         failed,
     });
+}
+
+/// Makes the change: what to say, and whether it worked.
+async fn change_one(
+    client: &Client,
+    change: Change,
+    id: &str,
+    title: &str,
+) -> Result<(String, bool), Error> {
+    Ok(match change {
+        Change::AddToPlaylist(g) => match suno::add_to_playlist(client, &g.id, id).await? {
+            None => (format!("Added {title} to playlist {}.", g.name), true),
+            Some(why) => (
+                format!("Suno did not add {title} to playlist {}: {why}.", g.name),
+                false,
+            ),
+        },
+        Change::NewPlaylist(name) => {
+            let playlist = suno::make_group(client, true, &name).await?;
+            match suno::add_to_playlist(client, &playlist, id).await? {
+                None => (
+                    format!("Made the private playlist {name}, with {title} in it."),
+                    true,
+                ),
+                Some(why) => (
+                    format!(
+                        "Made the private playlist {name}, but Suno did not add {title} to it: {why}."
+                    ),
+                    false,
+                ),
+            }
+        }
+        Change::RemoveFromPlaylist(g) => {
+            suno::remove_from_playlist(client, &g.id, id).await?;
+            (
+                format!(
+                    "Removed {title} from playlist {}. Add to playlist puts it back, at the end.",
+                    g.name
+                ),
+                true,
+            )
+        }
+        Change::MoveToWorkspace(g) => match suno::file_in_workspace(client, &g.id, id, true).await?
+        {
+            None => (format!("Moved {title} to workspace {}.", g.name), true),
+            Some(why) => (format!("Suno left {title} where it was: {why}."), false),
+        },
+        Change::NewWorkspace(name) => {
+            let workspace = suno::make_group(client, false, &name).await?;
+            match suno::file_in_workspace(client, &workspace, id, true).await? {
+                None => (
+                    format!("Made the workspace {name}, and moved {title} into it."),
+                    true,
+                ),
+                Some(why) => (
+                    format!(
+                        "Made the workspace {name}, but Suno left {title} where it was: {why}."
+                    ),
+                    false,
+                ),
+            }
+        }
+        Change::OutOfWorkspace(g) => match suno::file_in_workspace(client, &g.id, id, false).await?
+        {
+            None => (format!("Took {title} out of workspace {}.", g.name), true),
+            Some(why) => (format!("Suno left {title} where it was: {why}."), false),
+        },
+    })
 }
 
 async fn groups(client: &Client, sink: &Sink) {

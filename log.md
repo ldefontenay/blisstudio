@@ -2,6 +2,72 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 6 — Milestone 3: playlists and workspaces (2026-11-29)
+
+You said yes to milestone 3 in entry 4, Q3. It is built on the `phase-2` branch.
+
+### What Suno lets apps do
+
+Suno's tools for apps can:
+
+- make a playlist, private unless asked otherwise;
+- add songs to a playlist, and take songs out;
+- make a workspace;
+- move songs into a workspace, and out of one.
+
+They cannot rename, delete or reorder a playlist, or delete a workspace. That stays on suno.com.
+
+### What BlisStudio does
+
+The Song menu has four new items, and so does the context menu (Shift+F10):
+
+- **Add to playlist**: a submenu of your playlists. Choose one, and the chosen song goes at its end.
+  At the bottom, **New playlist...** asks for a name, makes a private playlist, and puts the song in
+  it. The playlist being shown is left out of the submenu.
+- **Remove from this playlist**, or **Delete** on the list: takes the song out of the playlist
+  shown. It leaves the list there and then, and the next song is chosen. I did not make it ask
+  first, as nothing is lost: the song stays in your library, and adding it back puts it at the end.
+  The message says so.
+- **Move to workspace**: a submenu of your workspaces, and **New workspace...**. As on suno.com, a
+  song is in one workspace at most, so moving takes it out of any other.
+- **Take out of this workspace**: when a workspace is shown.
+
+Each change is announced, such as "Added Bubu-Bubu to playlist Night drive." The Show box's song
+counts are then brought up to date. If Suno refuses a song, BlisStudio says why. In the menu bar,
+items that cannot apply are greyed out as the menu opens, such as Remove when no playlist is shown.
+The context menu leaves them out instead. Nothing here spends a credit.
+
+### What I checked, and what I could not
+
+- 40 automatic tests pass, including new ones for reading Suno's replies, and clippy finds nothing.
+- In a scratch copy, the main window still reads correctly with the probe.
+- Untested, as it needs your account, and changes it:
+  - every one of these changes, against Suno itself;
+  - the exact form of Suno's replies when making a playlist or workspace. The tool list does not
+    show them, so BlisStudio reads the new ID from either of two likely places. If neither is
+    there, it says Suno's answer could not be read, and suno.com will show the playlist anyway.
+  - how JAWS reads the new submenus.
+
+These are in `test-milestone-3.txt`. It makes one test playlist and one test workspace, named
+"BlisStudio test". BlisStudio cannot delete them, so you would delete them on suno.com afterwards,
+or keep them.
+
+### Questions
+
+Q1. New playlists are made private. Would you like BlisStudio to ask, each time, whether a new
+playlist is public or private?
+
+ANSWER:
+
+Q2. Delete removes a song from the playlist without asking first, as above. Is that right?
+
+ANSWER:
+
+Q3. Next in the plan is Create: making songs, with simple and custom modes, then the earcon and
+announcement when one is ready. That spends song credits when tested. Shall I go on to that next?
+
+ANSWER:
+
 ## Entry 5 — Your milestone 2b answers: one sign-in, focus, new names (2026-11-29)
 
 ### Done

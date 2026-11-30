@@ -193,6 +193,84 @@ pub fn parse_groups(v: &Value, key: &str) -> Vec<Group> {
         .collect()
 }
 
+/// Why Suno did not add or move the song, from the list `key` of its
+/// reply ("failed" or "skipped"); None if it did.
+pub fn refusal(v: &Value, key: &str) -> Option<String> {
+    let first = v[key].as_array()?.first()?;
+    let why = ["reason", "error", "message"]
+        .iter()
+        .map(|k| text(&first[*k]))
+        .find(|t| !t.is_empty());
+    Some(why.unwrap_or_else(|| "Suno gave no reason".into()))
+}
+
+/// The ID of what was just made, at the top of the reply or under `key`.
+pub fn made_id(v: &Value, key: &str) -> Option<String> {
+    [&v["id"], &v[key]["id"]]
+        .into_iter()
+        .map(text)
+        .find(|t| !t.is_empty())
+}
+
+/// Add the song to the playlist. Some(why) if Suno would not.
+pub async fn add_to_playlist(
+    client: &Client,
+    playlist: &str,
+    song: &str,
+) -> Result<Option<String>> {
+    let v = client
+        .call_tool(
+            "playlists-add-clips",
+            json!({ "id": playlist, "clip_ids": [song] }),
+        )
+        .await?;
+    Ok(refusal(&v, "failed"))
+}
+
+/// Take the song out of the playlist. It stays in the library.
+pub async fn remove_from_playlist(client: &Client, playlist: &str, song: &str) -> Result<()> {
+    client
+        .call_tool(
+            "playlists-remove-clips",
+            json!({ "id": playlist, "clip_ids": [song] }),
+        )
+        .await
+        .map(|_| ())
+}
+
+/// Make a playlist, private, or a workspace, named `name`: its ID.
+pub async fn make_group(client: &Client, playlist: bool, name: &str) -> Result<String> {
+    let (tool, key) = if playlist {
+        ("playlists-create", "playlist")
+    } else {
+        ("workspaces-create", "workspace")
+    };
+    let v = client.call_tool(tool, json!({ "name": name })).await?;
+    made_id(&v, key).ok_or(crate::error::Error::Unreadable)
+}
+
+/// Put the song in the workspace, which takes it out of any other, or with
+/// `into` false, take it out. Some(why) if Suno left it where it was.
+pub async fn file_in_workspace(
+    client: &Client,
+    workspace: &str,
+    song: &str,
+    into: bool,
+) -> Result<Option<String>> {
+    let (add, remove) = if into {
+        (json!([song]), json!([]))
+    } else {
+        (json!([]), json!([song]))
+    };
+    let v = client
+        .call_tool(
+            "workspaces-update-clips",
+            json!({ "id": workspace, "add": add, "remove": remove }),
+        )
+        .await?;
+    Ok(refusal(&v, "skipped"))
+}
+
 /// What `audio-download` answered.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Link {
@@ -539,6 +617,32 @@ impl IfEmpty for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refusals_and_new_ids_are_read() {
+        assert_eq!(refusal(&json!({ "failed": [] }), "failed"), None);
+        assert_eq!(refusal(&json!({ "added": ["a"] }), "failed"), None);
+        assert_eq!(
+            refusal(
+                &json!({ "failed": [{ "id": "a", "reason": "not yours" }] }),
+                "failed"
+            ),
+            Some("not yours".into())
+        );
+        assert_eq!(
+            refusal(&json!({ "skipped": ["a"] }), "skipped"),
+            Some("Suno gave no reason".into())
+        );
+        assert_eq!(
+            made_id(&json!({ "id": "p1", "name": "x" }), "playlist"),
+            Some("p1".into())
+        );
+        assert_eq!(
+            made_id(&json!({ "playlist": { "id": "p2" } }), "playlist"),
+            Some("p2".into())
+        );
+        assert_eq!(made_id(&json!({ "ok": true }), "playlist"), None);
+    }
 
     #[test]
     fn usage_reads_as_phase_0_saw_it() {

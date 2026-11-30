@@ -13,7 +13,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_F5, VK_MENU, VK_RETURN, VK_SHIFT,
+    GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F5, VK_MENU,
+    VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -26,7 +27,7 @@ use crate::message;
 use crate::sound::{self, Sound};
 use crate::suno::{self, Group, Me, Song, Usage, View};
 use crate::wide;
-use crate::worker::{Command, UiEvent, WM_APP_EVENTS, Worker};
+use crate::worker::{Change, Command, UiEvent, WM_APP_EVENTS, Worker};
 
 const IDD_MAIN: u16 = 100;
 const IDC_LIST_LABEL: i32 = 1003;
@@ -48,6 +49,15 @@ const IDM_COPY_LINK: i32 = 2012;
 const IDM_DOWNLOAD: i32 = 2013;
 const IDM_DETAILS: i32 = 2014;
 const IDM_LIKE: i32 = 2015;
+const IDM_NEW_PLAYLIST: i32 = 2016;
+const IDM_REMOVE: i32 = 2017;
+const IDM_NEW_WORKSPACE: i32 = 2018;
+const IDM_OUT_OF_WORKSPACE: i32 = 2019;
+/// The playlists and workspaces in the Add and Move submenus, made as the
+/// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
+const IDM_PLAYLISTS: i32 = 3000;
+const IDM_WORKSPACES: i32 = 3500;
+const MOST_IN_MENU: i32 = 500;
 const IDM_CREDITS: i32 = 2020;
 const IDM_MORE_CREDITS: i32 = 2021;
 const IDM_REFRESH: i32 = 2030;
@@ -129,6 +139,10 @@ struct App {
     downloaded: Option<HashSet<String>>,
     playlists: Vec<Group>,
     workspaces: Vec<Group>,
+    /// The playlists and workspaces in the menu open last, in its order, so
+    /// that a choice means what was offered even if the lists change.
+    menu_playlists: Vec<Group>,
+    menu_workspaces: Vec<Group>,
     /// What the Show box offers, in its order.
     offered: Vec<View>,
     /// The last words found, offered again by Ctrl+F.
@@ -163,6 +177,8 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         downloaded: None,
         playlists: Vec::new(),
         workspaces: Vec::new(),
+        menu_playlists: Vec::new(),
+        menu_workspaces: Vec::new(),
         offered: Vec::new(),
         last_find: String::new(),
         speed: 1.0,
@@ -220,7 +236,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         // modal and run their own loops.
         if msg.message == WM_KEYDOWN
             && (msg.hwnd == hwnd || unsafe { IsChild(hwnd, msg.hwnd) }.as_bool())
-            && let Some(id) = shortcut(msg.wParam.0 as u16)
+            && let Some(id) = shortcut(msg.wParam.0 as u16, msg.hwnd == list(hwnd))
         {
             unsafe {
                 SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(id as usize)), None);
@@ -600,7 +616,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
                 send(
                     app,
                     Command::Download {
-                        song,
+                        song: Box::new(song),
                         name,
                         folder: app.cfg.download_folder.clone(),
                         spend: true,
@@ -615,6 +631,25 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_list(hwnd, app, false);
         }
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
+        UiEvent::Removed { list, id } => {
+            if list != app.list {
+                return;
+            }
+            if let Some(at) = app.songs.iter().position(|s| s.id == id) {
+                app.songs.remove(at);
+                let lb = self::list(hwnd);
+                unsafe {
+                    SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(at)), None);
+                    if at < app.shown.len() {
+                        app.shown.remove(at);
+                    }
+                    if !app.songs.is_empty() {
+                        let next = at.min(app.songs.len() - 1);
+                        SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(next)), None);
+                    }
+                }
+            }
+        }
         UiEvent::Liked { id, on } => {
             for s in app.songs.iter_mut().filter(|s| s.id == id) {
                 s.liked = on;
@@ -1069,8 +1104,202 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         }
         IDM_HELP => help(hwnd),
         IDM_ABOUT => message::about(hwnd, &ABOUT.replace("{VERSION}", env!("CARGO_PKG_VERSION"))),
+        IDM_NEW_PLAYLIST | IDM_NEW_WORKSPACE => {
+            if chosen(hwnd, app).is_none() {
+                return no_song(hwnd, app);
+            }
+            let playlist = id == IDM_NEW_PLAYLIST;
+            let (title, label) = if playlist {
+                ("New playlist - BlisStudio", "&Name of the new playlist:")
+            } else {
+                ("New workspace - BlisStudio", "&Name of the new workspace:")
+            };
+            let Some(name) = crate::namebox::ask(hwnd, title, label, "", check_group_name) else {
+                return say(
+                    hwnd,
+                    if playlist {
+                        "No playlist made."
+                    } else {
+                        "No workspace made."
+                    },
+                );
+            };
+            let name = name.trim().to_string();
+            change(
+                hwnd,
+                app,
+                if playlist {
+                    Change::NewPlaylist(name)
+                } else {
+                    Change::NewWorkspace(name)
+                },
+            );
+        }
+        IDM_REMOVE => match app.view.clone() {
+            View::Playlist(id, name) => change(
+                hwnd,
+                app,
+                Change::RemoveFromPlaylist(Group { id, name, count: 0 }),
+            ),
+            _ => refused(
+                hwnd,
+                app,
+                "This list is not a playlist, so there is nothing to remove the song from. Choose a playlist in the Show box first.",
+            ),
+        },
+        IDM_OUT_OF_WORKSPACE => match app.view.clone() {
+            View::Workspace(id, name) => change(
+                hwnd,
+                app,
+                Change::OutOfWorkspace(Group { id, name, count: 0 }),
+            ),
+            _ => refused(
+                hwnd,
+                app,
+                "This list is not a workspace. Choose a workspace in the Show box first, or use Move to workspace.",
+            ),
+        },
+        id if (IDM_PLAYLISTS..IDM_PLAYLISTS + MOST_IN_MENU).contains(&id) => {
+            if let Some(g) = app
+                .menu_playlists
+                .get((id - IDM_PLAYLISTS) as usize)
+                .cloned()
+            {
+                change(hwnd, app, Change::AddToPlaylist(g));
+            }
+        }
+        id if (IDM_WORKSPACES..IDM_WORKSPACES + MOST_IN_MENU).contains(&id) => {
+            if let Some(g) = app
+                .menu_workspaces
+                .get((id - IDM_WORKSPACES) as usize)
+                .cloned()
+            {
+                change(hwnd, app, Change::MoveToWorkspace(g));
+            }
+        }
         _ => {}
     }
+}
+
+/// A name Suno will take for a playlist or workspace, or what is wrong.
+fn check_group_name(name: &str) -> Option<String> {
+    match name.trim().chars().count() {
+        0 => Some("Type a name, then press Enter.".into()),
+        n if n > 100 => Some(format!(
+            "That is {n} characters; Suno takes names of up to 100. Make it shorter, then press Enter."
+        )),
+        _ => None,
+    }
+}
+
+/// Asks the worker to make `change` to the chosen song.
+fn change(hwnd: HWND, app: &mut App, change: Change) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    // Out of the playlist or workspace shown, the song leaves the list.
+    let leaves = matches!(
+        (&change, &app.view),
+        (Change::RemoveFromPlaylist(_) | Change::OutOfWorkspace(_), _)
+            | (Change::MoveToWorkspace(_) | Change::NewWorkspace(_), View::Workspace(..))
+    );
+    send(
+        app,
+        Command::Change {
+            change,
+            title: suno::title_of(&song),
+            id: song.id,
+            list: app.list,
+            leaves,
+        },
+    );
+}
+
+/// Fills a submenu with `groups`, numbered from `base`, then a separator and
+/// the item that makes a new one. The one shown now (`skip`) is left out.
+fn fill_groups(
+    menu: HMENU,
+    groups: &[Group],
+    skip: Option<&str>,
+    base: i32,
+    new: (i32, &str),
+) -> Vec<Group> {
+    let offered: Vec<Group> = groups
+        .iter()
+        .filter(|g| Some(g.id.as_str()) != skip)
+        .take(MOST_IN_MENU as usize)
+        .cloned()
+        .collect();
+    unsafe {
+        while GetMenuItemCount(Some(menu)) > 0 {
+            let _ = DeleteMenu(menu, 0, MF_BYPOSITION);
+        }
+        for (i, g) in offered.iter().enumerate() {
+            // An ampersand in a name is a letter key in a menu; doubled, it
+            // is just an ampersand.
+            let t = wide(&g.name.replace('&', "&&"));
+            let _ = AppendMenuW(
+                menu,
+                MF_STRING,
+                (base + i as i32) as usize,
+                PCWSTR(t.as_ptr()),
+            );
+        }
+        if !offered.is_empty() {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        }
+        let t = wide(new.1);
+        let _ = AppendMenuW(menu, MF_STRING, new.0 as usize, PCWSTR(t.as_ptr()));
+    }
+    offered
+}
+
+/// The submenu of `menu` that holds command `id`, at any depth below it.
+fn submenu_with(menu: HMENU, id: i32) -> Option<HMENU> {
+    unsafe {
+        for i in 0..GetMenuItemCount(Some(menu)).max(0) {
+            let sub = GetSubMenu(menu, i);
+            if sub.is_invalid() {
+                continue;
+            }
+            if (0..GetMenuItemCount(Some(sub))).any(|j| GetMenuItemID(sub, j) == id as u32) {
+                return Some(sub);
+            }
+            if let Some(found) = submenu_with(sub, id) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// The Add to playlist and Move to workspace submenus, filled afresh.
+fn fill_group_menus(app: &mut App, playlists: HMENU, workspaces: HMENU) {
+    let shown_playlist = match &app.view {
+        View::Playlist(id, _) => Some(id.clone()),
+        _ => None,
+    };
+    let shown_workspace = match &app.view {
+        View::Workspace(id, _) => Some(id.clone()),
+        _ => None,
+    };
+    app.menu_playlists = fill_groups(
+        playlists,
+        &app.playlists,
+        shown_playlist.as_deref(),
+        IDM_PLAYLISTS,
+        (IDM_NEW_PLAYLIST, "&New playlist..."),
+    );
+    app.menu_workspaces = fill_groups(
+        workspaces,
+        &app.workspaces,
+        shown_workspace.as_deref(),
+        IDM_WORKSPACES,
+        (IDM_NEW_WORKSPACE, "&New workspace..."),
+    );
 }
 
 /// File, Sign in to suno.com for streaming: the browser inside BlisStudio is
@@ -1386,7 +1615,7 @@ fn track(
         download: Some(Box::new(move || {
             down_worker.send(
                 Command::Download {
-                    song: down_song.clone(),
+                    song: Box::new(down_song.clone()),
                     name: down_name.clone(),
                     folder: folder.clone(),
                     spend: false,
@@ -1410,7 +1639,7 @@ fn download(hwnd: HWND, app: &App, song: Song, name: String) {
     send(
         app,
         Command::Download {
-            song,
+            song: Box::new(song),
             name,
             folder: app.cfg.download_folder.clone(),
             spend: false,
@@ -1574,18 +1803,41 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_DETAILS, "Song d&etails\tAlt+Enter"),
         (IDM_LIKE, like_words),
         (0, ""),
+        (-1, "&Add to playlist"),
+        (IDM_REMOVE, "&Remove from this playlist\tDelete"),
+        (-2, "Move to &workspace"),
+        (IDM_OUT_OF_WORKSPACE, "&Take out of this workspace"),
+        (0, ""),
         (IDM_OPEN_PAGE, "&Open on suno.com"),
         (IDM_COPY_LINK, "&Copy link"),
     ];
+    let in_playlist = matches!(app.view, View::Playlist(..));
+    let in_workspace = matches!(app.view, View::Workspace(..));
     let id = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
+        let (Ok(playlists), Ok(workspaces)) = (CreatePopupMenu(), CreatePopupMenu()) else {
+            let _ = DestroyMenu(menu);
+            return;
+        };
+        fill_group_menus(app, playlists, workspaces);
         for (id, text) in items {
-            if id == 0 {
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-                continue;
-            }
             let t = wide(text);
-            let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+            match id {
+                0 => {
+                    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                }
+                -1 | -2 => {
+                    let sub = if id == -1 { playlists } else { workspaces };
+                    let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
+                }
+                // Only what applies to this list: a context menu is made
+                // for the moment, unlike the menu bar.
+                IDM_REMOVE if !in_playlist => {}
+                IDM_OUT_OF_WORKSPACE if !in_workspace => {}
+                _ => {
+                    let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+                }
+            }
         }
         let id = TrackPopupMenu(
             menu,
@@ -1608,8 +1860,14 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
 /// As any menu opens: grey what cannot apply, tick what is on, and word Like
 /// for the chosen song. Every item is in the menu bar, so the whole bar is set
 /// each time.
-fn init_menu(hwnd: HWND, app: &App) {
+fn init_menu(hwnd: HWND, app: &mut App) {
     let bar = unsafe { GetMenu(hwnd) };
+    if let (Some(p), Some(w)) = (
+        submenu_with(bar, IDM_NEW_PLAYLIST),
+        submenu_with(bar, IDM_NEW_WORKSPACE),
+    ) {
+        fill_group_menus(app, p, w);
+    }
     let enable = |id: i32, on: bool| unsafe {
         let _ = EnableMenuItem(
             bar,
@@ -1626,6 +1884,22 @@ fn init_menu(hwnd: HWND, app: &App) {
     enable(IDM_DOWNLOAD, song.is_some() && signed);
     enable(IDM_DETAILS, song.is_some() && signed);
     enable(IDM_LIKE, song.is_some() && signed);
+    enable(IDM_NEW_PLAYLIST, song.is_some() && signed);
+    enable(IDM_NEW_WORKSPACE, song.is_some() && signed);
+    enable(
+        IDM_REMOVE,
+        song.is_some() && signed && matches!(app.view, View::Playlist(..)),
+    );
+    enable(
+        IDM_OUT_OF_WORKSPACE,
+        song.is_some() && signed && matches!(app.view, View::Workspace(..)),
+    );
+    for i in 0..app.menu_playlists.len() as i32 {
+        enable(IDM_PLAYLISTS + i, song.is_some() && signed);
+    }
+    for i in 0..app.menu_workspaces.len() as i32 {
+        enable(IDM_WORKSPACES + i, song.is_some() && signed);
+    }
     enable(IDM_CREDITS, signed);
     enable(IDM_MORE_CREDITS, signed);
     enable(IDM_REFRESH, signed);
@@ -1676,13 +1950,18 @@ fn init_menu(hwnd: HWND, app: &App) {
 
 /// The main window's shortcuts. F1 is the dialog's own, as WM_HELP, and
 /// Alt+Enter is caught in the message loop.
-fn shortcut(key: u16) -> Option<i32> {
+fn shortcut(key: u16, on_list: bool) -> Option<i32> {
     let down = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
     if down(VK_MENU) || down(VK_SHIFT) {
         return None;
     }
     if !down(VK_CONTROL) {
-        return (key == VK_F5.0).then_some(IDM_REFRESH);
+        return match key {
+            k if k == VK_F5.0 => Some(IDM_REFRESH),
+            // Delete on a song, not in the Show box.
+            k if k == VK_DELETE.0 && on_list => Some(IDM_REMOVE),
+            _ => None,
+        };
     }
     match key as u8 {
         b'I' => Some(IDM_CREDITS),
@@ -1998,6 +2277,10 @@ mod tests {
             ("IDM_DOWNLOAD", IDM_DOWNLOAD),
             ("IDM_DETAILS", IDM_DETAILS),
             ("IDM_LIKE", IDM_LIKE),
+            ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
+            ("IDM_REMOVE", IDM_REMOVE),
+            ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),
+            ("IDM_OUT_OF_WORKSPACE", IDM_OUT_OF_WORKSPACE),
             ("IDM_CREDITS", IDM_CREDITS),
             ("IDM_MORE_CREDITS", IDM_MORE_CREDITS),
             ("IDM_REFRESH", IDM_REFRESH),

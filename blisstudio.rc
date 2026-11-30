@@ -89,6 +89,10 @@ END
 #define IDM_DOWNLOAD        2013
 #define IDM_DETAILS         2014
 #define IDM_LIKE            2015
+#define IDM_NEW_PLAYLIST    2016
+#define IDM_REMOVE          2017
+#define IDM_NEW_WORKSPACE   2018
+#define IDM_OUT_OF_WORKSPACE 2019
 #define IDM_CREDITS         2020
 #define IDM_MORE_CREDITS    2021
 #define IDM_REFRESH         2030
@@ -148,6 +152,17 @@ BEGIN
         MENUITEM "&Download...\tCtrl+D", IDM_DOWNLOAD
         MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
         MENUITEM "&Like\tCtrl+L", IDM_LIKE
+        MENUITEM SEPARATOR
+        POPUP "&Add to playlist"
+        BEGIN
+            MENUITEM "&New playlist...", IDM_NEW_PLAYLIST
+        END
+        MENUITEM "&Remove from this playlist\tDelete", IDM_REMOVE
+        POPUP "Move to &workspace"
+        BEGIN
+            MENUITEM "&New workspace...", IDM_NEW_WORKSPACE
+        END
+        MENUITEM "&Take out of this workspace", IDM_OUT_OF_WORKSPACE
         MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
