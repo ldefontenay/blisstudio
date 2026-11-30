@@ -50,9 +50,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, s, w};
 
-/// Posted to the window that asked for sign-in once it is known whether it
-/// worked: WPARAM 1 if signed in; LPARAM 1 if it was Suno's own sign-in,
-/// done in this browser, which signs in to suno.com too.
+/// Posted to the window that asked once it is known whether this browser is
+/// signed in to suno.com: WPARAM 1 if it is. LPARAM 1 after Suno's own
+/// sign-in, done in this browser, which signs in to suno.com too; LPARAM 2
+/// after `check`.
 pub const WM_WEB_SIGNED_IN: u32 = WM_APP + 14;
 
 /// Posted when the user closes the window during Suno's own sign-in, which
@@ -67,7 +68,6 @@ const WM_FRONT: u32 = WM_APP + 1;
 /// Where Suno's own sign-in hands back to BlisStudio, which listens there.
 const CALLBACK: &str = "http://127.0.0.1:";
 
-const SIGN_IN_PAGE: &str = "https://suno.com/sign-in";
 const HOME_PAGE: &str = "https://suno.com/";
 /// Opened out of sight to be ready to play: the part of the site whose
 /// router moves from song to song (its home page, seen signed out, is not).
@@ -184,8 +184,6 @@ enum Doing {
     Nothing,
     /// Loading a song's page, to press its Play button.
     Playing,
-    /// The window is shown for the user to sign in to suno.com.
-    SigningIn,
     /// The window is shown on Suno's own sign-in, for BlisStudio's
     /// connection to Suno; done when the page reaches CALLBACK.
     SigningInSuno,
@@ -207,8 +205,8 @@ struct Browser {
     song_id: Option<String>,
     /// BlisStudio's main window.
     owner: HWND,
-    /// The check under way follows Suno's own sign-in.
-    after_suno: bool,
+    /// What the check under way follows: LPARAM of WM_WEB_SIGNED_IN.
+    after: isize,
     /// The sign-in window has just been shown, and has yet to be seen in
     /// front.
     to_front: bool,
@@ -452,7 +450,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             volume: 100,
             song_id: None,
             owner,
-            after_suno: false,
+            after: 0,
             to_front: false,
         })
     });
@@ -505,7 +503,7 @@ fn log(text: &str) {
 fn navigated(ok: bool) {
     log(&format!("navigated ok={ok}"));
     with(|b| {
-        if matches!(b.doing, Doing::SigningIn | Doing::SigningInSuno) {
+        if b.doing == Doing::SigningInSuno {
             focus_page(b);
         }
     });
@@ -545,19 +543,8 @@ fn navigated(ok: bool) {
             if source(&b.view).is_some_and(|u| u.starts_with(CALLBACK)) {
                 hide(b);
                 b.doing = Doing::Checking;
-                b.after_suno = true;
+                b.after = 1;
                 go(&b.view, HOME_PAGE);
-            }
-        }
-        Doing::SigningIn => {
-            if ok && let Some(url) = source(&b.view) {
-                let on_suno = url.starts_with("https://suno.com/");
-                if on_suno && !url.starts_with(SIGN_IN_PAGE) {
-                    run(
-                        &b.view,
-                        "window.__blisstudio && window.__blisstudio.signedIn()",
-                    );
-                }
             }
         }
         Doing::Nothing => {}
@@ -571,14 +558,14 @@ fn source(view: &ICoreWebView2) -> Option<String> {
 }
 
 fn tell(b: &mut Browser, signed_in: bool) {
-    let after_suno = std::mem::take(&mut b.after_suno);
+    let after = std::mem::take(&mut b.after);
     if let Some(to) = b.tell.take() {
         unsafe {
             let _ = PostMessageW(
                 Some(to),
                 WM_WEB_SIGNED_IN,
                 WPARAM(signed_in as usize),
-                LPARAM(after_suno as isize),
+                LPARAM(after),
             );
         }
     }
@@ -613,17 +600,9 @@ fn heard(text: &str) {
     with(|b| {
         if kind == "signed-in" {
             let yes = m["value"].as_bool().unwrap_or(false);
-            match b.doing {
-                Doing::Checking => {
-                    b.doing = Doing::Nothing;
-                    tell(b, yes);
-                }
-                Doing::SigningIn if yes => {
-                    b.doing = Doing::Nothing;
-                    hide(b);
-                    tell(b, true);
-                }
-                _ => {}
+            if b.doing == Doing::Checking {
+                b.doing = Doing::Nothing;
+                tell(b, yes);
             }
             return;
         }
@@ -638,7 +617,7 @@ fn heard(text: &str) {
                 b.doing = Doing::Nothing;
             }
             "signed-out" => {
-                s.failed = Some("suno.com would not show this song, as BlisStudio's browser is not signed in to suno.com. Choose Sign in to suno.com for streaming, in the File menu, then try again.".into());
+                s.failed = Some("suno.com would not show this song, as BlisStudio's browser is not signed in to suno.com. Choose Sign in to Suno, in the File menu, then try again.".into());
                 b.doing = Doing::Nothing;
             }
             "no-button" => {
@@ -707,11 +686,19 @@ pub fn warm(owner: HWND) {
     }
 }
 
-/// Opens the browser window for the user to sign in to suno.com. When it is
-/// known whether that worked, `owner` is sent WM_WEB_SIGNED_IN. Err: why the
-/// browser could not start, in words.
-pub fn sign_in(owner: HWND) -> Result<(), String> {
-    show_sign_in(owner, SIGN_IN_PAGE, Doing::SigningIn)
+/// Finds out, out of sight, whether this browser is signed in to suno.com:
+/// `owner` is then sent WM_WEB_SIGNED_IN, LPARAM 2. Err: why the browser
+/// could not start, in words.
+pub fn check(owner: HWND) -> Result<(), String> {
+    ensure(owner)?;
+    with(|b| {
+        b.doing = Doing::Checking;
+        b.tell = Some(owner);
+        b.after = 2;
+        b.song = None;
+        go(&b.view, HOME_PAGE);
+    });
+    Ok(())
 }
 
 /// Opens Suno's own sign-in page, for BlisStudio's connection to Suno, in
@@ -737,7 +724,7 @@ fn show_sign_in(owner: HWND, url: &str, doing: Doing) -> Result<(), String> {
     with(|b| {
         b.doing = doing;
         b.tell = Some(owner);
-        b.after_suno = false;
+        b.after = 0;
         b.to_front = true;
         // Any song playing stops: the window now holds the sign-in page.
         b.song = None;
@@ -752,8 +739,6 @@ fn show_sign_in(owner: HWND, url: &str, doing: Doing) -> Result<(), String> {
     Ok(())
 }
 
-/// The sign-in window was closed by the user: whether it worked is found
-/// out on suno.com's home page, out of sight.
 /// The sign-in window goes, and the main window comes back to the front:
 /// the sign-in window is not owned by it, so Windows would not do that.
 fn hide(b: &Browser) {
@@ -763,22 +748,16 @@ fn hide(b: &Browser) {
     }
 }
 
+/// The sign-in window was closed by the user, which cancels the sign-in.
 fn closed(b: &mut Browser) {
     hide(b);
-    match b.doing {
-        Doing::SigningIn => {
-            b.doing = Doing::Checking;
-            go(&b.view, HOME_PAGE);
-        }
-        Doing::SigningInSuno => {
-            b.doing = Doing::Nothing;
-            if let Some(to) = b.tell.take() {
-                unsafe {
-                    let _ = PostMessageW(Some(to), WM_WEB_CLOSED, WPARAM(0), LPARAM(0));
-                }
+    if b.doing == Doing::SigningInSuno {
+        b.doing = Doing::Nothing;
+        if let Some(to) = b.tell.take() {
+            unsafe {
+                let _ = PostMessageW(Some(to), WM_WEB_CLOSED, WPARAM(0), LPARAM(0));
             }
         }
-        _ => {}
     }
 }
 

@@ -7,6 +7,7 @@ mod announce;
 mod auth;
 mod cancel;
 mod config;
+mod copies;
 mod error;
 mod listen;
 mod mcp;

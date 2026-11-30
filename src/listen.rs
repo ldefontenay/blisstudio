@@ -177,7 +177,7 @@ pub struct Track {
 /// What to play, and what the window may do besides.
 pub struct Listen<'a> {
     pub track: Track,
-    /// Playing speed, kept between windows.
+    /// Playing speed: normal for every new song.
     pub speed: f64,
     /// At the end, go on to the next.
     pub play_next: bool,
@@ -428,9 +428,9 @@ fn go(hwnd: HWND, s: &mut State, next: bool) {
         );
         return;
     };
-    if let Some(p) = &s.player {
-        s.listen.speed = p.speed();
-    }
+    // Every song starts at normal speed (milestone 2c test: "make it go
+    // back to normal speed whenever a new song starts").
+    s.listen.speed = 1.0;
     // Stopped at once: the old sound must not run on under the new name.
     s.player = None;
     s.listen.track = track;

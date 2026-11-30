@@ -55,7 +55,10 @@ pub enum Command {
     /// songs, their playlists and workspaces, and which songs can be played.
     Start,
     /// Sign in through the browser, then as Start.
-    SignIn,
+    /// `list` numbers the list of songs it fetches afterwards.
+    SignIn {
+        list: u64,
+    },
     SignOut,
     /// The plan and credits. `asked` when the user chose it, so it is heard.
     Account {
@@ -304,7 +307,7 @@ async fn run(mut rx: mpsc::UnboundedReceiver<(Command, Cancel)>, sink: Sink) {
 
 async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink) {
     match command {
-        Command::SignIn => return sign_in(&shared, cancel, &sink).await,
+        Command::SignIn { list } => return sign_in(&shared, cancel, &sink, list).await,
         Command::SignOut => return sign_out(&shared, &sink).await,
         // A link answers through its own channel, which the Play window
         // waits on, and never offers to sign in from behind that window.
@@ -322,7 +325,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         return;
     };
     match command {
-        Command::Start => everything(&client, &sink, false).await,
+        Command::Start => everything(&client, &sink, false, 0).await,
         Command::Account { asked } => match suno::usage(&client).await {
             Ok(u) => {
                 if asked {
@@ -377,7 +380,10 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             }
             Err(e) => sink.error(e),
         },
-        Command::SignIn | Command::SignOut | Command::Link { .. } | Command::Prefetch { .. } => {}
+        Command::SignIn { .. }
+        | Command::SignOut
+        | Command::Link { .. }
+        | Command::Prefetch { .. } => {}
     }
 }
 
@@ -410,7 +416,7 @@ async fn connect() -> Result<Client, Error> {
 
 /// Who is signed in and the credits, the user's songs, their playlists and
 /// workspaces, and which songs can be played: all that is wanted at start.
-async fn everything(client: &Client, sink: &Sink, asked: bool) {
+async fn everything(client: &Client, sink: &Sink, asked: bool, list: u64) {
     match suno::me(client).await {
         Ok(me) => sink.send(UiEvent::SignedIn(me)),
         Err(e) => return sink.error(e),
@@ -425,7 +431,7 @@ async fn everything(client: &Client, sink: &Sink, asked: bool) {
         Err(e) => sink.error(e),
     }
     downloaded(client, sink).await;
-    show(client, sink, &View::Mine, 0, false).await;
+    show(client, sink, &View::Mine, list, false).await;
     groups(client, sink).await;
 }
 
@@ -597,7 +603,8 @@ async fn download(
         Ok(p) => p,
         Err(e) => return sink.error(e),
     };
-    // Downloaded once: playable here from now on, at no further cost.
+    // Downloaded once: playable here from now on, from this file.
+    crate::copies::record(&song.id, &path);
     sink.send(UiEvent::Saved {
         id: song.id.clone(),
     });
@@ -607,7 +614,7 @@ async fn download(
         .unwrap_or_default();
     sink.say(
         format!(
-            "Downloaded {title}, as {name} in {}. From now on it plays in BlisStudio's own player, which starts sooner.",
+            "Downloaded {title}, as {name} in {}. From now on it plays from this local copy.",
             folder.display()
         ),
         Some(Sound::Finished),
@@ -687,7 +694,7 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
 
 /// Sign in through the browser. Escape cancels; it gives up by itself after
 /// five minutes.
-async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink) {
+async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink, list: u64) {
     sink.say("Signing in to Suno. Opening Suno's sign-in page.", None);
     let result = async {
         let http = crate::http_client()?;
@@ -702,7 +709,7 @@ async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink) {
             let c = Arc::new(c);
             *shared.client.lock().await = Some(c.clone());
             sink.say("Signed in to Suno.", Some(Sound::Finished));
-            everything(&c, sink, true).await;
+            everything(&c, sink, true, list).await;
         }
         Err(Error::Cancelled) => sink.say(
             "Sign-in cancelled. You can sign in later from the File menu.",

@@ -1,0 +1,88 @@
+BlisStudio milestone 3b test: your answers to the last two tests
+
+A short test of the changes from your last answers: names first in the
+Show box, one sign-in, the local copy, and the speed.
+
+Nothing in this test spends a credit.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE SHOW BOX AND THE FILE MENU
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Move to the Show box with Alt+W. Press the first letter of one of your
+   playlists.
+   Expected: entries read like "BlisStudio test (playlist), 1 song", and
+   the letter takes you to it. Choose it.
+   Expected: "BlisStudio test (playlist): 1 song." Go back to My songs.
+
+ANSWER:
+
+2. Open the File menu. Expected: Sign in to Suno, Sign out, Open the
+   download folder, Exit. "Sign in to suno.com for streaming" is gone.
+   Press Escape.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: SIGNING IN AGAIN, AND STREAMING
+
+3. File, Sign out, and answer yes. Then File, Sign in to Suno.
+   Expected: as last time, the window opens, BlisStudio is let in, and the
+   window goes away. Now your songs should come by themselves, without F5.
+
+ANSWER:
+
+4. Options, Stream songs using internal browser, to turn it off. Then
+   choose it again, to turn it on.
+   Expected: after a moment, "Every song now plays in BlisStudio. Those not
+   downloaded stream using the internal browser." No question, and no
+   window, as the internal browser is signed in.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: THE LOCAL COPY
+
+5. On a song you have downloaded before, press Ctrl+D.
+   Expected: "Downloaded ..., as ... in .... From now on it plays from this
+   local copy."
+
+ANSWER:
+
+6. Press Enter on that song.
+   Expected: it starts at once, as in VidFetch. Is it quicker than before?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: THE SPEED
+
+7. In the Play window, press Shift+Down a few times, to slow the song down
+   to 0.75 or 0.5 times. Does it sound smoother than before, with less
+   distortion? (This is the song from step 6, played in BlisStudio's own
+   player. Streamed songs are slowed by the browser, which has not
+   changed.)
+
+ANSWER:
+
+8. Press Page Down. Expected: the next song starts at normal speed.
+   Press Escape, then Enter on a song again. Expected: normal speed too.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

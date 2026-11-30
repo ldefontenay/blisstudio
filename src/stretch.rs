@@ -7,13 +7,22 @@
 //! into one another. Speech stays clear up to about twice as fast.
 //!
 //! Samples are 16-bit, interleaved, `channels` to a frame.
+//!
+//! BlisStudio's own change: pieces overlap by three quarters, not half, and
+//! are matched over the whole overlap. Slowed down, music sounded rough and
+//! distorted with half (BlisStudio milestone 2c test); each moment is now
+//! made of four pieces faded together, so a join is a quarter as loud.
 
-/// Frames in one piece, 32 ms at 48 kHz, and the step between pieces. At 21
+/// Frames in one piece, 43 ms at 48 kHz, and the step between pieces. At 21
 /// ms, with a search of 5 ms, 2x and the slowest speeds were rough
-/// (milestone 4 test, 2.3): a low voice's pitch period is 8 to 12 ms, so the
-/// search could not reach the place that continued it in step.
-const PIECE: usize = 1536;
-const HOP: usize = PIECE / 2;
+/// (VidFetch milestone 4 test, 2.3): a low voice's pitch period is 8 to 12
+/// ms, so the search could not reach the place that continued it in step.
+const PIECE: usize = 2048;
+const HOP: usize = PIECE / 4;
+/// The part of a piece that overlaps the next.
+const OVERLAP: usize = PIECE - HOP;
+/// Hann windows a quarter apart add up to two.
+const GAIN: f32 = 0.5;
 /// How far either side of its place a piece may be taken from, to continue
 /// the last one best: 12 ms, more than a low voice's pitch period.
 const SEARCH: usize = 576;
@@ -27,7 +36,8 @@ pub struct Stretch {
     place: f64,
     /// Where the last piece started in `input`, if there was one.
     last: Option<usize>,
-    /// The second half of the last piece, faded out, to fade the next in over.
+    /// The pieces so far, added together, from the next frame to give out:
+    /// one piece long.
     tail: Vec<f32>,
     window: Vec<f32>,
 }
@@ -46,7 +56,7 @@ impl Stretch {
             input: Vec::new(),
             place: 0.0,
             last: None,
-            tail: vec![0.0; HOP * channels],
+            tail: vec![0.0; PIECE * channels],
             window,
         }
     }
@@ -87,15 +97,15 @@ impl Stretch {
         if (self.speed - 1.0).abs() < 1e-9 {
             return centre;
         }
-        let natural: Vec<f32> = self.mono(last + HOP, HOP).collect();
+        let natural: Vec<f32> = self.mono(last + HOP, OVERLAP).collect();
         let from = centre.saturating_sub(SEARCH);
         let to = centre + SEARCH;
         // Mixed to one channel once, then every place compared within it.
-        let near: Vec<f32> = self.mono(from, to - from + HOP).collect();
+        let near: Vec<f32> = self.mono(from, to - from + OVERLAP).collect();
         let mut best = (centre, f32::MIN);
         // Every other frame: half the work, and no difference to hear.
         for k in (0..=to - from).step_by(2) {
-            let piece = &near[k..k + HOP];
+            let piece = &near[k..k + OVERLAP];
             let mut dot = 0.0f32;
             let mut energy = 1e-6f32;
             for (a, b) in piece.iter().zip(&natural) {
@@ -118,7 +128,7 @@ impl Stretch {
             let frames = self.input.len() / ch;
             let centre = self.place.round() as usize;
             let need = match self.last {
-                Some(last) => (centre + SEARCH + PIECE).max(last + HOP + HOP),
+                Some(last) => (centre + SEARCH + PIECE).max(last + HOP + OVERLAP),
                 None => centre + PIECE,
             };
             if frames < need {
@@ -128,20 +138,18 @@ impl Stretch {
                 Some(last) => self.best(centre, last),
                 None => centre,
             };
-            // The first half fades in over the last piece's fading tail.
-            for i in 0..HOP {
+            // The piece, faded in and out, is added to those before it; the
+            // first step of the sum is then whole, and goes out.
+            for i in 0..PIECE {
                 for c in 0..ch {
-                    let s =
-                        self.input[(start + i) * ch + c] * self.window[i] + self.tail[i * ch + c];
-                    out.push(s.round().clamp(-32768.0, 32767.0) as i16);
+                    self.tail[i * ch + c] += self.input[(start + i) * ch + c] * self.window[i];
                 }
             }
-            for i in 0..HOP {
-                for c in 0..ch {
-                    self.tail[i * ch + c] =
-                        self.input[(start + HOP + i) * ch + c] * self.window[HOP + i];
-                }
+            for v in &self.tail[..HOP * ch] {
+                out.push((v * GAIN).round().clamp(-32768.0, 32767.0) as i16);
             }
+            self.tail.drain(..HOP * ch);
+            self.tail.extend(std::iter::repeat_n(0.0, HOP * ch));
             self.last = Some(start);
             self.place += HOP as f64 * self.speed;
             // Drop what no piece can reach any more.
@@ -183,8 +191,8 @@ mod tests {
         let input = tone(48_000);
         let out = run(1.0, &input);
         assert!(out.len() > 40_000 * 2);
-        // After the first half piece, which fades in, it is the same sound.
-        for i in HOP * 2..out.len() {
+        // After the first piece, which fades in, it is the same sound.
+        for i in PIECE * 2..out.len() {
             assert!((out[i] as i32 - input[i] as i32).abs() <= 1, "at {i}");
         }
     }

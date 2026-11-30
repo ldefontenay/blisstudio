@@ -25,15 +25,15 @@ SECTION 1: THE MENUS
    Arrow to Add to playlist and press Right. Expected: your playlists by
    name, then "New playlist...". Press Escape twice.
 
-ANSWER:
+ANSWER: Ok
 
 2. Press Shift+F10 on the song. Expected: the same Add to playlist and
    Move to workspace submenus. Remove and Take out are not there, as no
    playlist or workspace is shown. Press Escape.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: A NEW PLAYLIST
@@ -45,20 +45,20 @@ SECTION 2: A NEW PLAYLIST
    Expected: "Made the private playlist BlisStudio test, with (the song)
    in it."
 
-ANSWER:
+ANSWER: Ok
 
 4. On another song, open Song, Add to playlist. Expected: BlisStudio test
    is now in the list. Choose it.
    Expected: "Added (the song) to playlist BlisStudio test."
 
-ANSWER:
+ANSWER: Ok
 
 5. In the Show box, choose "Playlist BlisStudio test, 2 songs".
    Expected: the two songs.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: REMOVING
@@ -68,22 +68,22 @@ SECTION 3: REMOVING
    playlist puts it back, at the end." The song leaves the list, and focus
    is on the other song.
 
-ANSWER:
+ANSWER: Ok.
 
 7. Open the Song menu. Expected: Remove from this playlist is not greyed
    now. Add to playlist does not list BlisStudio test, as it is the one
    shown. Press Escape.
 
-ANSWER:
+ANSWER: Ok
 
 8. Go back to My songs in the Show box, and press Delete on a song.
    Expected: a refusal sound, and "This list is not a playlist, so there
    is nothing to remove the song from."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
-
+ANYTHING ODD: No.
+Request: Make it possible to use first-letter navigation effectively in the "show" combo box by making sure that the entry starts with the actual title and not the word "lpaylist". so something like "BlisStudio Test (playlist)".
 
 SECTION 4: WORKSPACES
 
@@ -95,16 +95,16 @@ SECTION 4: WORKSPACES
    Note: if the song was in another workspace, it has now left it. To put
    it back, use Move to workspace with its old workspace afterwards.
 
-ANSWER:
+ANSWER: Ok
 
 10. In the Show box, choose "Workspace BlisStudio test, 1 song". Expected:
     that song. Open Song, Take out of this workspace.
     Expected: "Took (the song) out of workspace BlisStudio test." It leaves
     the list.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: THE GUIDE
@@ -112,14 +112,14 @@ SECTION 5: THE GUIDE
 11. Press F1. Expected: a new part, "Playlists and workspaces", and Delete
     in the keys table. Does it read well?
 
-ANSWER:
+ANSWER: Ok for now.
 
 12. If you like, delete the BlisStudio test playlist and workspace on
     suno.com.
 
-ANSWER:
+ANSWER: See if you can implement doing this through the internal browser.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: This is shaping up very nicely. I wonder, looking at my comment above re first letter navigation in the show combo box, whether it should be a tree view with expandable categories instead?

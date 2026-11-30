@@ -2,6 +2,76 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 7 — Your milestone 2c and 3 answers (2026-11-30)
+
+### Done
+
+- **The Show box starts with the name**, so first-letter navigation works: "BlisStudio test
+  (playlist), 2 songs", "BlisStudio test (workspace), 1 song". The list's label and what is said
+  follow, such as "BlisStudio test (playlist): 2 songs." "Downloaded songs, which play in
+  BlisStudio" is now just "Downloaded songs", as every song plays in BlisStudio now.
+- **The list after signing in again** now comes by itself. You had to press F5 because BlisStudio
+  had started a new list number for the sign-in, and the songs that followed it still carried the
+  old one, so the window set them aside.
+- **One sign-in for everything.** "Sign in to suno.com for streaming" is gone from the File menu.
+  File, Sign in to Suno does both, in the internal browser, as you tested.
+  - When you turn on streaming, BlisStudio first checks, out of sight, whether the internal browser
+    is signed in to suno.com. If it is, streaming just starts.
+  - If it is not, BlisStudio offers to sign in to Suno there and then.
+  - The page that hung JAWS was suno.com's full web app, which a signed-in browser goes on to. You
+    will no longer be shown it.
+- **The local copy.** A song BlisStudio downloads now plays from its file, at once and without the
+  internet. That needed a note of which file is which song, so it applies to downloads from now
+  on. A song downloaded before this needs Ctrl+D once more, which is free. If the file is moved or
+  deleted, the song streams as before. The message now ends "From now on it plays from this local
+  copy."
+- **Speed** goes back to normal for every new song, including the next one at the end of a song,
+  and each time the Play window opens.
+- **Smoother at lower speeds**, for songs played in BlisStudio's own player. The sound is cut into
+  overlapping pieces, which are faded into each other.
+  - Before, each moment was made of two pieces, overlapping by half. Now it is made of four,
+    overlapping by three quarters, and each piece is a little longer (43 ms rather than 32).
+  - Each piece is also matched to the last over the whole overlap, not half of it.
+  - The joins should be much less audible, especially in music. Streamed songs are slowed by the
+    browser itself, which BlisStudio cannot change.
+  - Untested by ear: only you can say whether it is better.
+
+### Your question: renaming, deleting and making playlists public, through the internal browser
+
+Suno's tools for apps cannot do these three things. suno.com can, so the internal browser could do
+them out of sight, as it plays songs: open the playlist's page, then use its menu. You make a
+strong case, and I would like to do it. But first I need to see how suno.com's playlist page and
+its menus are built when signed in. My probe has only ever seen suno.com signed out, and a signed
+out visitor has no playlists. Deleting your test playlist and workspace would come from the same
+work.
+
+### Questions
+
+Q1. To learn how suno.com's playlist pages work, my probe needs a signed-in suno.com. Which do you
+prefer?
+
+- (a) I copy BlisStudio's own internal browser folder, with BlisStudio closed, into `test-data`,
+  which git never commits. The probe then opens suno.com with your sign-in, and only looks at the
+  "BlisStudio test" playlist's page, changing nothing. I delete the copy afterwards.
+- (b) The probe opens its own browser window, and you sign in to suno.com in it once, as you did in
+  BlisStudio's.
+
+ANSWER:
+
+Q2. Your idea of a tree view instead of the Show box: My songs, Liked, Downloaded, then
+"Playlists" and "Workspaces" branches that open with Right Arrow. JAWS reads tree views well, and
+the branches would keep a long list of playlists out of the way. But choosing would take one more
+step than now. With names first, first-letter navigation already works in the Show box. My
+suggestion is to keep the box for now, and change to a tree if you find you have many playlists.
+Is that all right, or would you like the tree now?
+
+ANSWER:
+
+Q3. Entry 6, Q1: you asked for a way to make an existing playlist public. Suno's tools for apps
+cannot do that either, so it belongs with Q1's work, through the internal browser. Agreed?
+
+ANSWER:
+
 ## Entry 6 — Milestone 3: playlists and workspaces (2026-11-29)
 
 You said yes to milestone 3 in entry 4, Q3. It is built on the `phase-2` branch.
@@ -57,16 +127,19 @@ or keep them.
 Q1. New playlists are made private. Would you like BlisStudio to ask, each time, whether a new
 playlist is public or private?
 
-ANSWER:
+ANSWER: No. But create the option to make an existing playlist public.
 
 Q2. Delete removes a song from the playlist without asking first, as above. Is that right?
 
-ANSWER:
+ANSWER: Yes, good for now.
 
 Q3. Next in the plan is Create: making songs, with simple and custom modes, then the earcon and
 announcement when one is ready. That spends song credits when tested. Shall I go on to that next?
 
-ANSWER:
+ANSWER: Yes please.
+
+### Question from me:
+Could functions such as deleting and renaming a playlist be acomplished using the internal browser? There's a strong accessibility case, so please do it if possible.
 
 ## Entry 5 — Your milestone 2b answers: one sign-in, focus, new names (2026-11-29)
 

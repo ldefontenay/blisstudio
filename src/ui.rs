@@ -42,7 +42,6 @@ const IDM_SIGN_IN: i32 = 2001;
 const IDM_SIGN_OUT: i32 = 2002;
 const IDM_EXIT: i32 = 2003;
 const IDM_FOLDER: i32 = 2004;
-const IDM_WEB_SIGN_IN: i32 = 2005;
 const IDM_PLAY: i32 = 2010;
 const IDM_OPEN_PAGE: i32 = 2011;
 const IDM_COPY_LINK: i32 = 2012;
@@ -147,8 +146,6 @@ struct App {
     offered: Vec<View>,
     /// The last words found, offered again by Ctrl+F.
     last_find: String,
-    /// Playing speed, kept between songs while BlisStudio runs.
-    speed: f64,
     me: Option<Me>,
     usage: Option<Usage>,
     signed_in: bool,
@@ -181,7 +178,6 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         menu_workspaces: Vec::new(),
         offered: Vec::new(),
         last_find: String::new(),
-        speed: 1.0,
         me: None,
         usage: None,
         signed_in: crate::auth::has_sign_in(),
@@ -317,7 +313,7 @@ unsafe extern "system" fn dialog_proc(
                     if lparam.0 == 1 {
                         signed_in_both(hwnd, app, wparam.0 == 1);
                     } else {
-                        web_signed_in(hwnd, app, wparam.0 == 1);
+                        streaming_checked(hwnd, app, wparam.0 == 1);
                     }
                 }
                 1
@@ -725,7 +721,7 @@ fn fill_show(hwnd: HWND, app: &mut App) {
     let mut words = vec![
         "My songs".to_string(),
         "Liked songs".to_string(),
-        "Downloaded songs, which play in BlisStudio".to_string(),
+        "Downloaded songs".to_string(),
     ];
     let count = |n: i64| {
         if n == 1 {
@@ -736,11 +732,11 @@ fn fill_show(hwnd: HWND, app: &mut App) {
     };
     for g in &app.playlists {
         offered.push(View::Playlist(g.id.clone(), g.name.clone()));
-        words.push(format!("Playlist {}, {}", g.name, count(g.count)));
+        words.push(format!("{} (playlist), {}", g.name, count(g.count)));
     }
     for g in &app.workspaces {
         offered.push(View::Workspace(g.id.clone(), g.name.clone()));
-        words.push(format!("Workspace {}, {}", g.name, count(g.count)));
+        words.push(format!("{} (workspace), {}", g.name, count(g.count)));
     }
     if let View::Search(q) = &app.view {
         offered.push(app.view.clone());
@@ -940,7 +936,6 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
         },
         IDM_FOLDER => open_folder(hwnd, app),
-        IDM_WEB_SIGN_IN => web_sign_in(hwnd, app),
         IDM_WEB_PLAY => {
             app.cfg.play_through_website = !app.cfg.play_through_website;
             if save(hwnd, app) {
@@ -956,18 +951,13 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                         hwnd,
                         "Every song now plays in BlisStudio. Those not downloaded stream using the internal browser.",
                     );
-                } else if message::ask(
-                    hwnd,
-                    "Every song now plays in BlisStudio. Those not downloaded stream from suno.com, using a browser inside BlisStudio, which needs signing in to suno.com once. Sign in to suno.com now?",
-                    "&Sign in",
-                    "&Not now",
-                    true,
-                ) {
-                    web_sign_in(hwnd, app);
+                } else if let Err(why) = crate::web::check(hwnd) {
+                    refused(hwnd, app, &why);
                 } else {
-                    say(
+                    set_text(
                         hwnd,
-                        "Not signed in to suno.com yet. File, Sign in to suno.com for streaming, does it when you are ready.",
+                        IDC_STATUS,
+                        "Checking that the internal browser is signed in to suno.com.",
                     );
                 }
                 fill_list(hwnd, app, false);
@@ -1204,7 +1194,10 @@ fn change(hwnd: HWND, app: &mut App, change: Change) {
     let leaves = matches!(
         (&change, &app.view),
         (Change::RemoveFromPlaylist(_) | Change::OutOfWorkspace(_), _)
-            | (Change::MoveToWorkspace(_) | Change::NewWorkspace(_), View::Workspace(..))
+            | (
+                Change::MoveToWorkspace(_) | Change::NewWorkspace(_),
+                View::Workspace(..)
+            )
     );
     send(
         app,
@@ -1302,37 +1295,33 @@ fn fill_group_menus(app: &mut App, playlists: HMENU, workspaces: HMENU) {
     );
 }
 
-/// File, Sign in to suno.com for streaming: the browser inside BlisStudio is
-/// shown, on suno.com's own sign-in page. It goes away by itself once
-/// signed in, or with Alt+F4; WM_WEB_SIGNED_IN then says how it went.
-fn web_sign_in(hwnd: HWND, app: &App) {
-    set_text(hwnd, IDC_STATUS, "Opening suno.com's sign-in page.");
-    if let Err(why) = crate::web::sign_in(hwnd) {
-        refused(hwnd, app, &why);
-    }
-}
-
-fn web_signed_in(hwnd: HWND, app: &mut App, yes: bool) {
+/// Streaming was turned on, and the internal browser checked: signed in to
+/// suno.com, or else Suno's sign-in, in that browser, is offered, which
+/// signs in both (milestone 2c test: one sign-in for everything).
+fn streaming_checked(hwnd: HWND, app: &mut App, yes: bool) {
     app.web_signed_in = yes;
-    unsafe {
-        let _ = SetForegroundWindow(hwnd);
+    if !app.cfg.play_through_website {
+        return;
     }
-    focus(hwnd, IDC_LIST);
     if yes {
-        play(app, Sound::Finished);
+        crate::web::warm(hwnd);
+        return say(
+            hwnd,
+            "Every song now plays in BlisStudio. Those not downloaded stream using the internal browser.",
+        );
+    }
+    if message::ask(
+        hwnd,
+        "Every song now plays in BlisStudio. Those not downloaded stream from suno.com, using the internal browser, which needs you to sign in to Suno in it once. Sign in now?",
+        "&Sign in",
+        "&Not now",
+        true,
+    ) {
+        start_sign_in(app);
+    } else {
         say(
             hwnd,
-            if app.cfg.play_through_website {
-                "Signed in to suno.com for streaming. Every song now plays in BlisStudio."
-            } else {
-                "Signed in to suno.com for streaming. Options, Stream songs using internal browser, turns it on."
-            },
-        );
-    } else {
-        refused(
-            hwnd,
-            app,
-            "Not signed in to suno.com. File, Sign in to suno.com for streaming, tries again.",
+            "Not signed in for streaming yet. File, Sign in to Suno, does it when you are ready.",
         );
     }
 }
@@ -1393,14 +1382,11 @@ fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
 /// (with BLISSTUDIO_SILENT): `BLISSTUDIO_PROBE=website:<id>` opens the Play
 /// window on that song, through suno.com, as BlisStudio starts.
 ///
-/// `BLISSTUDIO_PROBE=web-sign-in` opens the sign-in window instead, to see
-/// where focus lands in it; `BLISSTUDIO_PROBE=sign-in` starts Suno's own
-/// sign-in, in that window.
+/// `BLISSTUDIO_PROBE=sign-in` starts Suno's own sign-in instead, in the
+/// internal browser, to see where focus lands in it.
 fn probe_website(hwnd: HWND, app: &mut App) {
-    match std::env::var("BLISSTUDIO_PROBE").as_deref() {
-        Ok("web-sign-in") => return web_sign_in(hwnd, app),
-        Ok("sign-in") => return command(hwnd, app, IDM_SIGN_IN),
-        _ => {}
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
+        return command(hwnd, app, IDM_SIGN_IN);
     }
     let Some(id) = std::env::var("BLISSTUDIO_PROBE")
         .ok()
@@ -1417,7 +1403,8 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             download: None,
             fresh: None,
         },
-        speed: app.speed,
+        // Every song starts at normal speed (milestone 2c test).
+        speed: 1.0,
         play_next: false,
         step: None,
     };
@@ -1533,15 +1520,12 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
     };
     let mut listen = Listen {
         track: first,
-        speed: app.speed,
+        // Every song starts at normal speed (milestone 2c test).
+        speed: 1.0,
         play_next: app.cfg.play_next,
         step: Some(&mut step),
     };
     listen::show(hwnd, &mut listen);
-    let speed = listen.speed;
-    if let Some(app) = unsafe { self::app(hwnd) } {
-        app.speed = speed;
-    }
     focus(hwnd, IDC_LIST);
 }
 
@@ -1595,7 +1579,11 @@ fn track(
     let down_name = name.to_string();
     // Downloaded once, it plays in BlisStudio's own player; otherwise
     // through suno.com's, and a link to it can never be renewed.
-    let (source, fresh) = if here {
+    let (source, fresh) = if let Some(file) = here.then(|| crate::copies::find(&song.id)).flatten()
+    {
+        // Downloaded here: the file plays, at once, without the internet.
+        (Source::Ready(file.to_string_lossy().into_owned()), None)
+    } else if here {
         let renew: crate::listen::Fresh =
             Box::new(move || ask_link(&fresh_worker, &fresh_id, true));
         (
@@ -1703,12 +1691,20 @@ fn sign_in(hwnd: HWND, app: &mut App) {
             return say(hwnd, "Still signed in.");
         }
     }
+    start_sign_in(app);
+}
+
+/// Suno's sign-in, without asking first.
+fn start_sign_in(app: &mut App) {
+    if app.signing_in.is_some() {
+        return;
+    }
     let cancel = Cancel::new();
     app.signing_in = Some(cancel.clone());
     app.greeted = false;
     app.view = View::Mine;
     app.list += 1;
-    send_cancellable(app, Command::SignIn, cancel);
+    send_cancellable(app, Command::SignIn { list: app.list }, cancel);
 }
 
 /// True, after saying so, when there is no sign-in to use.
@@ -2269,7 +2265,6 @@ mod tests {
             ("IDM_SIGN_OUT", IDM_SIGN_OUT),
             ("IDM_EXIT", IDM_EXIT),
             ("IDM_FOLDER", IDM_FOLDER),
-            ("IDM_WEB_SIGN_IN", IDM_WEB_SIGN_IN),
             ("IDM_WEB_PLAY", IDM_WEB_PLAY),
             ("IDM_PLAY", IDM_PLAY),
             ("IDM_OPEN_PAGE", IDM_OPEN_PAGE),
@@ -2357,7 +2352,7 @@ mod tests {
         assert_eq!(list_said(&View::Mine, 221), "221 songs in your library.");
         assert_eq!(
             list_said(&View::Playlist("p".into(), "Calm".into()), 1),
-            "Playlist Calm: 1 song."
+            "Calm (playlist): 1 song."
         );
         assert_eq!(
             list_said(&View::Search("rain".into()), 0),

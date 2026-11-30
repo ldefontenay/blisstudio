@@ -20,9 +20,9 @@ SECTION 1: THE NEW NAMES
    Open the File menu. Expected: "Sign in to suno.com for streaming".
    Press Escape.
 
-ANSWER:
+ANSWER:  Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: SIGNING IN TO SUNO, IN THE INTERNAL BROWSER
@@ -31,7 +31,7 @@ SECTION 2: SIGNING IN TO SUNO, IN THE INTERNAL BROWSER
    empties. This signs out BlisStudio's connection to Suno only. The
    internal browser stays signed in to suno.com.
 
-ANSWER:
+ANSWER: Ok
 
 3. File, Sign in to Suno.
    Expected: a window titled "Sign in to Suno, Alt+F4 closes - BlisStudio"
@@ -46,14 +46,14 @@ ANSWER:
    What happened? Did focus go into the page by itself? Did you need to
    sign in with Apple?
 
-ANSWER:
+ANSWER: It focussed the page nicely and just signed itself in, both main and streaming.
 
 4. Press Enter on a song that does not say "downloaded".
    Expected: it plays, as before. Press Escape.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: I had to press f5 for the list to appear when signing in again.
 
 
 SECTION 3: CANCELLING, AND THE STREAMING SIGN-IN
@@ -63,7 +63,7 @@ SECTION 3: CANCELLING, AND THE STREAMING SIGN-IN
    Expected: focus back on the list, and "Sign-in cancelled". You are
    still signed in as before.
 
-ANSWER:
+ANSWER: Ok
 
 6. File, Sign in to suno.com for streaming.
    Expected: the window opens, and focus goes into the page by itself. As
@@ -72,9 +72,9 @@ ANSWER:
    close it with Alt+F4.
    Did focus go into the page by itself this time?
 
-ANSWER:
+ANSWER: Yes.
 
-ANYTHING ODD:
+ANYTHING ODD: The page didn't play well with Jaws, basically hanging both times I tested it, not allowing me to navigate it. Strange, as it worked the first time. Possibly because its a different page, more complex, when already signed in, i.e. the full Suno web ap maybe? If possible, get rid of the sign in for streaming option and let the first sign-in on the internal browser handle everything.
 
 
 SECTION 4: DOWNLOADING
@@ -83,11 +83,11 @@ SECTION 4: DOWNLOADING
    Expected: "Downloaded ..., as ... in .... From now on it plays in
    BlisStudio's own player, which starts sooner." Is that clearer?
 
-ANSWER:
+ANSWER: Expected message appears, but doesn't make sense, as streaming songs also play in a player with an identical interface. Just say that the song now plays using the local copy.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: The speed setting in the player is a fun gimmick in this app. 1. Please make it go back to normal speed whenever a new song starts. 2. See if you can make it sound less distorted/smoother at lower speeds.

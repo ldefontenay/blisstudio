@@ -28,13 +28,17 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   as an owned one lost focus to the main window two seconds after focus went into the page
   (log entry 5, `test-milestone-2c.txt`). Milestone 3, playlists and workspaces (add, remove,
   new, move; Song menu submenus filled in `init_menu`, Delete on the list), is built on the same
-  branch, untested against Suno (log entry 6, `test-milestone-3.txt`). Next: Create.
+  branch, tested by the user (all good). Then from those answers (log entry 7,
+  `test-milestone-3b.txt`): one sign-in only (the streaming sign-in item is gone; turning streaming
+  on checks the WebView with `web::check`), names first in the Show box, downloads play from their
+  file (`copies.rs`), speed resets per song, and smoother stretching (75% overlap). Renaming,
+  deleting and publishing playlists through the WebView waits on log entry 7, Q1. Next: Create.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
-  `BLISSTUDIO_PROBE_END=1` jumps near the end. `BLISSTUDIO_PROBE=web-sign-in` opens the
-  streaming sign-in window and `BLISSTUDIO_PROBE=sign-in` Suno's own, after 8 seconds, to check
-  focus with the a11y probe (`-Mode watch`); neither signs anything in. `spike\web-probe` shows how suno.com's page is built.
+  `BLISSTUDIO_PROBE_END=1` jumps near the end. `BLISSTUDIO_PROBE=sign-in` opens Suno's own
+  sign-in in the WebView after 8 seconds, to check focus with the a11y probe (`-Mode watch`); it
+  signs nothing in. `spike\web-probe` shows how suno.com's page is built.
 - The probe's own sign-in in `test-data` has lapsed (refresh refused, 29 November): it needs
   `cargo run -- login`, which needs the user in the browser. Ask before relying on it.
 - Committed locally only. The repository is not on GitHub yet; the user wants it public, like

@@ -82,7 +82,6 @@ END
 #define IDM_SIGN_OUT        2002
 #define IDM_EXIT            2003
 #define IDM_FOLDER          2004
-#define IDM_WEB_SIGN_IN     2005
 #define IDM_PLAY            2010
 #define IDM_OPEN_PAGE       2011
 #define IDM_COPY_LINK       2012
@@ -139,7 +138,6 @@ BEGIN
     BEGIN
         MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
         MENUITEM "Sign &out", IDM_SIGN_OUT
-        MENUITEM "Sign in to suno.com for &streaming...", IDM_WEB_SIGN_IN
         MENUITEM SEPARATOR
         MENUITEM "Open the &download folder in File Explorer", IDM_FOLDER
         MENUITEM SEPARATOR

@@ -104,8 +104,8 @@ impl View {
             View::Mine => "My songs".into(),
             View::Liked => "Liked songs".into(),
             View::Downloaded => "Downloaded songs".into(),
-            View::Playlist(_, n) => format!("Playlist {n}"),
-            View::Workspace(_, n) => format!("Workspace {n}"),
+            View::Playlist(_, n) => format!("{n} (playlist)"),
+            View::Workspace(_, n) => format!("{n} (workspace)"),
             View::Search(q) => format!("Songs found for {q}"),
         }
     }
