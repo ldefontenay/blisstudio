@@ -8,6 +8,7 @@ mod auth;
 mod cancel;
 mod config;
 mod copies;
+mod create;
 mod error;
 mod listen;
 mod mcp;

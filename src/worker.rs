@@ -100,6 +100,10 @@ pub enum Command {
     Details {
         id: String,
     },
+    /// Make two new songs, spending song credits: the user pressed Create.
+    Create {
+        request: Box<crate::create::Request>,
+    },
     /// A change to playlists or workspaces. With `leaves`, the song leaves
     /// list `list` if it works.
     Change {
@@ -157,6 +161,13 @@ pub enum UiEvent {
         song: Song,
         name: String,
         credits: i64,
+    },
+    /// New songs, as far as they have got: each can be heard, or failed,
+    /// or is still being made after Suno was waited for as long as is
+    /// sensible. `what` is the few words said when they were asked for.
+    Created {
+        songs: Vec<Song>,
+        what: String,
     },
     /// The song has left list `list`: out of its playlist or workspace.
     Removed {
@@ -351,6 +362,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             Ok(s) => sink.send(UiEvent::Details(s)),
             Err(e) => sink.error(e),
         },
+        Command::Create { request } => create(&client, &sink, &request).await,
         Command::Change {
             change,
             id,
@@ -468,6 +480,40 @@ async fn show(client: &Client, sink: &Sink, view: &View, list: u64, asked: bool)
         more: cursor.is_some(),
         failed,
     });
+}
+
+/// How often Suno is waited for, about 50 seconds each: ten minutes.
+const MOST_WAITS: usize = 12;
+
+/// Makes two songs, says it has begun, then waits until they can be heard.
+async fn create(client: &Client, sink: &Sink, request: &crate::create::Request) {
+    let what = request.summary();
+    sink.say(
+        format!("Creating two songs: {what}. You will hear when they are ready."),
+        Some(Sound::Done),
+    );
+    let ids = match suno::create(client, request.args()).await {
+        Ok(ids) => ids,
+        Err(e) => return sink.error(e),
+    };
+    // The credits are fewer now.
+    if let Ok(u) = suno::usage(client).await {
+        sink.send(UiEvent::Usage(u));
+    }
+    let mut songs = Vec::new();
+    for _ in 0..MOST_WAITS {
+        match suno::wait(client, &ids).await {
+            Ok(s) => {
+                let done = !s.is_empty() && s.iter().all(suno::settled);
+                songs = s;
+                if done {
+                    break;
+                }
+            }
+            Err(e) => return sink.error(e),
+        }
+    }
+    sink.send(UiEvent::Created { songs, what });
 }
 
 /// Makes the change: what to say, and whether it worked.

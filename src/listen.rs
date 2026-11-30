@@ -233,6 +233,11 @@ fn settle(track: &mut Track) {
     }
 }
 
+/// The Play window is open: new songs ready meanwhile do not open another.
+pub fn is_open() -> bool {
+    OPEN.with(|o| o.get().is_some())
+}
+
 /// Opens the window and plays, and on through the list as the user goes.
 pub fn show(owner: HWND, listen: &mut Listen) {
     settle(&mut listen.track);

@@ -52,6 +52,8 @@ const IDM_NEW_PLAYLIST: i32 = 2016;
 const IDM_REMOVE: i32 = 2017;
 const IDM_NEW_WORKSPACE: i32 = 2018;
 const IDM_OUT_OF_WORKSPACE: i32 = 2019;
+const IDM_CREATE: i32 = 2025;
+const IDM_PLAY_NEW: i32 = 2046;
 /// The playlists and workspaces in the Add and Move submenus, made as the
 /// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
 const IDM_PLAYLISTS: i32 = 3000;
@@ -99,6 +101,10 @@ const PROBE_MS: u32 = 8000;
 /// Posted after start, so the window is up before the browser starts.
 const WM_WARM: u32 = WM_APP + 15;
 
+/// Posted when new songs are ready and Play new songs when ready is on, so
+/// the Play window opens outside the handling of events.
+const WM_PLAY_NEW: u32 = WM_APP + 17;
+
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
 BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in a window of BlisStudio's, and Suno lets BlisStudio in.
@@ -138,6 +144,10 @@ struct App {
     downloaded: Option<HashSet<String>>,
     playlists: Vec<Group>,
     workspaces: Vec<Group>,
+    /// What the Create window held last, to start from next time.
+    last_request: crate::create::Request,
+    /// New songs to play, once WM_PLAY_NEW arrives.
+    play_new: Vec<Song>,
     /// The playlists and workspaces in the menu open last, in its order, so
     /// that a choice means what was offered even if the lists change.
     menu_playlists: Vec<Group>,
@@ -174,6 +184,8 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         downloaded: None,
         playlists: Vec::new(),
         workspaces: Vec::new(),
+        last_request: crate::create::Request::default(),
+        play_new: Vec::new(),
         menu_playlists: Vec::new(),
         menu_workspaces: Vec::new(),
         offered: Vec::new(),
@@ -289,9 +301,11 @@ unsafe extern "system" fn dialog_proc(
                     if app.cfg.play_through_website {
                         let _ = PostMessageW(Some(hwnd), WM_WARM, WPARAM(0), LPARAM(0));
                     }
-                    if std::env::var("BLISSTUDIO_PROBE")
-                        .is_ok_and(|v| v.starts_with("website:") || v.ends_with("sign-in"))
-                    {
+                    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| {
+                        v.starts_with("website:")
+                            || v.ends_with("sign-in")
+                            || v.starts_with("create")
+                    }) {
                         SetTimer(Some(hwnd), PROBE_TIMER, PROBE_MS, None);
                     }
                 }
@@ -299,6 +313,15 @@ unsafe extern "system" fn dialog_proc(
             }
             WM_WARM => {
                 crate::web::warm(hwnd);
+                1
+            }
+            WM_PLAY_NEW => {
+                if let Some(app) = app(hwnd) {
+                    let songs = std::mem::take(&mut app.play_new);
+                    if !songs.is_empty() && !listen::is_open() {
+                        play_songs(hwnd, app, songs, 0, false);
+                    }
+                }
                 1
             }
             WM_TIMER if wparam.0 == PROBE_TIMER => {
@@ -627,6 +650,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_list(hwnd, app, false);
         }
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
+        UiEvent::Created { songs, what } => created(hwnd, app, songs, &what),
         UiEvent::Removed { list, id } => {
             if list != app.list {
                 return;
@@ -1078,6 +1102,21 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 say(hwnd, &format!("Sound volume {}.{off}", name.to_lowercase()));
             }
         }
+        IDM_CREATE => create_song(hwnd, app),
+        IDM_PLAY_NEW => {
+            app.cfg.play_new_songs = !app.cfg.play_new_songs;
+            if save(hwnd, app) {
+                play(app, Sound::Done);
+                say(
+                    hwnd,
+                    if app.cfg.play_new_songs {
+                        "New songs start playing as soon as they are ready."
+                    } else {
+                        "New songs are announced when they are ready, but do not start playing."
+                    },
+                );
+            }
+        }
         IDM_PLAY_NEXT => {
             app.cfg.play_next = !app.cfg.play_next;
             if save(hwnd, app) {
@@ -1388,6 +1427,17 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
         return command(hwnd, app, IDM_SIGN_IN);
     }
+    // `create` or `create-custom`: the Create window, sending nothing.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && v.starts_with("create")
+    {
+        let start = crate::create::Request {
+            custom: v == "create-custom",
+            ..Default::default()
+        };
+        let _ = crate::create::ask(hwnd, &start, &["v6".into()], &app.workspaces, Some(100));
+        return;
+    }
     let Some(id) = std::env::var("BLISSTUDIO_PROBE")
         .ok()
         .and_then(|v| v.strip_prefix("website:").map(str::to_string))
@@ -1461,6 +1511,90 @@ fn open_page(hwnd: HWND, app: &App, song: &Song, why: bool) {
 
 /// Enter: the Play window for a song that can be played here; any other
 /// opens on suno.com, without asking (CLAUDE.md, constraint 6).
+/// Create, New song: the Create window, then the worker makes the songs.
+fn create_song(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let mut start = app.last_request.clone();
+    // A workspace shown now is where new songs are wanted, most likely.
+    if let View::Workspace(id, name) = &app.view {
+        start.workspace = Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            count: 0,
+        });
+    }
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::create::ask(hwnd, &start, &models, &app.workspaces, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(r) => {
+            app.last_request = r.clone();
+            send(
+                app,
+                Command::Create {
+                    request: Box::new(r),
+                },
+            );
+        }
+        None => say(
+            hwnd,
+            "No song created. What you typed is kept for next time.",
+        ),
+    }
+}
+
+/// New songs have been made: an earcon, what is ready, the list brought up
+/// to date, and, with Play new songs when ready, the first played.
+fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
+    let ready: Vec<Song> = songs
+        .into_iter()
+        .filter(|s| matches!(s.status.as_str(), "streaming" | "complete"))
+        .collect();
+    if ready.is_empty() {
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "Suno could not make the songs for {what}, or is taking too long. Refresh, with F5, shows them if they come later."
+            ),
+        );
+    }
+    play(app, Sound::Finished);
+    let names = song_names(&ready);
+    let list = match names.as_slice() {
+        [one] => one.clone(),
+        [a, b] => format!("{a} and {b}"),
+        more => more.join(", "),
+    };
+    let can_play = playable(app, &ready[0]);
+    let how = if can_play && app.cfg.play_new_songs {
+        "Playing the first."
+    } else if can_play {
+        "They are at the top of My songs."
+    } else {
+        "They are at the top of My songs, where Enter opens them on suno.com, or Options, Stream songs using internal browser, plays them here."
+    };
+    say(hwnd, &format!("Ready: {list}. {how}"));
+    if app.view == View::Mine && !app.fetching {
+        app.keep = chosen(hwnd, app).map(|s| s.id.clone());
+        show_view(hwnd, app, View::Mine, false);
+    }
+    send(app, Command::Groups);
+    if can_play && app.cfg.play_new_songs {
+        app.play_new = ready;
+        unsafe {
+            let _ = PostMessageW(Some(hwnd), WM_PLAY_NEW, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
 fn play_chosen(hwnd: HWND, app: &mut App) {
     let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
         return no_song(hwnd, app);
@@ -1469,12 +1603,17 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
     if !playable(app, &song) || !app.signed_in {
         return open_page(hwnd, app, &song, true);
     }
+    play_songs(hwnd, app, app.songs.clone(), i, true);
+}
+
+/// The Play window on `songs[i]`, with the others before and after it. With
+/// `in_list`, they are the list's, and the list follows what plays.
+fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bool) {
     let Some(worker) = app.worker.clone() else {
         return;
     };
     // What the Play window needs, copied, so it never reaches into the
     // window's own state while it is open.
-    let songs = app.songs.clone();
     let can_play: Vec<bool> = songs.iter().map(|s| playable(app, s)).collect();
     let here: Vec<bool> = songs.iter().map(|s| downloaded(app, s)).collect();
     let names = song_names(&songs);
@@ -1513,8 +1652,10 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
         }?;
         at = found;
         // The list follows, so the song playing is the one chosen.
-        unsafe {
-            SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(found)), None);
+        if in_list {
+            unsafe {
+                SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(found)), None);
+            }
         }
         Some(track_at(found))
     };
@@ -1900,6 +2041,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_MORE_CREDITS, signed);
     enable(IDM_REFRESH, signed);
     enable(IDM_FIND, signed);
+    enable(IDM_CREATE, signed);
     let like = if song.is_some_and(|s| s.liked) {
         "Un&like\tCtrl+L"
     } else {
@@ -1941,6 +2083,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     }
     check(IDM_SOUNDS, app.cfg.sounds);
     check(IDM_PLAY_NEXT, app.cfg.play_next);
+    check(IDM_PLAY_NEW, app.cfg.play_new_songs);
     check(IDM_WEB_PLAY, app.cfg.play_through_website);
 }
 
@@ -1964,6 +2107,7 @@ fn shortcut(key: u16, on_list: bool) -> Option<i32> {
         b'D' => Some(IDM_DOWNLOAD),
         b'L' => Some(IDM_LIKE),
         b'F' => Some(IDM_FIND),
+        b'N' => Some(IDM_CREATE),
         _ => None,
     }
 }
@@ -2181,7 +2325,7 @@ mod tests {
                 .filter(|l| l.starts_with("    POPUP"))
                 .filter_map(letter),
         );
-        assert_eq!(letters.len(), 12, "{letters:?}");
+        assert_eq!(letters.len(), 13, "{letters:?}");
         let mut sorted = letters.clone();
         sorted.sort();
         sorted.dedup();
@@ -2232,6 +2376,7 @@ mod tests {
             "IDD_MESSAGE DIALOGEX",
             "IDD_ASK DIALOGEX",
             "IDD_NAME DIALOGEX",
+            "IDD_CREATE DIALOGEX",
         ] {
             let letters: Vec<char> = block(rc, start).lines().filter_map(letter).collect();
             let mut sorted = letters.clone();
@@ -2272,6 +2417,8 @@ mod tests {
             ("IDM_DOWNLOAD", IDM_DOWNLOAD),
             ("IDM_DETAILS", IDM_DETAILS),
             ("IDM_LIKE", IDM_LIKE),
+            ("IDM_CREATE", IDM_CREATE),
+            ("IDM_PLAY_NEW", IDM_PLAY_NEW),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),

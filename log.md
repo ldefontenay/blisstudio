@@ -2,6 +2,62 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 8 — Create: making songs (2026-11-30)
+
+You said yes to Create in entry 6, Q3. It is built on the `phase-2` branch, but not yet tried
+against Suno, as that spends song credits. See Q1.
+
+### What it does
+
+- **Create, New song**, or Ctrl+N, opens the New song window. At the top it says how many song
+  credits you have, and that each Create makes two songs.
+- Two radio buttons choose the way:
+  - **Simple**: a description, such as "a gentle folk song about the sea". Suno writes the rest.
+  - **Custom**: your own lyrics and style.
+- Then come the title, Instrumental, the model, the length, vocal gender, weirdness and the
+  workspace. Custom also has styles to avoid, style influence, variety and Max Mode, which Suno
+  says costs more credits.
+- The boxes that do not apply to the way chosen are hidden, so Tab never lands on them.
+- In the description and lyrics boxes, Enter starts a new line, so a slip of the finger never
+  spends credits. Alt+R, or Create, makes the songs. Anywhere else, Enter creates, as usual.
+- Anything that cannot be sent is refused with what is wrong, and focus goes to that box. For
+  example, an empty description, a length that is not 15 to 360 seconds, or a weirdness above 100.
+- What you typed is kept for the next New song while BlisStudio runs, even if you cancel. When a
+  workspace is shown, it is chosen for the new songs.
+- BlisStudio says "Creating two songs: ...". It then waits on Suno, out of sight, for up to ten
+  minutes, and you can carry on meanwhile. Several creations can run at once.
+- When the songs can be heard, a rising sound plays and BlisStudio says "Ready: Sea and Sea." My
+  songs then shows them at the top, keeping your place, and the credits shown are brought up to
+  date.
+- **Options, Play new songs when ready**: with it ticked, the first new song starts in the Play
+  window, and Page Down goes to the second. It is off for now (Q2). It never opens a second Play
+  window over one that is open.
+- Not yet: voices, custom models, and making songs from your own songs (cover, extend, remaster).
+  Those come in the next milestones, as the plan has them.
+
+### Checked
+
+- 47 automatic tests pass, among them what is sent to Suno in each mode, what is refused, and how
+  Suno's replies are read. Clippy finds nothing.
+- With the probe, the New song window reads correctly in both ways: 21 controls in simple, 30 in
+  custom, each named by its label, with no letter used twice.
+- No credits were spent.
+
+### Questions
+
+Q1. Testing Create spends song credits. In phase 0, a 30-second instrumental on v6-mini cost 10
+credits for its two songs. A full song on your plan's default model probably costs 10 to 20. The
+test, `test-milestone-4.txt`, makes one Create in simple mode and one in custom mode: about 20 to
+40 credits in all, out of your 2,500 a month. You run it, so you spend them, but I wanted you to
+know first. Is that all right?
+
+ANSWER:
+
+Q2. Should Play new songs when ready be on from the start? It is off now, so a new song never
+interrupts what you are doing. Turned on, it opens the Play window by itself.
+
+ANSWER:
+
 ## Entry 7 — Your milestone 2c and 3 answers (2026-11-30)
 
 ### Done

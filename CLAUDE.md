@@ -32,7 +32,12 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `test-milestone-3b.txt`): one sign-in only (the streaming sign-in item is gone; turning streaming
   on checks the WebView with `web::check`), names first in the Show box, downloads play from their
   file (`copies.rs`), speed resets per song, and smoother stretching (75% overlap). Renaming,
-  deleting and publishing playlists through the WebView waits on log entry 7, Q1. Next: Create.
+  deleting and publishing playlists through the WebView waits on log entry 7, Q1.
+- Milestone 4, Create (`src\create.rs`, the IDD_CREATE dialog, Ctrl+N), is built: simple and
+  custom modes, advanced settings, `audio-create` then `audio-wait` until playable, the earcon,
+  Play new songs when ready. Untested against Suno, as it spends credits (log entry 8,
+  `test-milestone-4.txt`). `BLISSTUDIO_PROBE=create` or `create-custom` opens the window after 8
+  seconds, sending nothing.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

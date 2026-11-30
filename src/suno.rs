@@ -271,6 +271,57 @@ pub async fn file_in_workspace(
     Ok(refusal(&v, "skipped"))
 }
 
+/// The songs a creation started: usually two.
+pub fn clip_ids(v: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = v["clip_ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .filter(|t| !t.is_empty())
+        .collect();
+    if ids.is_empty() {
+        ids = v["clips"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| text(&c["id"]))
+            .filter(|t| !t.is_empty())
+            .collect();
+    }
+    ids
+}
+
+/// Start making songs: their IDs.
+pub async fn create(client: &Client, args: Value) -> Result<Vec<String>> {
+    let ids = clip_ids(&client.call_tool("audio-create", args).await?);
+    if ids.is_empty() {
+        return Err(crate::error::Error::Unreadable);
+    }
+    Ok(ids)
+}
+
+/// The songs, as soon as each can be heard or has failed, or after about
+/// 50 seconds with some still being made.
+pub async fn wait(client: &Client, ids: &[String]) -> Result<Vec<Song>> {
+    let v = client
+        .call_tool("audio-wait", json!({ "ids": ids, "until": "playable" }))
+        .await?;
+    Ok(parse_waited(&v))
+}
+
+pub fn parse_waited(v: &Value) -> Vec<Song> {
+    match v["clips"].as_array() {
+        Some(clips) => clips.iter().map(parse_song).collect(),
+        None => vec![parse_song(v)],
+    }
+}
+
+/// Whether the song can be heard, or has failed, so waiting is over.
+pub fn settled(song: &Song) -> bool {
+    matches!(song.status.as_str(), "streaming" | "complete" | "error")
+}
+
 /// What `audio-download` answered.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Link {
@@ -617,6 +668,26 @@ impl IfEmpty for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creations_and_waits_are_read() {
+        assert_eq!(
+            clip_ids(&json!({ "clip_ids": ["a", "b"], "status": "submitted" })),
+            vec!["a", "b"]
+        );
+        assert_eq!(clip_ids(&json!({ "clips": [{ "id": "c" }] })), vec!["c"]);
+        assert!(clip_ids(&json!({ "ok": true })).is_empty());
+        let w = parse_waited(&json!({
+            "id": "a", "status": "streaming",
+            "clips": [
+                { "id": "a", "title": "Sea", "status": "streaming" },
+                { "id": "b", "title": "Sea", "status": "submitted" }
+            ]
+        }));
+        assert_eq!(w.len(), 2);
+        assert!(settled(&w[0]));
+        assert!(!settled(&w[1]));
+    }
 
     #[test]
     fn refusals_and_new_ids_are_read() {
