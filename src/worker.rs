@@ -48,6 +48,8 @@ pub enum Change {
     /// A new workspace, by this name, with the song moved into it.
     NewWorkspace(String),
     OutOfWorkspace(Group),
+    /// Publish the song, or make it private: true for public.
+    Visibility(bool),
 }
 
 pub enum Command {
@@ -170,6 +172,11 @@ pub enum UiEvent {
         what: String,
     },
     /// The song has left list `list`: out of its playlist or workspace.
+    /// A song is now public, or private.
+    Published {
+        id: String,
+        public: bool,
+    },
     Removed {
         list: u64,
         id: String,
@@ -369,17 +376,31 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             title,
             list,
             leaves,
-        } => match change_one(&client, change, &id, &title).await {
-            Ok((said, worked)) => {
-                if worked && leaves {
-                    sink.send(UiEvent::Removed { list, id });
+        } => {
+            let published = match change {
+                Change::Visibility(p) => Some(p),
+                _ => None,
+            };
+            match change_one(&client, change, &id, &title).await {
+                Ok((said, worked)) => {
+                    if worked && let Some(public) = published {
+                        sink.send(UiEvent::Published {
+                            id: id.clone(),
+                            public,
+                        });
+                    }
+                    if worked && leaves {
+                        sink.send(UiEvent::Removed { list, id });
+                    }
+                    let s = if worked { Sound::Done } else { Sound::Refused };
+                    sink.say(said, Some(s));
+                    if published.is_none() {
+                        groups(&client, &sink).await;
+                    }
                 }
-                let s = if worked { Sound::Done } else { Sound::Refused };
-                sink.say(said, Some(s));
-                groups(&client, &sink).await;
+                Err(e) => sink.error(e),
             }
-            Err(e) => sink.error(e),
-        },
+        }
         Command::Like { id, title, on } => match suno::like(&client, &id, on).await {
             Ok(()) => {
                 sink.send(UiEvent::Liked { id, on });
@@ -586,6 +607,26 @@ async fn change_one(
             None => (format!("Took {title} out of workspace {}.", g.name), true),
             Some(why) => (format!("Suno left {title} where it was: {why}."), false),
         },
+        Change::Visibility(public) => {
+            let (now, pending) = suno::set_visibility(client, id, public).await?;
+            if public && pending {
+                (
+                    format!("{title} will be public as soon as Suno has finished making it."),
+                    true,
+                )
+            } else if public && now != "private" {
+                (
+                    format!(
+                        "{title} is now public: anyone can find it on your profile and in search."
+                    ),
+                    true,
+                )
+            } else if !public && now != "public" {
+                (format!("{title} is now private."), true)
+            } else {
+                (format!("Suno left {title} {now}."), false)
+            }
+        }
     })
 }
 

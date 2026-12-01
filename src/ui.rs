@@ -64,6 +64,12 @@ const IDM_PLAY_NEW: i32 = 2046;
 const IDM_RENAME_GROUP: i32 = 2060;
 const IDM_DELETE_GROUP: i32 = 2061;
 const IDM_PUBLIC: i32 = 2062;
+const IDM_SONG_PUBLIC: i32 = 2063;
+const IDM_TRASH_SONG: i32 = 2064;
+const IDM_RESTORE: i32 = 2065;
+/// Delete on a song: out of the playlist shown, or else to the trash. Not
+/// in any menu.
+const IDM_DELETE_KEY: i32 = 2066;
 /// The playlists and workspaces in the Add and Move submenus, made as the
 /// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
 const IDM_PLAYLISTS: i32 = 3000;
@@ -180,8 +186,10 @@ struct App {
     /// is known this time.
     web_signed_in: bool,
     /// A change being made on suno.com's own pages, and the playlist or
-    /// workspace as it was.
+    /// workspace as it was (for a song, its ID and title).
     acting: Option<(Task, Group)>,
+    /// Changes waiting their turn, with what to say as each begins.
+    queue: VecDeque<(Task, Group, String)>,
 }
 
 pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
@@ -214,6 +222,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         signing_in: None,
         web_signed_in: false,
         acting: None,
+        queue: VecDeque::new(),
     });
     let hwnd = unsafe {
         let Ok(instance) = GetModuleHandleW(None) else {
@@ -713,23 +722,15 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
         UiEvent::Created { songs, what } => created(hwnd, app, songs, &what),
         UiEvent::Removed { list, id } => {
-            if list != app.list {
-                return;
+            if list == app.list {
+                remove_row(hwnd, app, &id);
             }
-            if let Some(at) = app.songs.iter().position(|s| s.id == id) {
-                app.songs.remove(at);
-                let lb = self::list(hwnd);
-                unsafe {
-                    SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(at)), None);
-                    if at < app.shown.len() {
-                        app.shown.remove(at);
-                    }
-                    if !app.songs.is_empty() {
-                        let next = at.min(app.songs.len() - 1);
-                        SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(next)), None);
-                    }
-                }
+        }
+        UiEvent::Published { id, public } => {
+            for s in app.songs.iter_mut().filter(|s| s.id == id) {
+                s.visibility = if public { "public" } else { "private" }.into();
             }
+            fill_list(hwnd, app, false);
         }
         UiEvent::Liked { id, on } => {
             for s in app.songs.iter_mut().filter(|s| s.id == id) {
@@ -858,6 +859,12 @@ fn tree_lines(app: &App) -> (Vec<TreeLine>, Vec<View>) {
         });
         offered.push(View::Workspace(g.id.clone(), g.name.clone()));
     }
+    lines.push(TreeLine {
+        words: "Trash".into(),
+        depth: 0,
+        view: Some(offered.len()),
+    });
+    offered.push(View::Trash);
     if let View::Search(q) = &app.view {
         lines.push(TreeLine {
             words: format!("Songs found for {q}"),
@@ -1086,6 +1093,20 @@ fn show_view(hwnd: HWND, app: &mut App, view: View, asked: bool) {
         IDC_STATUS,
         &format!("Fetching {} from Suno.", view.name().to_lowercase_first()),
     );
+    // Suno gives apps no way to list the trash: it is read from suno.com.
+    if view == View::Trash {
+        let g = Group {
+            name: "Trash".into(),
+            ..Group::default()
+        };
+        return act(
+            hwnd,
+            app,
+            Task::ListTrash,
+            "Fetching the trash from suno.com.",
+            g,
+        );
+    }
     send(
         app,
         Command::Show {
@@ -1402,6 +1423,18 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 );
             }
         }
+        IDM_SONG_PUBLIC => publish_song(hwnd, app),
+        IDM_TRASH_SONG => trash_song(hwnd, app),
+        IDM_RESTORE => restore(hwnd, app),
+        IDM_DELETE_KEY => match app.view {
+            View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
+            View::Trash => refused(
+                hwnd,
+                app,
+                "This is the trash. Song, Restore from the trash, puts a song back.",
+            ),
+            _ => trash_song(hwnd, app),
+        },
         IDM_RENAME_GROUP => rename_group(hwnd, app),
         IDM_DELETE_GROUP => delete_group(hwnd, app),
         IDM_PUBLIC => publish_group(hwnd, app),
@@ -1683,13 +1716,15 @@ fn publish_group(hwnd: HWND, app: &mut App) {
     act(hwnd, app, task, &doing, g);
 }
 
-/// Starts a change on suno.com's own page, out of sight.
+/// Starts a change on suno.com's own page, out of sight. One runs at a
+/// time; others wait their turn, so several songs can be moved to the trash
+/// one after another.
 fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
     if app.acting.is_some() {
-        return refused(
+        app.queue.push_back((task, g, doing.to_string()));
+        return say(
             hwnd,
-            app,
-            "BlisStudio is still making the last change on suno.com. Wait for it to finish, then try again.",
+            &format!("Waiting for the change under way to finish. Then: {doing}"),
         );
     }
     match crate::web::act(hwnd, task.clone()) {
@@ -1697,21 +1732,33 @@ fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
             app.acting = Some((task, g));
             say(hwnd, doing);
         }
-        Err(e) => refused(hwnd, app, &e),
+        Err(e) => {
+            if task == Task::ListTrash {
+                app.fetching = false;
+            }
+            refused(hwnd, app, &e);
+        }
     }
 }
 
-/// A change on suno.com is over: said, and the Show tree brought up to date.
+/// What a change acts on, in words.
+fn noun(task: &Task) -> &'static str {
+    match task {
+        Task::RenameWorkspace { .. } | Task::DeleteWorkspace { .. } => "workspace",
+        Task::TrashSong { .. } | Task::RestoreSong { .. } | Task::ListTrash => "song",
+        _ => "playlist",
+    }
+}
+
+/// A change on suno.com is over: said, and the lists brought up to date.
+/// The next change waiting then starts.
 fn acted(hwnd: HWND, app: &mut App, ok: bool) {
     let Some((task, g)) = app.acting.take() else {
         return;
     };
     let why = crate::web::outcome();
-    let playlist = !matches!(
-        task,
-        Task::RenameWorkspace { .. } | Task::DeleteWorkspace { .. }
-    );
-    let what = what(playlist);
+    let found = crate::web::found();
+    let what = noun(&task);
     if !ok {
         let first = match &task {
             Task::RenamePlaylist { .. } | Task::RenameWorkspace { .. } => {
@@ -1725,20 +1772,41 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
                 g.name,
                 if *public { "public" } else { "private" }
             ),
+            Task::TrashSong { .. } => format!("Could not move {} to the trash.", g.name),
+            Task::ListTrash => "Could not fetch the trash.".to_string(),
+            Task::RestoreSong { .. } | Task::RecoverPlaylist { .. } => {
+                format!("Could not restore {}.", g.name)
+            }
         };
         let reason = match why.as_str() {
             "offline" => "suno.com could not be reached. Check your internet connection, then try again.".to_string(),
             "signed-out" => "BlisStudio's internal browser is not signed in to suno.com. Choose Sign in to Suno, in the File menu, then try again.".to_string(),
-            "no-page" | "too-long" => format!("suno.com did not show the {what}'s page in time. Try again in a moment."),
+            "no-page" | "too-long" => "suno.com did not show its page in time. Try again in a moment.".to_string(),
+            "not-in-trash" => "suno.com's trash no longer holds it. F5 fetches the trash again.".to_string(),
+            "no-item" if matches!(task, Task::TrashSong { .. }) => "suno.com offered no Move to trash for it. Only your own songs can be moved to the trash.".to_string(),
             _ => format!("suno.com's page did not do what BlisStudio expected, so the change may not have been made. Suno may have changed its site. F5 shows how things are now, and the {what} can be changed on suno.com itself."),
         };
-        send(app, Command::Groups);
-        return refused(hwnd, app, &format!("{first} {reason}"));
+        if task == Task::ListTrash {
+            app.fetching = false;
+        }
+        if matches!(
+            task,
+            Task::RenamePlaylist { .. }
+                | Task::RenameWorkspace { .. }
+                | Task::DeletePlaylist { .. }
+                | Task::DeleteWorkspace { .. }
+                | Task::Visibility { .. }
+        ) {
+            send(app, Command::Groups);
+        }
+        refused(hwnd, app, &format!("{first} {reason}"));
+        return next_task(hwnd, app);
     }
     let mut gone = false;
+    let mut groups = true;
     let said = match &task {
         Task::RenamePlaylist { id, name } | Task::RenameWorkspace { id, name, .. } => {
-            let groups = if playlist {
+            let groups = if what == "playlist" {
                 &mut app.playlists
             } else {
                 &mut app.workspaces
@@ -1758,7 +1826,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             app.workspaces.retain(|x| &x.id != id);
             gone = matches!(&app.view, View::Playlist(v, _) | View::Workspace(v, _) if v == id);
             format!(
-                "Deleted the {what} {}. It is in the trash on suno.com, where it can be recovered.",
+                "Deleted the {what} {}. It is in the Trash, in the Show tree, where it can be restored.",
                 g.name
             )
         }
@@ -1778,6 +1846,27 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
                 format!("The playlist {} is now private.", g.name)
             }
         }
+        Task::TrashSong { id } => {
+            groups = false;
+            remove_row(hwnd, app, id);
+            format!(
+                "Moved {} to the trash. The Trash, in the Show tree, can restore it.",
+                g.name
+            )
+        }
+        Task::RestoreSong { id } => {
+            groups = false;
+            remove_row(hwnd, app, id);
+            format!("Restored {} to your library.", g.name)
+        }
+        Task::RecoverPlaylist { id } => {
+            remove_row(hwnd, app, id);
+            format!("Restored the playlist {}.", g.name)
+        }
+        Task::ListTrash => {
+            trash_arrived(hwnd, app, &found);
+            return next_task(hwnd, app);
+        }
     };
     play(app, Sound::Done);
     if gone {
@@ -1785,7 +1874,209 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
     }
     fill_show(hwnd, app);
     say(hwnd, &said);
-    send(app, Command::Groups);
+    if groups {
+        send(app, Command::Groups);
+    }
+    next_task(hwnd, app);
+}
+
+/// The next change waiting, if any, starts.
+fn next_task(hwnd: HWND, app: &mut App) {
+    if let Some((task, g, doing)) = app.queue.pop_front() {
+        act(hwnd, app, task, &doing, g);
+    }
+}
+
+/// What is in the trash has been read from suno.com: shown, if the Trash is
+/// still the list wanted.
+fn trash_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value) {
+    app.fetching = false;
+    if app.view != View::Trash {
+        return;
+    }
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+    app.songs = found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| {
+            let playlist = x["kind"] == "playlist";
+            let id = text(&x["id"]);
+            Song {
+                song_url: if playlist {
+                    format!("https://suno.com/playlist/{id}")
+                } else {
+                    String::new()
+                },
+                id,
+                title: text(&x["title"]),
+                style: text(&x["style"]),
+                status: if playlist {
+                    "playlist".into()
+                } else {
+                    String::new()
+                },
+                ..Song::default()
+            }
+        })
+        .filter(|s| !s.id.is_empty())
+        .collect();
+    fill_list(hwnd, app, true);
+    let songs = app.songs.iter().filter(|s| s.status != "playlist").count();
+    let playlists = app.songs.len() - songs;
+    let count = |n: usize, one: &str, many: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    };
+    let said = match (songs, playlists) {
+        (0, 0) => "The trash is empty.".to_string(),
+        (s, 0) => format!("Trash: {}.", count(s, "song", "songs")),
+        (0, p) => format!("Trash: {}.", count(p, "playlist", "playlists")),
+        (s, p) => format!(
+            "Trash: {} and {}.",
+            count(s, "song", "songs"),
+            count(p, "playlist", "playlists")
+        ),
+    };
+    play(app, Sound::Finished);
+    say(
+        hwnd,
+        &format!("{said} Song, Restore from the trash, puts one back."),
+    );
+}
+
+/// A song or playlist has left the list: its line goes, and the next is
+/// chosen.
+fn remove_row(hwnd: HWND, app: &mut App, id: &str) {
+    if let Some(at) = app.songs.iter().position(|s| s.id == id) {
+        app.songs.remove(at);
+        let lb = self::list(hwnd);
+        unsafe {
+            SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(at)), None);
+            if at < app.shown.len() {
+                app.shown.remove(at);
+            }
+            if !app.songs.is_empty() {
+                let next = at.min(app.songs.len() - 1);
+                SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(next)), None);
+            }
+        }
+    }
+}
+
+/// The publish item's words for the song: what choosing it does.
+fn public_words(song: &Song) -> &'static str {
+    if song.visibility == "public" {
+        "Make pri&vate"
+    } else {
+        "Make p&ublic..."
+    }
+}
+
+/// A playlist in the trash, shown in the Trash among songs.
+fn trashed_playlist(song: &Song) -> bool {
+    song.status == "playlist"
+}
+
+const IN_TRASH: &str = "This is in the trash. Song, Restore from the trash, puts it back first.";
+
+/// Publishes the chosen song, after asking, or makes it private again,
+/// through Suno's connection for apps.
+fn publish_song(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if app.view == View::Trash {
+        return refused(hwnd, app, IN_TRASH);
+    }
+    let public = song.visibility != "public";
+    let title = suno::title_of(&song);
+    if public
+        && !message::ask(
+            hwnd,
+            &format!(
+                "Publish {title}? Anyone will be able to find it on your profile and in search on suno.com."
+            ),
+            "&Publish",
+            "&Keep it private",
+            false,
+        )
+    {
+        return say(hwnd, &format!("{title} stays private."));
+    }
+    change(hwnd, app, Change::Visibility(public));
+}
+
+/// Moves the chosen song to the trash on suno.com, after asking.
+fn trash_song(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if app.view == View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "This is already in the trash. Song, Restore from the trash, puts it back.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let title = suno::title_of(&song);
+    if !message::ask(
+        hwnd,
+        &format!(
+            "Move {title} to the trash on suno.com? The Trash, in the Show tree, can restore it."
+        ),
+        "&Move to trash",
+        "&Keep it",
+        true,
+    ) {
+        return say(hwnd, "Nothing moved to the trash.");
+    }
+    let doing = format!("Moving {title} to the trash, on suno.com.");
+    let g = Group {
+        id: song.id.clone(),
+        name: title,
+        ..Group::default()
+    };
+    act(hwnd, app, Task::TrashSong { id: song.id }, &doing, g);
+}
+
+/// Puts the chosen song or playlist back from the trash.
+fn restore(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if app.view != View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "This is not in the trash. Choose Trash in the Show tree to see what is.",
+        );
+    }
+    let title = suno::title_of(&song);
+    let (task, doing) = if trashed_playlist(&song) {
+        (
+            Task::RecoverPlaylist {
+                id: song.id.clone(),
+            },
+            format!("Restoring the playlist {title}, on suno.com."),
+        )
+    } else {
+        (
+            Task::RestoreSong {
+                id: song.id.clone(),
+            },
+            format!("Restoring {title}, on suno.com."),
+        )
+    };
+    let g = Group {
+        id: song.id,
+        name: title,
+        ..Group::default()
+    };
+    act(hwnd, app, task, &doing, g);
 }
 
 /// The Show tree's context menu: the Library items, for the playlist or
@@ -2112,6 +2403,12 @@ fn probe_website(hwnd: HWND, app: &mut App) {
                 id: id.clone(),
                 old: old.clone(),
             },
+            "trash" => {
+                app.view = View::Trash;
+                Task::ListTrash
+            }
+            "trash-song" => Task::TrashSong { id: id.clone() },
+            "restore-song" => Task::RestoreSong { id: id.clone() },
             "public" | "private" => Task::Visibility {
                 id: id.clone(),
                 public: kind == "public",
@@ -2319,6 +2616,9 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
         return no_song(hwnd, app);
     };
     let song = app.songs[i].clone();
+    if trashed_playlist(&song) {
+        return refused(hwnd, app, IN_TRASH);
+    }
     if !playable(app, &song) || !app.signed_in {
         return open_page(hwnd, app, &song, true);
     }
@@ -2653,22 +2953,28 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
     } else {
         "&Like\tCtrl+L"
     };
+    let public_words = public_words(song);
     let items = [
         (IDM_PLAY, play_words),
         (IDM_DOWNLOAD, "&Download...\tCtrl+D"),
         (IDM_DETAILS, "Song d&etails\tAlt+Enter"),
         (IDM_LIKE, like_words),
+        (IDM_SONG_PUBLIC, public_words),
         (0, ""),
         (-1, "&Add to playlist"),
         (IDM_REMOVE, "&Remove from this playlist\tDelete"),
         (-2, "Move to &workspace"),
         (IDM_OUT_OF_WORKSPACE, "&Take out of this workspace"),
+        (IDM_TRASH_SONG, "Move to tras&h...\tDelete"),
+        (IDM_RESTORE, "Re&store from the trash"),
         (0, ""),
         (IDM_OPEN_PAGE, "&Open on suno.com"),
         (IDM_COPY_LINK, "&Copy link"),
     ];
     let in_playlist = matches!(app.view, View::Playlist(..));
     let in_workspace = matches!(app.view, View::Workspace(..));
+    let in_trash = app.view == View::Trash;
+    let is_playlist = trashed_playlist(song);
     let id = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let (Ok(playlists), Ok(workspaces)) = (CreatePopupMenu(), CreatePopupMenu()) else {
@@ -2682,6 +2988,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 0 => {
                     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                 }
+                -1 | -2 if in_trash => {}
                 -1 | -2 => {
                     let sub = if id == -1 { playlists } else { workspaces };
                     let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
@@ -2690,6 +2997,15 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 // for the moment, unlike the menu bar.
                 IDM_REMOVE if !in_playlist => {}
                 IDM_OUT_OF_WORKSPACE if !in_workspace => {}
+                // In the trash, a song can be heard and restored; a
+                // playlist there can only be restored.
+                IDM_RESTORE if !in_trash => {}
+                IDM_RESTORE => {
+                    let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+                }
+                IDM_PLAY | IDM_DETAILS | IDM_OPEN_PAGE | IDM_COPY_LINK
+                    if in_trash && is_playlist => {}
+                IDM_DOWNLOAD | IDM_LIKE | IDM_SONG_PUBLIC | IDM_TRASH_SONG if in_trash => {}
                 _ => {
                     let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
                 }
@@ -2733,15 +3049,31 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     };
     let song = chosen(hwnd, app);
     let signed = app.signed_in;
+    let in_trash = app.view == View::Trash;
+    // A song that can be heard; in the trash, a playlist cannot.
+    let heard = song.is_some_and(|s| !trashed_playlist(s));
+    // A song that can be changed: not one in the trash.
+    let usable = song.is_some() && signed && !in_trash;
     enable(IDM_SIGN_OUT, signed);
-    enable(IDM_PLAY, song.is_some());
-    enable(IDM_OPEN_PAGE, song.is_some());
-    enable(IDM_COPY_LINK, song.is_some());
-    enable(IDM_DOWNLOAD, song.is_some() && signed);
-    enable(IDM_DETAILS, song.is_some() && signed);
-    enable(IDM_LIKE, song.is_some() && signed);
-    enable(IDM_NEW_PLAYLIST, song.is_some() && signed);
-    enable(IDM_NEW_WORKSPACE, song.is_some() && signed);
+    enable(IDM_PLAY, heard);
+    enable(IDM_OPEN_PAGE, heard);
+    enable(IDM_COPY_LINK, heard);
+    enable(IDM_DOWNLOAD, usable);
+    enable(IDM_DETAILS, heard && signed);
+    enable(IDM_NEW_PLAYLIST, usable);
+    enable(IDM_NEW_WORKSPACE, usable);
+    enable(IDM_TRASH_SONG, usable);
+    enable(IDM_RESTORE, song.is_some() && signed && in_trash);
+    unsafe {
+        let t = wide(song.map_or("Make p&ublic...", public_words));
+        let _ = ModifyMenuW(
+            bar,
+            IDM_SONG_PUBLIC as u32,
+            MF_BYCOMMAND | MF_STRING | if usable { MF_ENABLED } else { MF_GRAYED },
+            IDM_SONG_PUBLIC as usize,
+            PCWSTR(t.as_ptr()),
+        );
+    }
     enable(
         IDM_REMOVE,
         song.is_some() && signed && matches!(app.view, View::Playlist(..)),
@@ -2751,10 +3083,10 @@ fn init_menu(hwnd: HWND, app: &mut App) {
         song.is_some() && signed && matches!(app.view, View::Workspace(..)),
     );
     for i in 0..app.menu_playlists.len() as i32 {
-        enable(IDM_PLAYLISTS + i, song.is_some() && signed);
+        enable(IDM_PLAYLISTS + i, usable);
     }
     for i in 0..app.menu_workspaces.len() as i32 {
-        enable(IDM_WORKSPACES + i, song.is_some() && signed);
+        enable(IDM_WORKSPACES + i, usable);
     }
     enable(IDM_CREDITS, signed);
     enable(IDM_MORE_CREDITS, signed);
@@ -2778,13 +3110,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
         let _ = ModifyMenuW(
             bar,
             IDM_LIKE as u32,
-            MF_BYCOMMAND
-                | MF_STRING
-                | if song.is_some() && signed {
-                    MF_ENABLED
-                } else {
-                    MF_GRAYED
-                },
+            MF_BYCOMMAND | MF_STRING | if usable { MF_ENABLED } else { MF_GRAYED },
             IDM_LIKE as usize,
             PCWSTR(t.as_ptr()),
         );
@@ -2837,7 +3163,7 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
             k if k == VK_F5.0 => Some(IDM_REFRESH),
             // Delete on a song takes it out of the playlist; in the Show
             // tree, it deletes the playlist or workspace, after asking.
-            k if k == VK_DELETE.0 && on_list => Some(IDM_REMOVE),
+            k if k == VK_DELETE.0 && on_list => Some(IDM_DELETE_KEY),
             k if k == VK_DELETE.0 && on_tree => Some(IDM_DELETE_GROUP),
             k if k == VK_F2.0 && on_tree => Some(IDM_RENAME_GROUP),
             _ => None,
@@ -3163,6 +3489,9 @@ mod tests {
             ("IDM_RENAME_GROUP", IDM_RENAME_GROUP),
             ("IDM_DELETE_GROUP", IDM_DELETE_GROUP),
             ("IDM_PUBLIC", IDM_PUBLIC),
+            ("IDM_SONG_PUBLIC", IDM_SONG_PUBLIC),
+            ("IDM_TRASH_SONG", IDM_TRASH_SONG),
+            ("IDM_RESTORE", IDM_RESTORE),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),

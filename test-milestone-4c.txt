@@ -1,0 +1,125 @@
+BlisStudio milestone 4c test: songs in the trash, publishing, the Trash
+
+A test of the changes from your last answers. See log entry 10.
+
+Nothing in this test spends a credit. Step 6 publishes one song for a
+moment, then makes it private again. Steps 3 and 4 move songs to the
+trash; step 9 restores them.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE NEXT SONG AT THE END
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In My songs, press Enter on a song that is not downloaded, so it
+   streams, and press End to go near its end. Let it finish.
+   Expected: the next song in your list plays, with its own title said.
+   No song from outside your library.
+
+ANSWER:
+
+2. Turn off Options, Play the next song at the end. Play a song near its
+   end again. Expected: when it ends, nothing plays after it. Turn the
+   option back on if you like it on.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: MOVING SONGS TO THE TRASH
+
+3. In My songs, choose a song you don't want to keep (perhaps the take of
+   two you liked less). Press Delete.
+   Expected: "Move ... to the trash on suno.com? The Trash, in the Show
+   tree, can restore it." with Move to trash as the default. Press Enter.
+   Expected: "Moving ... to the trash, on suno.com.", then within a few
+   seconds a sound and "Moved ... to the trash." The song leaves the
+   list, and the next song is chosen.
+
+ANSWER:
+
+4. Do it again on two more songs quickly, one after the other, without
+   waiting. Expected: the second says "Waiting for the change under way
+   to finish. Then: Moving ...", and each is said when done.
+
+ANSWER:
+
+5. Choose a playlist in the Show tree, then a song in it, and press
+   Delete. Expected: as before, it is taken out of the playlist only, and
+   stays in your library. (Add it back afterwards if you like, with Song,
+   Add to playlist.)
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: PUBLISHING A SONG
+
+6. In My songs, choose one of the BlisStudio probe songs (30 seconds,
+   made for testing). Open the Song menu. Expected: "Make public...".
+   Choose it. Expected: a question, with Keep it private as the default.
+   Choose Publish. Expected: "... is now public: anyone can find it on
+   your profile and in search." Its line in the list now ends "public".
+
+ANSWER:
+
+7. Open the Song menu again. Expected: "Make private". Choose it.
+   Expected: no question, and "... is now private." "public" leaves its
+   line.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: THE TRASH
+
+8. In the Show tree, go to Trash, at the end, and wait.
+   Expected: "Fetching the trash from suno.com.", then after about ten
+   seconds "Trash: ... songs and 1 playlist." The songs from steps 3 and
+   4 are among them, and BlisStudio Test (or BlisStudio Renamed) reads
+   "a playlist".
+
+ANSWER:
+
+9. Choose a song you moved there in step 3 or 4. Press Shift+F10.
+   Expected: Play, Song details, Restore from the trash, Open on
+   suno.com, Copy link. Choose Restore from the trash.
+   Expected: "Restoring ...", then "Restored ... to your library." It
+   leaves the Trash list. Restore any others from step 4 you want back.
+
+ANSWER:
+
+10. Choose the playlist in the Trash, and choose Song, Restore from the
+    trash. Expected: "Restored the playlist ...", and it is back in the
+    Playlists branch of the Show tree. (Then delete it again from the
+    tree if you don't want it, as in the last test.)
+
+ANSWER:
+
+11. While in the Trash, open the Song menu. Expected: Download, Like,
+    Make public, Move to trash and the playlist and workspace items are
+    greyed out.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: THE GUIDE
+
+12. Press F1. There is a new part, "Publishing a song, and the trash",
+    and Delete in the keys table now says what it does where. Does it
+    read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

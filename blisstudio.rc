@@ -122,6 +122,9 @@ END
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
 #define IDM_PUBLIC          2062
+#define IDM_SONG_PUBLIC     2063
+#define IDM_TRASH_SONG      2064
+#define IDM_RESTORE         2065
 #define IDM_CREDITS         2020
 #define IDM_MORE_CREDITS    2021
 #define IDM_REFRESH         2030
@@ -182,6 +185,7 @@ BEGIN
         MENUITEM "&Download...\tCtrl+D", IDM_DOWNLOAD
         MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
         MENUITEM "&Like\tCtrl+L", IDM_LIKE
+        MENUITEM "Make p&ublic...", IDM_SONG_PUBLIC
         MENUITEM SEPARATOR
         POPUP "&Add to playlist"
         BEGIN
@@ -193,6 +197,8 @@ BEGIN
             MENUITEM "&New workspace...", IDM_NEW_WORKSPACE
         END
         MENUITEM "&Take out of this workspace", IDM_OUT_OF_WORKSPACE
+        MENUITEM "Move to tras&h...\tDelete", IDM_TRASH_SONG
+        MENUITEM "Re&store from the trash", IDM_RESTORE
         MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK

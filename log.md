@@ -2,6 +2,99 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 10 — Your milestone 4b answers: songs in the trash, publishing, the Trash (2026-12-01)
+
+Thank you for the answers in `test-milestone-4b.txt` and entry 9. Everything here is on the
+`phase-2` branch. The test is `test-milestone-4c.txt`.
+
+### Two things that went wrong in your test
+
+**A song you don't own played after a new song** (your step 4). When a song ends, suno.com's own
+player moves on to a song of its own choosing. BlisStudio took that sound to be the next song it
+had asked for, and so said the new song's title over someone else's song.
+
+Now, once a song ends, the page may not start any sound until BlisStudio presses the next song's
+own Play button. I played one of your songs to its end through suno.com, and nothing played after
+it. With "Play the next song at the end" off, nothing plays after the end either, as it should.
+
+**"The playlist was already private"** (your step 10). suno.com's menu item says "Make public"
+whatever the playlist is, so BlisStudio read it wrongly. Your step 9 had in fact made BlisStudio
+Test public.
+
+BlisStudio now reads and flips the switch in the playlist's "Edit playlist details" box, which
+shows the true state. I used it to make BlisStudio Test private again, as you meant in step 10. It
+is in the trash, and private; I checked the switch on suno.com.
+
+The Library menu's "Make this playlist public" is greyed out when a workspace or My songs is
+chosen, as it cannot apply there. Menu bar items that cannot apply are greyed out, as agreed, so I
+have left it.
+
+### Older models (Q1)
+
+suno.com itself offers only v6, v6-wild and v6-mini now, plus "Create Custom Model" from your own
+uploads, at 100 credits. I read its model chooser, signed in as you, without choosing anything.
+
+So the New song window already has the same models as the website, and there is nothing older to
+try. Making a custom model is something for later, with Voices, as the plan has it.
+
+### Publishing songs, and moving them to the trash
+
+You asked for both in the test. Each Create makes two takes, and you want to clear out the one you
+don't like.
+
+- **Song, Make public...** asks first, then publishes the song through Suno's connection for apps,
+  which allows it. A public song says "public" at the end of its line in the list.
+  - **Make private** undoes it.
+  - A song still being made is published once it is finished.
+  - Suno allows 100 publishes a day.
+- **Song, Move to trash...**, or **Delete** on a song, asks first, with Move to trash as the
+  default, since the trash can restore it. Suno's connection for apps can't do it, so BlisStudio
+  does it on the song's own suno.com page, out of sight, as with playlists.
+  - The song leaves the list, and the next one is chosen.
+  - In a playlist, Delete still takes the song out of the playlist, leaving it in your library.
+- **Several at once.** If you press Delete on another song while one is still being moved, it
+  waits its turn: "Waiting for the change under way to finish. Then: Moving ... to the trash." Each
+  is said when done. So you can go down the list deleting the takes you don't want.
+
+### The Trash (Q2)
+
+**Trash** is now at the end of the Show tree. Choosing it reads the trash from suno.com's own page
+and lists what is there: songs, then playlists, which say "a playlist". It takes about ten
+seconds, as the page loads the trash a screenful at a time.
+
+**Song, Restore from the trash** puts the chosen one back. It's in the context menu too. A song in
+the trash can still be played. Workspaces in the trash are not listed yet: yours has none, so I
+could not see how suno.com shows them.
+
+### Tried against Suno
+
+- Listing the trash worked: 23 songs and 1 playlist, in about 13 seconds.
+- Moving one of my "BlisStudio probe" songs from phase 0 to the trash, then restoring it, worked:
+  about 5 seconds and 3 seconds. Both probe songs are back in your library, checked on suno.com.
+- Making BlisStudio Test private, as above.
+- Not tried: publishing a song, as it publishes; and restoring a playlist from the BlisStudio Trash,
+  though the page's own Recover playlist item is the one I used on 30 November.
+- No credits were spent. As before, I worked from a copy of BlisStudio's browser folder, made
+  while BlisStudio was closed and deleted afterwards.
+
+### Checked
+
+- 48 automatic tests pass. Clippy finds nothing.
+- The probe reads Trash in the Show tree and finds no defects.
+
+### Questions
+
+Q1. When you move a song to the trash, the question has Move to trash as its default, so Enter
+does it. Would you rather have no question at all for songs, since the trash can always restore
+them? Or keep it?
+
+ANSWER:
+
+Q2. suno.com has "Delete permanently" in the trash too. Shall BlisStudio offer it, with a question
+first? Or leave permanent deleting to suno.com?
+
+ANSWER:
+
 ## Entry 9 — The Show tree, the Library menu, and your Create answers (2026-11-30)
 
 Thank you for the answers in `test-milestone-3b.txt`, `test-milestone-4.txt` and entries 6 to 8.
@@ -106,18 +199,18 @@ Q1. Shall I try an older model? I would add v5 to the Model box. A Create that S
 nothing, and BlisStudio would say what Suno said. If Suno accepts it, it makes two songs, about 10
 to 20 credits. If yes, I'll make it a step in the next test rather than try it myself.
 
-ANSWER:
+ANSWER: Yes
 
 Q2. suno.com has a trash, for songs, playlists and workspaces. Would you like a Trash in the Show
 tree, with Recover, done through the internal browser the same way?
 
-ANSWER:
+ANSWER: Yes
 
 Q3. You asked earlier whether the BlisStudio Test playlist and workspace could be deleted. The
 test deletes the playlist, as a real try of Delete. Should it delete the workspace too? Its four
 songs may go to the trash with it, as Suno decides, though they can be recovered.
 
-ANSWER:
+ANSWER: Let me delete them as part of testing.
 
 ## Entry 8 — Create: making songs (2026-11-30)
 

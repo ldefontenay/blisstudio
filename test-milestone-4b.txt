@@ -23,22 +23,22 @@ SECTION 1: THE SHOW TREE
    Downloaded songs, then "Playlists, 3" (or however many), then
    "Workspaces, ...". Each list shows itself after half a second.
 
-ANSWER:
+ANSWER: Ok
 
 2. On Playlists, press Right Arrow, then Down Arrow.
    Expected: the branch opens, and you are on your first playlist, read
    as its name, then how many songs. Type B. Expected: BlisStudio Test.
    Press Enter. Expected: its songs show, and focus goes to the list.
 
-ANSWER:
+ANSWER: Ok
 
 3. Press Alt+W again, then Left Arrow (to the Playlists branch), then
    Left Arrow again. Expected: the branch closes. Open the Workspaces
    branch the same way and choose a workspace.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: NEW SONGS (optional, spends song credits)
@@ -48,9 +48,9 @@ SECTION 2: NEW SONGS (optional, spends song credits)
    are at the top of My songs at once, with no F5. Then press Ctrl+N
    again: the credits shown should already be lower.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: With songs set to play automaticallly, the first song starts playing, but at its end it skips to something which isn't even in my library, while reporting the title of one of the new songs. Possibly something that Suno thinks is related?
 
 
 SECTION 3: THE LIBRARY MENU
@@ -59,14 +59,14 @@ SECTION 3: THE LIBRARY MENU
    Expected: Rename, Delete and Make public, all greyed out, as My songs
    is not a playlist. Press Escape twice.
 
-ANSWER:
+ANSWER: Ok
 
 6. In the Show tree, choose the BlisStudio Test playlist. Open Alt+I.
    Expected: "Rename playlist BlisStudio Test...  F2", "Delete playlist
    BlisStudio Test...  Delete", and "Make playlist BlisStudio Test
    public". Press Escape twice.
 
-ANSWER:
+ANSWER: Ok
 
 7. Back in the Show tree, on BlisStudio Test, press F2.
    Expected: a box asking for the new name, holding BlisStudio Test.
@@ -75,12 +75,12 @@ ANSWER:
    seconds a sound and "Renamed the playlist BlisStudio Test to
    BlisStudio Renamed." The tree shows the new name.
 
-ANSWER:
+ANSWER: Ok. Speed also very acceptable.
 
 8. Press F2 again, and rename it back to BlisStudio Test.
    Was it quick enough? Was everything said clearly?
 
-ANSWER:
+ANSWER: Yes, very good.
 
 9. Press Shift+F10 on BlisStudio Test in the tree.
    Expected: a context menu with the same three items. Choose Make
@@ -89,14 +89,14 @@ ANSWER:
    Choose Make public. Expected: "The playlist BlisStudio Test is now
    public: anyone can find it on suno.com."
 
-ANSWER:
+ANSWER: Ok
 
 10. Open Alt+I again. Expected: the item now says "Make playlist
     BlisStudio Test private". Choose it.
     Expected: no question, and "The playlist BlisStudio Test is now
     private."
 
-ANSWER:
+ANSWER: Error message: "The playlist BlisStudio Renamed was already private." The make playlist private option remains in the library and context menu, tested a few times with same result.
 
 11. (Skip this if you want to keep the playlist.) On BlisStudio Test in
     the tree, press Delete.
@@ -108,15 +108,15 @@ ANSWER:
     may still hold it while it is in the trash; that is what this step
     finds out.)
 
-ANSWER:
+ANSWER: Ok. No longer appears in the tree.
 
 12. In the Show tree, choose your BlisStudio Test workspace and press F2.
     Rename it to BlisStudio Renamed, then back to BlisStudio Test, as in
     steps 7 and 8. (Don't delete the workspace yet: see log entry 9, Q3.)
 
-ANSWER:
+ANSWER: Ok, works well.
 
-ANYTHING ODD:
+ANYTHING ODD: The library menu shows "make this playlist public" as unavailable. Not a big deal.
 
 
 SECTION 4: THE GUIDE
@@ -125,9 +125,9 @@ SECTION 4: THE GUIDE
     "Renaming, deleting and publishing", and F2 is in the keys table.
     Does it read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: This may come later, but I'd like to have the options to delete and publish songs. Suno creates two of each and I do want to get rid of what I don't like.

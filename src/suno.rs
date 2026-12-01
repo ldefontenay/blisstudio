@@ -95,6 +95,10 @@ pub enum View {
     Workspace(String, String),
     /// Songs whose title or style holds these words.
     Search(String),
+    /// What is in the trash on suno.com: songs, and playlists, which read
+    /// as songs whose status is "playlist". Read from suno.com's own page,
+    /// as Suno gives apps no way to list it (log entry 9, Q2).
+    Trash,
 }
 
 impl View {
@@ -107,6 +111,7 @@ impl View {
             View::Playlist(_, n) => format!("{n} (playlist)"),
             View::Workspace(_, n) => format!("{n} (workspace)"),
             View::Search(q) => format!("Songs found for {q}"),
+            View::Trash => "Trash".into(),
         }
     }
 }
@@ -133,6 +138,7 @@ pub async fn songs(client: &Client, view: &View, cursor: Option<&str>) -> Result
             args["query"] = json!(q);
             "library-search"
         }
+        View::Trash => return Ok(Page::default()),
     };
     if let Some(c) = cursor {
         args["cursor"] = json!(c);
@@ -239,6 +245,26 @@ pub async fn remove_from_playlist(client: &Client, playlist: &str, song: &str) -
         )
         .await
         .map(|_| ())
+}
+
+/// Publishes the song, or makes it private again: the visibility Suno now
+/// gives it, and whether publishing waits for the song to be finished.
+pub async fn set_visibility(client: &Client, id: &str, public: bool) -> Result<(String, bool)> {
+    let visibility = if public { "public" } else { "private" };
+    let v = client
+        .call_tool(
+            "audio-settings",
+            json!({ "id": id, "visibility": visibility }),
+        )
+        .await?;
+    Ok(parse_settings(&v))
+}
+
+pub fn parse_settings(v: &Value) -> (String, bool) {
+    (
+        text(&v["visibility"]),
+        v["publish_pending"].as_bool().unwrap_or(false),
+    )
 }
 
 /// Make a playlist, private, or a workspace, named `name`: its ID.
@@ -489,6 +515,7 @@ impl Song {
             "streaming" => parts.push("still being made, can be heard".into()),
             "submitted" | "queued" => parts.push("still being made".into()),
             "error" => parts.push("failed".into()),
+            "playlist" => parts.push("a playlist".into()),
             other => parts.push(other.to_string()),
         }
         if downloaded {
@@ -496,6 +523,9 @@ impl Song {
         }
         if self.liked {
             parts.push("liked".into());
+        }
+        if self.visibility == "public" {
+            parts.push("public".into());
         }
         parts.join(", ")
     }
