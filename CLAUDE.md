@@ -69,6 +69,12 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   rows are still read, and alone if nothing is heard. 61 songs in ~7 s. BlisStudio never takes
   the page's token out or makes requests of its own: the classifier refused that, rightly.
   Cancelled navigations are ignored, and an act waits past the warming page (`same_page`).
+- Milestone 5 (log entry 14, `test-milestone-5.txt`), plan phase 4: the Remix window
+  (`src\remix.rs`, IDD_REMIX: one template, each kind hides what it does not use) for Cover,
+  Extend, Mash up and Edit with words (`audio-create` with `reference_audio_ids`), and Get the
+  whole song (`audio-full-song`, free). Create menu and a Remix submenu (-3) in the context menu.
+  The worker's `make` runs any creation tool and waits. `BLISSTUDIO_PROBE=remix-cover|extend|
+  mashup|words` opens the window after 8 s, sending nothing. All untested against Suno (credits).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

@@ -2,6 +2,102 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 14 — Milestone 5: making songs from songs (2026-12-02)
+
+You asked me to start the next milestone while you were away. It is the plan's phase 4, "Edit and
+remix". Everything here is on the `phase-2` branch. The test is `test-milestone-5.txt`.
+
+### What is new
+
+Five things in the **Create** menu, and in a **Remix** submenu of the context menu
+(Shift+F10, then X). Each works on the song chosen in the list:
+
+- **Cover this song...** The song again, in a new style or voice.
+  - It sings the song's own lyrics unless you type others, as suno.com does. Without lyrics, Suno
+    would make the cover an instrumental.
+  - The style starts as the song's own, to change.
+- **Extend this song...** More of it, carrying on from a time you type, such as 1:30, or from its
+  end if you leave it blank. Suno's new song holds only the part added, which is why the next
+  item exists.
+- **Get the whole song, after extending.** On an extension, joins it with the song it carries on
+  from, into one song. Suno charges nothing for this, so BlisStudio asks nothing.
+- **Mash up this song with another...** Blends it with a second song, chosen from the same list.
+- **Edit this song with words...** You describe the change, such as "add a saxophone solo", and
+  Suno makes it. This is suno.com's way of remixing, sampling, remastering or redoing a part,
+  done in words.
+
+The first four open the **Remix window**. It has the New song window's settings, and shows only
+those that apply:
+
+- the model;
+- the length;
+- weirdness, style influence and variety;
+- styles to avoid;
+- the workspace;
+- Max Mode.
+
+It adds **Audio influence**: how close to the original the new song stays.
+
+The window's first line says what will be made, and how many song credits you have. As with
+Create, you hear when the new songs are ready, they go to the top of My songs, and the first plays
+if you have that on.
+
+Your settings are kept from one remix to the next, such as the model and the workspace. What you
+typed for one song is not: no lyrics or style carried over to another song.
+
+If a song is still being made, or failed, BlisStudio says so rather than sending it.
+
+### Not tried against Suno
+
+**None of it has been tried**, as each one spends song credits. I would not do that without your
+say-so, and you are away. These are the things I am least sure of:
+
+- **Extending from the end.** BlisStudio asks Suno to carry on half a second before the end, in
+  case the very end leaves it nothing to work from.
+- **Get the whole song on a song that is not an extension.** Suno should refuse, and BlisStudio
+  then shows Suno's own words.
+- **Edit with words.** It sends your description with the song as the reference, as Suno's
+  connection for apps describes. Whether Suno makes the change well is up to Suno.
+
+### Checked
+
+- 56 automatic tests pass, 8 of them new: what each kind sends Suno, and what it refuses, such as a
+  time past the end, or a mashup without its second song. Clippy finds nothing.
+- The accessibility probe read the Remix window for each kind, and found no defects. Every box
+  has its label, and every letter is used once. The first box for each kind has the focus:
+  - "Sing the song's own lyrics" for a cover;
+  - "Continue from" for an extension;
+  - "Mash up with" for a mashup;
+  - "What to change" for an edit.
+
+### Not done yet
+
+- **Extending from where you are listening.** The plan has Extend starting from the Play window's
+  place in the song. For now you type the time, which the Play window's T key tells you.
+  - Q2 asks how you would like it.
+- **Upload audio**, the last part of phase 4. It needs a file chooser and a wait while the file
+  goes up. It is next, if you agree (Q3).
+
+### Questions
+
+Q1. The test asks you to make one cover, one extension, one whole song, one mashup and one edit
+with words: five remixes. Each usually makes two songs. On the 30-second probe songs with
+v6-mini, a Create cost 10 credits last time, so I expect about 10 credits each, about 50 in all,
+plus nothing for the whole song. Is that all right? Or would you rather test only some?
+
+ANSWER:
+
+Q2. Extending from the place you are listening: would you like a key in the Play window, such as
+E, that opens the Extend window with that time filled in? Or is typing the time enough?
+
+ANSWER:
+
+Q3. Next, Upload audio: choosing a sound file from your computer, sending it to Suno, and then
+covering or extending it as with any song. Shall I go on to that? Or would you rather I did
+Sounds and Speech first, which the plan has at the end of the Create phase?
+
+ANSWER:
+
 ## Entry 13 — Your milestone 4e answers: the trash in 7 seconds, and the error after starting (2026-12-02)
 
 Thank you for the answers in `test-milestone-4e.txt` and entry 12. Delete permanently worked, and

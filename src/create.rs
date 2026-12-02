@@ -232,7 +232,7 @@ impl Request {
 }
 
 /// A whole number from `lo` to `hi`, or None if blank; Err if neither.
-fn number(text: &str, lo: u32, hi: u32) -> Result<Option<u32>, ()> {
+pub(crate) fn number(text: &str, lo: u32, hi: u32) -> Result<Option<u32>, ()> {
     let t = text.trim();
     if t.is_empty() {
         return Ok(None);
@@ -278,19 +278,19 @@ pub fn ask(
     ok.then_some(asked.request)
 }
 
-unsafe fn item(hwnd: HWND, id: i32) -> HWND {
+pub(crate) unsafe fn item(hwnd: HWND, id: i32) -> HWND {
     GetDlgItem(Some(hwnd), id).unwrap_or_default()
 }
 
-unsafe fn checked(hwnd: HWND, id: i32) -> bool {
+pub(crate) unsafe fn checked(hwnd: HWND, id: i32) -> bool {
     SendMessageW(item(hwnd, id), BM_GETCHECK, None, None).0 == 1
 }
 
-unsafe fn check(hwnd: HWND, id: i32, on: bool) {
+pub(crate) unsafe fn check(hwnd: HWND, id: i32, on: bool) {
     SendMessageW(item(hwnd, id), BM_SETCHECK, Some(WPARAM(on as usize)), None);
 }
 
-unsafe fn fill(hwnd: HWND, id: i32, words: &[String], at: usize) {
+pub(crate) unsafe fn fill(hwnd: HWND, id: i32, words: &[String], at: usize) {
     let combo = item(hwnd, id);
     SendMessageW(combo, CB_RESETCONTENT, None, None);
     for w in words {
@@ -300,7 +300,7 @@ unsafe fn fill(hwnd: HWND, id: i32, words: &[String], at: usize) {
     SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(at)), None);
 }
 
-unsafe fn chosen(hwnd: HWND, id: i32) -> usize {
+pub(crate) unsafe fn chosen(hwnd: HWND, id: i32) -> usize {
     SendMessageW(item(hwnd, id), CB_GETCURSEL, None, None)
         .0
         .max(0) as usize

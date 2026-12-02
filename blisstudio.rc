@@ -59,6 +59,7 @@ END
 #define IDD_NAME            106
 #define IDD_PLAY            110
 #define IDD_CREATE          120
+#define IDD_REMIX           130
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -102,6 +103,34 @@ END
 #define IDC_C_WORKSPACE     1126
 #define IDC_C_MAX           1127
 #define IDC_C_CREDITS       1128
+#define IDC_R_ABOUT         1200
+#define IDC_R_WORDS_LABEL   1201
+#define IDC_R_WORDS         1202
+#define IDC_R_OTHER_LABEL   1203
+#define IDC_R_OTHER         1204
+#define IDC_R_AT_LABEL      1205
+#define IDC_R_AT            1206
+#define IDC_R_KEEP          1207
+#define IDC_R_LYRICS_LABEL  1208
+#define IDC_R_LYRICS        1209
+#define IDC_R_STYLE_LABEL   1210
+#define IDC_R_STYLE         1211
+#define IDC_R_TITLE_LABEL   1212
+#define IDC_R_TITLE         1213
+#define IDC_R_INSTRUMENTAL  1214
+#define IDC_R_MODEL         1215
+#define IDC_R_LENGTH        1216
+#define IDC_R_WEIRD         1217
+#define IDC_R_AVOID_LABEL   1218
+#define IDC_R_AVOID         1219
+#define IDC_R_INFLUENCE_LABEL 1220
+#define IDC_R_INFLUENCE     1221
+#define IDC_R_AUDIO_LABEL   1222
+#define IDC_R_AUDIO         1223
+#define IDC_R_VARIETY_LABEL 1224
+#define IDC_R_VARIETY       1225
+#define IDC_R_WORKSPACE     1226
+#define IDC_R_MAX           1227
 
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_OUT        2002
@@ -118,6 +147,11 @@ END
 #define IDM_NEW_WORKSPACE   2018
 #define IDM_OUT_OF_WORKSPACE 2019
 #define IDM_CREATE          2025
+#define IDM_COVER           2026
+#define IDM_EXTEND          2027
+#define IDM_MASHUP          2028
+#define IDM_WORDS           2029
+#define IDM_WHOLE           2032
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -216,6 +250,12 @@ BEGIN
     POPUP "&Create"
     BEGIN
         MENUITEM "New &song...\tCtrl+N", IDM_CREATE
+        MENUITEM SEPARATOR
+        MENUITEM "&Cover this song...", IDM_COVER
+        MENUITEM "E&xtend this song...", IDM_EXTEND
+        MENUITEM "&Mash up this song with another...", IDM_MASHUP
+        MENUITEM "Edit this song with &words...", IDM_WORDS
+        MENUITEM "Get the w&hole song, after extending", IDM_WHOLE
     END
 
     POPUP "&Account"
@@ -334,6 +374,49 @@ BEGIN
     AUTOCHECKBOX "Ma&x Mode, more consistent, costs more credits", IDC_C_MAX, 185, 312, 158, 10, WS_TABSTOP
     DEFPUSHBUTTON "C&reate", IDOK, 239, 330, 50, 14, WS_TABSTOP
     PUSHBUTTON "Cancel", IDCANCEL, 293, 330, 50, 14, WS_TABSTOP
+END
+
+// The Remix window (remix.rs): one template for the four kinds, each
+// hiding what it does not use. Mnemonics are unique across all of them.
+IDD_REMIX DIALOGEX 0, 0, 350, 332
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Remix - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_R_ABOUT, 7, 7, 336, 24
+    LTEXT      "&What to change, such as add a saxophone solo, or redo the second verse:", IDC_R_WORDS_LABEL, 7, 36, 170, 16
+    EDITTEXT   IDC_R_WORDS, 7, 53, 170, 150, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP | WS_GROUP
+    LTEXT      "Mash up wit&h:", IDC_R_OTHER_LABEL, 7, 36, 170, 8
+    COMBOBOX   IDC_R_OTHER, 7, 46, 170, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Continue &from, as minutes and seconds such as 1:30, or blank for the end:", IDC_R_AT_LABEL, 7, 36, 170, 16
+    EDITTEXT   IDC_R_AT, 7, 53, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Sing the song's own lyrics, if no others are typed below", IDC_R_KEEP, 7, 36, 170, 20, BS_MULTILINE | WS_TABSTOP
+    LTEXT      "&Lyrics, a line each, or blank:", IDC_R_LYRICS_LABEL, 7, 70, 170, 16
+    EDITTEXT   IDC_R_LYRICS, 7, 87, 170, 100, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "St&yle, such as jazz, warm, female vocals:", IDC_R_STYLE_LABEL, 7, 192, 170, 8
+    EDITTEXT   IDC_R_STYLE, 7, 202, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Title:", IDC_R_TITLE_LABEL, 7, 220, 170, 16
+    EDITTEXT   IDC_R_TITLE, 7, 237, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Instrumental, no singing in what is added", IDC_R_INSTRUMENTAL, 7, 255, 170, 10, WS_TABSTOP
+    LTEXT      "&Model:", -1, 185, 36, 158, 8
+    COMBOBOX   IDC_R_MODEL, 185, 46, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 62, 158, 16
+    EDITTEXT   IDC_R_LENGTH, 185, 79, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "W&eirdness, 0 to 100, or blank for the default:", -1, 185, 95, 158, 16
+    EDITTEXT   IDC_R_WEIRD, 185, 112, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Styles to &avoid, such as polka, accordion:", IDC_R_AVOID_LABEL, 185, 128, 158, 16
+    EDITTEXT   IDC_R_AVOID, 185, 145, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Style i&nfluence, 0 to 100, or blank for the default:", IDC_R_INFLUENCE_LABEL, 185, 161, 158, 16
+    EDITTEXT   IDC_R_INFLUENCE, 185, 178, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "A&udio influence, how close to the original, 0 to 100, or blank:", IDC_R_AUDIO_LABEL, 185, 194, 158, 16
+    EDITTEXT   IDC_R_AUDIO, 185, 211, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Variety, how far Suno reinterprets the style:", IDC_R_VARIETY_LABEL, 185, 227, 158, 16
+    COMBOBOX   IDC_R_VARIETY, 185, 244, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Wor&kspace for the new songs:", -1, 185, 260, 158, 16
+    COMBOBOX   IDC_R_WORKSPACE, 185, 277, 158, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Ma&x Mode, more consistent, costs more credits", IDC_R_MAX, 185, 295, 158, 10, WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 239, 312, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 293, 312, 50, 14, WS_TABSTOP
 END
 
 IDD_NAME DIALOGEX 0, 0, 260, 62

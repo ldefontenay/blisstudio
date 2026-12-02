@@ -16,6 +16,7 @@ mod media;
 mod message;
 mod namebox;
 mod player;
+mod remix;
 mod sound;
 mod stretch;
 mod suno;

@@ -106,6 +106,16 @@ pub enum Command {
     Create {
         request: Box<crate::create::Request>,
     },
+    /// A cover, extension, mashup or edit of a song, spending song credits:
+    /// the user pressed Create in the Remix window.
+    Remix {
+        remix: Box<crate::remix::Remix>,
+    },
+    /// An extension joined with all it continues, into one song: free.
+    WholeSong {
+        id: String,
+        name: String,
+    },
     /// A change to playlists or workspaces. With `leaves`, the song leaves
     /// list `list` if it works.
     Change {
@@ -370,6 +380,18 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             Err(e) => sink.error(e),
         },
         Command::Create { request } => create(&client, &sink, &request).await,
+        Command::Remix { remix } => make_remix(&client, &sink, &remix).await,
+        Command::WholeSong { id, name } => {
+            make(
+                &client,
+                &sink,
+                "audio-full-song",
+                serde_json::json!({ "id": id }),
+                format!("Joining {name} with the songs it continues, into one song. It costs nothing. You will hear when it is ready."),
+                format!("the whole of {name}"),
+            )
+            .await
+        }
         Command::Change {
             change,
             id,
@@ -509,11 +531,64 @@ const MOST_WAITS: usize = 12;
 /// Makes two songs, says it has begun, then waits until they can be heard.
 async fn create(client: &Client, sink: &Sink, request: &crate::create::Request) {
     let what = request.summary();
-    sink.say(
+    make(
+        client,
+        sink,
+        "audio-create",
+        request.args(),
         format!("Creating two songs: {what}. You will hear when they are ready."),
-        Some(Sound::Done),
-    );
-    let ids = match suno::create(client, request.args()).await {
+        what,
+    )
+    .await
+}
+
+/// A remix: the song's own lyrics or length fetched first if needed, then
+/// made as any new song is.
+async fn make_remix(client: &Client, sink: &Sink, r: &crate::remix::Remix) {
+    let mut lyrics = String::new();
+    let mut end = r.source.duration;
+    if r.needs_lyrics() || r.needs_length() {
+        match suno::song(client, &r.source.id).await {
+            Ok(s) => {
+                lyrics = s.lyrics;
+                if end <= 0.0 {
+                    end = s.duration;
+                }
+            }
+            Err(e) => return sink.error(e),
+        }
+    }
+    let name = &r.source.name;
+    if r.kind == crate::remix::Kind::Extend && r.at.is_none() && end <= 0.0 {
+        return sink.say(
+            format!("Suno did not say how long {name} is, so it cannot be extended from its end. Choose Extend again, and type the time to continue from, such as 2:30."),
+            Some(Sound::Refused),
+        );
+    }
+    let what = r.summary();
+    make(
+        client,
+        sink,
+        r.kind.tool(),
+        r.args(&lyrics, end),
+        format!("Making {what}. You will hear when it is ready."),
+        what,
+    )
+    .await
+}
+
+/// Starts `tool` making songs, says `begun`, then waits until they can be
+/// heard; `what` is said when they are ready.
+async fn make(
+    client: &Client,
+    sink: &Sink,
+    tool: &str,
+    args: serde_json::Value,
+    begun: String,
+    what: String,
+) {
+    sink.say(begun, Some(Sound::Done));
+    let ids = match suno::create(client, tool, args).await {
         Ok(ids) => ids,
         Err(e) => return sink.error(e),
     };

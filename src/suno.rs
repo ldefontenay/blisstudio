@@ -309,6 +309,10 @@ pub fn clip_ids(v: &Value) -> Vec<String> {
         .map(text)
         .filter(|t| !t.is_empty())
         .collect();
+    // Joining a song (`audio-full-song`) answers with the one song made.
+    if ids.is_empty() && v["clips"].is_null() && !text(&v["id"]).is_empty() {
+        ids = vec![text(&v["id"])];
+    }
     if ids.is_empty() {
         ids = v["clips"]
             .as_array()
@@ -321,9 +325,10 @@ pub fn clip_ids(v: &Value) -> Vec<String> {
     ids
 }
 
-/// Start making songs: their IDs.
-pub async fn create(client: &Client, args: Value) -> Result<Vec<String>> {
-    let ids = clip_ids(&client.call_tool("audio-create", args).await?);
+/// Start making songs with `tool`, such as `audio-create` or
+/// `audio-covers-create`: their IDs.
+pub async fn create(client: &Client, tool: &str, args: Value) -> Result<Vec<String>> {
+    let ids = clip_ids(&client.call_tool(tool, args).await?);
     if ids.is_empty() {
         return Err(crate::error::Error::Unreadable);
     }

@@ -1,0 +1,135 @@
+BlisStudio milestone 5 test: making songs from songs
+
+A test of Cover, Extend, Get the whole song, Mash up and Edit with words.
+See log entry 14.
+
+SPENDING: sections 2 to 5 each spend song credits, as they make songs.
+Please answer Q1 in log entry 14 first. To keep the cost low, use one of
+the 30-second BlisStudio probe songs, choose v6-mini as the model, and
+type 30 as the length. Leave Max Mode off. Section 1 spends nothing.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE WINDOWS, SPENDING NOTHING
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In My songs, choose a song. Open the Create menu (Alt+C).
+   Expected: New song, then Cover this song, Extend this song, Mash up
+   this song with another, Edit this song with words, and Get the whole
+   song, after extending.
+
+ANSWER:
+
+2. Choose Cover this song. Expected: the Cover window. Its first line says
+   "A cover of ...", with your credits. Focus is on "Sing the song's own
+   lyrics", ticked. Tab through it. Expected: Lyrics, Style (already the
+   song's own), Title, Model, Length, Weirdness, Styles to avoid, Style
+   influence, Audio influence, Variety, Workspace, Max Mode, Create and
+   Cancel. Does each read well? Press Escape. Expected: "Nothing made."
+
+ANSWER:
+
+3. Choose Create, Extend this song. Expected: focus on "Continue from".
+   Type 99:00 and press Enter. Expected: a message saying it must be a
+   time in the song, and focus back in Continue from. Press Escape twice.
+
+ANSWER:
+
+4. Choose Create, Mash up this song with another. Press Enter without
+   choosing a song. Expected: "Choose the song to mash it up with." Then
+   press Alt+H and arrow through the songs: they are those of the list.
+   Press Escape twice.
+
+ANSWER:
+
+5. Choose Create, Edit this song with words. Expected: focus on "What to
+   change". Tab: Title, Model, Length, Weirdness, Workspace, Create and
+   Cancel, and nothing about lyrics or style. Press Escape.
+
+ANSWER:
+
+6. Press Shift+F10 on a song, then X. Expected: the Remix submenu, with
+   the same five items. Press Escape twice.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: A COVER (SPENDS CREDITS)
+
+7. On a probe song, choose Create, Cover this song. Change the style to
+   something different, such as "punk rock". Choose v6-mini, type 30 as
+   the length, and press Create.
+   Expected: "Making a cover of ...", then in a minute or so the sound and
+   "Ready: ...". They are at the top of My songs. Do they sound like a
+   cover, with the song's lyrics?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: AN EXTENSION, AND THE WHOLE SONG (SPENDS CREDITS)
+
+8. On a probe song, choose Create, Extend this song. Leave Continue from
+   blank, choose v6-mini, type 30 as the length, and press Create.
+   Expected: "Making an extension of ... from its end", then "Ready: ...".
+   The new songs hold only the part added.
+
+ANSWER:
+
+9. Choose one of the new songs from step 8, and choose Create, Get the
+   whole song, after extending. Expected: "Joining ...", then "Ready: ..."
+   with one song, the probe song and its extension together. This one is
+   free.
+
+ANSWER:
+
+10. Choose a song that is not an extension, and choose Get the whole song.
+    Expected: a message from Suno saying it cannot. Please copy it here.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: A MASHUP (SPENDS CREDITS)
+
+11. On a probe song, choose Create, Mash up this song with another. Choose
+    the other probe song with Alt+H, choose v6-mini, type 30 as the
+    length, and press Create. Expected: "Making a mashup of ... and ...",
+    then "Ready: ...".
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: EDIT WITH WORDS (SPENDS CREDITS)
+
+12. On a probe song, choose Create, Edit this song with words. Type
+    "add a saxophone solo", choose v6-mini, type 30 as the length, and
+    press Create. Expected: "Making ...,
+    changed: add a saxophone solo", then "Ready: ...". Is the change
+    there?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 6: THE GUIDE
+
+13. Press F1. There is a new part, "Making a song from another". Does it
+    read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

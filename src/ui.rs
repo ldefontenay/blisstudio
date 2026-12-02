@@ -68,6 +68,19 @@ const IDM_SONG_PUBLIC: i32 = 2063;
 const IDM_TRASH_SONG: i32 = 2064;
 const IDM_RESTORE: i32 = 2065;
 const IDM_PURGE: i32 = 2067;
+const IDM_COVER: i32 = 2026;
+const IDM_EXTEND: i32 = 2027;
+const IDM_MASHUP: i32 = 2028;
+const IDM_WORDS: i32 = 2029;
+const IDM_WHOLE: i32 = 2032;
+/// The remix items, in the Create menu and the context menu's Remix.
+const REMIX_ITEMS: [(i32, &str); 5] = [
+    (IDM_COVER, "&Cover this song..."),
+    (IDM_EXTEND, "E&xtend this song..."),
+    (IDM_MASHUP, "&Mash up this song with another..."),
+    (IDM_WORDS, "Edit this song with &words..."),
+    (IDM_WHOLE, "Get the w&hole song, after extending"),
+];
 /// Delete on a song: out of the playlist shown, or else to the trash. Not
 /// in any menu.
 const IDM_DELETE_KEY: i32 = 2066;
@@ -162,6 +175,8 @@ struct App {
     workspaces: Vec<Group>,
     /// What the Create window held last, to start from next time.
     last_request: crate::create::Request,
+    /// The Remix window's settings last time, to start from next time.
+    last_remix: crate::remix::Remix,
     /// New songs to play, once WM_PLAY_NEW arrives.
     play_new: Vec<Song>,
     /// The playlists and workspaces in the menu open last, in its order, so
@@ -209,6 +224,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         playlists: Vec::new(),
         workspaces: Vec::new(),
         last_request: crate::create::Request::default(),
+        last_remix: crate::remix::Remix::default(),
         play_new: Vec::new(),
         menu_playlists: Vec::new(),
         menu_workspaces: Vec::new(),
@@ -360,6 +376,7 @@ unsafe extern "system" fn dialog_proc(
                         v.starts_with("website:")
                             || v.ends_with("sign-in")
                             || v.starts_with("create")
+                            || v.starts_with("remix-")
                             || v.starts_with("act:")
                     }) {
                         SetTimer(Some(hwnd), PROBE_TIMER, PROBE_MS, None);
@@ -1428,6 +1445,11 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_TRASH_SONG => trash_song(hwnd, app),
         IDM_RESTORE => restore(hwnd, app),
         IDM_PURGE => purge(hwnd, app),
+        IDM_COVER => remix(hwnd, app, crate::remix::Kind::Cover),
+        IDM_EXTEND => remix(hwnd, app, crate::remix::Kind::Extend),
+        IDM_MASHUP => remix(hwnd, app, crate::remix::Kind::Mashup),
+        IDM_WORDS => remix(hwnd, app, crate::remix::Kind::Words),
+        IDM_WHOLE => whole_song(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
             View::Trash => purge(hwnd, app),
@@ -2508,6 +2530,43 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         let _ = crate::create::ask(hwnd, &start, &["v6".into()], &app.workspaces, Some(100));
         return;
     }
+    // `remix-cover`, `remix-extend`, `remix-mashup` or `remix-words`: the
+    // Remix window for a made-up song, sending nothing.
+    if let Some(kind) = std::env::var("BLISSTUDIO_PROBE")
+        .ok()
+        .and_then(|v| v.strip_prefix("remix-").map(str::to_string))
+    {
+        use crate::remix::{Kind, Remix, Source};
+        let kind = match kind.as_str() {
+            "extend" => Kind::Extend,
+            "mashup" => Kind::Mashup,
+            "words" => Kind::Words,
+            _ => Kind::Cover,
+        };
+        let song = |id: &str, name: &str| Source {
+            id: id.into(),
+            name: name.into(),
+            duration: 150.0,
+            style: "warm jazz".into(),
+        };
+        let start = Remix {
+            kind,
+            source: song("p1", "The probe's song"),
+            keep_lyrics: true,
+            style: "warm jazz".into(),
+            ..Default::default()
+        };
+        let others = [song("p2", "Another song"), song("p3", "A third song")];
+        let _ = crate::remix::ask(
+            hwnd,
+            start,
+            &others,
+            &["v6".into()],
+            &app.workspaces,
+            Some(100),
+        );
+        return;
+    }
     let Some(id) = std::env::var("BLISSTUDIO_PROBE")
         .ok()
         .and_then(|v| v.strip_prefix("website:").map(str::to_string))
@@ -2618,6 +2677,118 @@ fn create_song(hwnd: HWND, app: &mut App) {
             "No song created. What you typed is kept for next time.",
         ),
     }
+}
+
+/// The chosen song, if it can be made into another: refused, and None, if
+/// it cannot.
+fn remix_source(hwnd: HWND, app: &mut App) -> Option<usize> {
+    let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
+        no_song(hwnd, app);
+        return None;
+    };
+    if app.view == View::Trash {
+        refused(hwnd, app, IN_TRASH);
+        return None;
+    }
+    if needs_sign_in(hwnd, app) {
+        return None;
+    }
+    let song = &app.songs[i];
+    let title = suno::title_of(song);
+    let why = match song.status.as_str() {
+        "submitted" | "queued" | "streaming" => Some(format!(
+            "{title} is still being made. Suno can make something from it once it is finished."
+        )),
+        "error" => Some(format!(
+            "Suno could not make {title}, so nothing can be made from it."
+        )),
+        _ => None,
+    };
+    if let Some(why) = why {
+        refused(hwnd, app, &why);
+        return None;
+    }
+    Some(i)
+}
+
+/// Create, Cover, Extend, Mash up or Edit with words: the Remix window for
+/// the chosen song, then the worker makes the songs.
+fn remix(hwnd: HWND, app: &mut App, kind: crate::remix::Kind) {
+    use crate::remix::{Kind, Source};
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let names = song_names(&app.songs);
+    let source = |j: usize| Source {
+        id: app.songs[j].id.clone(),
+        name: names[j].clone(),
+        duration: app.songs[j].duration,
+        style: app.songs[j].style.clone(),
+    };
+    let me = source(i);
+    // Songs it can be mashed up with: the others here that are finished.
+    let others: Vec<Source> = (0..app.songs.len())
+        .filter(|&j| {
+            j != i
+                && !trashed_playlist(&app.songs[j])
+                && !matches!(
+                    app.songs[j].status.as_str(),
+                    "submitted" | "queued" | "streaming" | "error"
+                )
+        })
+        .map(source)
+        .collect();
+    if kind == Kind::Mashup && others.is_empty() {
+        return refused(
+            hwnd,
+            app,
+            "A mashup needs a second song, from this same list. Show a list with more songs, such as My songs, then try again.",
+        );
+    }
+    let mut start = app.last_remix.carried();
+    start.kind = kind;
+    // The song's own style, to change or keep.
+    if matches!(kind, Kind::Cover | Kind::Extend) {
+        start.style = me.style.clone();
+    }
+    if kind == Kind::Cover && app.last_remix.source.id.is_empty() {
+        // The first time: the song keeps its words, as on suno.com.
+        start.keep_lyrics = true;
+    }
+    start.source = me;
+    if let View::Workspace(id, name) = &app.view {
+        start.workspace = Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            ..Group::default()
+        });
+    }
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::remix::ask(hwnd, start, &others, &models, &app.workspaces, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(r) => {
+            app.last_remix = r.clone();
+            send(app, Command::Remix { remix: Box::new(r) });
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Create, Get the whole song: an extension joined with all it continues.
+/// It is free, so nothing is asked.
+fn whole_song(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    send(app, Command::WholeSong { id, name });
 }
 
 /// New songs have been made: an earcon, what is ready, the list brought up
@@ -3034,6 +3205,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_DETAILS, "Song d&etails\tAlt+Enter"),
         (IDM_LIKE, like_words),
         (IDM_SONG_PUBLIC, public_words),
+        (-3, "Remi&x"),
         (0, ""),
         (-1, "&Add to playlist"),
         (IDM_REMOVE, "&Remove from this playlist\tDelete"),
@@ -3063,7 +3235,16 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 0 => {
                     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                 }
-                -1 | -2 if in_trash => {}
+                -3..=-1 if in_trash => {}
+                -3 => {
+                    if let Ok(sub) = CreatePopupMenu() {
+                        for (rid, words) in REMIX_ITEMS {
+                            let w = wide(words);
+                            let _ = AppendMenuW(sub, MF_STRING, rid as usize, PCWSTR(w.as_ptr()));
+                        }
+                        let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
+                    }
+                }
                 -1 | -2 => {
                     let sub = if id == -1 { playlists } else { workspaces };
                     let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
@@ -3140,6 +3321,9 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_TRASH_SONG, usable);
     enable(IDM_RESTORE, song.is_some() && signed && in_trash);
     enable(IDM_PURGE, song.is_some() && signed && in_trash);
+    for (id, _) in REMIX_ITEMS {
+        enable(id, usable);
+    }
     unsafe {
         let t = wide(song.map_or("Make p&ublic...", public_words));
         let _ = ModifyMenuW(
@@ -3520,6 +3704,7 @@ mod tests {
             "IDD_ASK DIALOGEX",
             "IDD_NAME DIALOGEX",
             "IDD_CREATE DIALOGEX",
+            "IDD_REMIX DIALOGEX",
         ] {
             let letters: Vec<char> = block(rc, start).lines().filter_map(letter).collect();
             let mut sorted = letters.clone();
@@ -3569,6 +3754,11 @@ mod tests {
             ("IDM_TRASH_SONG", IDM_TRASH_SONG),
             ("IDM_RESTORE", IDM_RESTORE),
             ("IDM_PURGE", IDM_PURGE),
+            ("IDM_COVER", IDM_COVER),
+            ("IDM_EXTEND", IDM_EXTEND),
+            ("IDM_MASHUP", IDM_MASHUP),
+            ("IDM_WORDS", IDM_WORDS),
+            ("IDM_WHOLE", IDM_WHOLE),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),
