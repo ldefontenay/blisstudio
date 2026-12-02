@@ -109,6 +109,10 @@ const WATCH: &str = r#"
     return play.apply(this, arguments);
   };
   document.addEventListener('ended', e => { if (ours(e)) { hold = true; tell(e.target, 'ended'); } }, true);
+  // The site may start a sound without play(), as an autoplaying player
+  // does: held, it is stopped as soon as it sounds (milestone 4c test: a
+  // song played on, out of reach, while the Play window still waited).
+  document.addEventListener('playing', e => { if (hold && ours(e)) { try { e.target.pause(); } catch (x) {} } }, true);
   document.addEventListener('error', e => { if (ours(e)) post({ kind: 'error' }); }, true);
   const buttons = () => [...document.querySelectorAll('button, [role=button]')];
   const loggedOut = () => buttons().some(b => /^\s*log in\s*$/i.test(b.textContent || ''));
@@ -176,6 +180,9 @@ const WATCH: &str = r#"
     audio: () => document.getElementById('active-audio-play'),
     // The Play window's Play, after the end: playing is wanted again.
     release: () => { hold = false; },
+    // The Play window has moved on or closed: nothing may sound until
+    // BlisStudio asks again.
+    stop: () => { hold = true; const a = document.getElementById('active-audio-play'); if (a) a.pause(); },
     // Makes a change Suno lets apps make only on its own pages: renames,
     // deletes or publishes a playlist, renames or deletes a workspace, as a
     // person would with the page's own menus. Says 'done', with a reason
@@ -219,32 +226,57 @@ const WATCH: &str = r#"
       };
       // A question the page may ask before deleting or publishing: its
       // button that goes ahead is pressed, as the user has already said yes.
+      const asking = words => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')]
+        .find(b => words.test(text(b)) && !/Ad personalization/.test(b.closest('[role=dialog], [role=alertdialog]').textContent));
       const confirm = async words => {
-        const b = await until(() => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')]
-          .find(b => words.test(text(b)) && !/Ad personalization/.test(b.closest('[role=dialog], [role=alertdialog]').textContent)), 2500);
+        const b = await until(() => asking(words), 2500);
         if (b) b.click();
+      };
+      // Waits for the sign that a change is made, pressing the page's
+      // question if one comes meanwhile; it may never come, and is not
+      // waited for by itself (milestone 4c test: moving to the trash was
+      // slower than renaming, as it waited for a question never asked).
+      const finish = async (words, made, ms) => {
+        let pressed = false;
+        return await until(() => {
+          if (made()) return true;
+          const b = !pressed && asking(words);
+          if (b) { pressed = true; step('question answered'); b.click(); }
+          return false;
+        }, ms);
       };
       const shown = b => !b.closest('[role=menu]');
       // The trash page's song rows: each Restore button, with the song's ID
       // from the link in its row.
-      const rowLink = b => {
+      const rowLink = (b, path) => {
+        const sel = 'a[href*="' + (path || '/song/') + '"]';
         let r = b;
-        for (let i = 0; i < 8 && r && !r.querySelector('a[href*="/song/"]'); i++) r = r.parentElement;
-        const a = r && r.querySelector('a[href*="/song/"]');
+        for (let i = 0; i < 8 && r && !r.querySelector(sel); i++) r = r.parentElement;
+        const a = r && r.querySelector(sel);
         return a ? { row: r, id: (a.getAttribute('href').match(/[0-9a-f-]{36}/) || [''])[0] } : null;
       };
       const restores = () => buttons().filter(b => /^Restore .* to library$/.test(label(b)));
-      // More rows come as the list is scrolled to its end.
-      const loadAll = async want => {
-        let seen = -1;
+      // More rows come as the list is scrolled to its end. The page may
+      // drop rows scrolled past, so `each` reads them as they go by
+      // (milestone 4c test: the songs moved there last were missing). The
+      // end is when two rounds bring nothing new.
+      const loadAll = async (want, each) => {
+        let seen = -1, still = 0;
         for (let i = 0; i < 40; i++) {
           const rs = restores();
+          if (each) each();
           if (want && rs.some(b => (rowLink(b) || {}).id === want)) return;
-          if (rs.length === seen) return;
-          seen = rs.length;
+          const last = rs.length ? (rowLink(rs[rs.length - 1]) || {}).id + rs.length : '';
+          if (last === seen) { if (++still >= 2) return; } else still = 0;
+          seen = last;
           if (rs.length) rs[rs.length - 1].scrollIntoView({ block: 'end' });
-          await wait(1200);
+          await wait(1000);
         }
+      };
+      const playlistsTab = async () => {
+        const tab = [...document.querySelectorAll('[role=tab]')].filter(e => text(e) === 'Playlists').pop();
+        if (tab) { tab.click(); await wait(2500); }
+        return tab;
       };
       const trash = async t => {
         await until(() => restores().length || /trash is empty|nothing in|no songs/i.test(document.body.innerText), 12000);
@@ -256,22 +288,38 @@ const WATCH: &str = r#"
           const gone = await until(() => !document.contains(b) || /restored/i.test(document.body.innerText), 10000);
           return done(!!gone, gone ? '' : 'unconfirmed');
         }
-        if (loggedOut()) return done(false, 'signed-out');
-        await loadAll(null);
-        const items = [];
-        for (const b of restores()) {
-          const l = rowLink(b);
-          if (!l || items.some(x => x.id === l.id)) continue;
-          const title = label(b).replace(/^Restore /, '').replace(/ to library$/, '');
-          let rest = text(l.row);
-          if (rest.startsWith(title)) rest = rest.slice(title.length);
-          const style = rest.replace(/^v\d[\w.+-]*/i, '').trim().slice(0, 200);
-          items.push({ kind: 'song', id: l.id, title, style });
+        // Deleted for good: a song's row, or a playlist's under its tab, has
+        // its own "Delete ... permanently" button.
+        if (t.kind === 'purge') {
+          const path = t.playlist ? '/playlist/' : '/song/';
+          if (t.playlist) await playlistsTab(); else await loadAll(t.id);
+          const mine = b => (rowLink(b, path) || {}).id === t.id;
+          const b = buttons().find(b => /^Delete .* permanently$/i.test(label(b)) && mine(b));
+          if (!b) {
+            const there = [...document.querySelectorAll('a[href*="' + path + '"]')].some(a => a.getAttribute('href').includes(t.id));
+            return done(false, loggedOut() ? 'signed-out' : there ? 'no-item' : 'not-in-trash');
+          }
+          b.click();
+          const gone = await finish(/^(delete|delete permanently|delete forever|permanently delete|confirm|yes)$/i,
+            () => !document.contains(b), 10000);
+          return done(!!gone, gone ? '' : 'unconfirmed');
         }
-        const tab = [...document.querySelectorAll('[role=tab]')].filter(e => text(e) === 'Playlists').pop();
-        if (tab) {
-          tab.click();
-          await wait(2500);
+        if (loggedOut()) return done(false, 'signed-out');
+        const items = [];
+        const collect = () => {
+          for (const b of restores()) {
+            const l = rowLink(b);
+            if (!l || items.some(x => x.id === l.id)) continue;
+            const title = label(b).replace(/^Restore /, '').replace(/ to library$/, '');
+            let rest = text(l.row);
+            if (rest.startsWith(title)) rest = rest.slice(title.length);
+            const style = rest.replace(/^v\d[\w.+-]*/i, '').trim().slice(0, 200);
+            items.push({ kind: 'song', id: l.id, title, style });
+          }
+        };
+        await loadAll(null, collect);
+        collect();
+        if (await playlistsTab()) {
           for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
             const id = (a.getAttribute('href').match(/[0-9a-f-]{36}/) || [''])[0];
             const name = text(a);
@@ -284,7 +332,7 @@ const WATCH: &str = r#"
       try {
         await until(() => document.readyState === 'complete', 15000);
         // The trash page: what is in it, or one song put back.
-        if (t.kind === 'list-trash' || t.kind === 'restore-song') return await trash(t);
+        if (t.kind === 'list-trash' || t.kind === 'restore-song' || t.kind === 'purge') return await trash(t);
         const workspace = t.kind === 'rename-workspace' || t.kind === 'delete-workspace';
         const more = await until(() => buttons().find(b => workspace
           ? label(b) === 'More options for ' + t.old
@@ -295,7 +343,7 @@ const WATCH: &str = r#"
           step('no menu on ' + location.pathname + ' | ' + document.title + ' | ' + innerWidth + 'x' + innerHeight + ' | log in: ' + loggedOut() + ' | labels ' + buttons().map(b => label(b) || text(b)).filter(Boolean).slice(0, 25).join(', '));
           return done(false, loggedOut() ? 'signed-out' : 'no-page');
         }
-        await wait(500);
+        await wait(300);
         press(more);
         step('menu pressed, open: ' + more.getAttribute('aria-expanded'));
         if (t.kind === 'rename-playlist') {
@@ -312,9 +360,9 @@ const WATCH: &str = r#"
         }
         if (t.kind === 'trash-song') {
           if (!await choose('Move to trash')) return done(false, 'no-item');
-          await confirm(/^(move to trash|delete|confirm|yes)$/i);
-          const said = await until(() => /moved to trash|in the trash|in trash/i.test(document.body.innerText)
-            || buttons().some(b => /^(restore|recover)/i.test(label(b) + text(b))), 10000);
+          const said = await finish(/^(move to trash|delete|confirm|yes)$/i,
+            () => /moved to trash|in the trash|in trash/i.test(document.body.innerText)
+              || buttons().some(b => /^(restore|recover)/i.test(label(b) + text(b))), 10000);
           return done(!!said, said ? '' : 'unconfirmed');
         }
         if (t.kind === 'recover-playlist') {
@@ -324,8 +372,8 @@ const WATCH: &str = r#"
         }
         if (t.kind === 'delete-playlist') {
           if (!await choose('Delete playlist')) return done(false, 'no-item');
-          await confirm(/^(delete|delete playlist|move to trash|confirm|yes)$/i);
-          const said = await until(() => /moved to trash/i.test(document.body.innerText), 10000);
+          const said = await finish(/^(delete|delete playlist|move to trash|confirm|yes)$/i,
+            () => /moved to trash/i.test(document.body.innerText), 10000);
           return done(!!said, said ? '' : 'unconfirmed');
         }
         // The menu's Make public item says so whatever the playlist is, so
@@ -456,6 +504,11 @@ pub enum Task {
     RecoverPlaylist {
         id: String,
     },
+    /// Deletes a song, or a playlist, in the trash for good.
+    Purge {
+        id: String,
+        playlist: bool,
+    },
 }
 
 impl Task {
@@ -468,7 +521,8 @@ impl Task {
             | Task::DeleteWorkspace { id, .. }
             | Task::TrashSong { id }
             | Task::RestoreSong { id }
-            | Task::RecoverPlaylist { id } => id,
+            | Task::RecoverPlaylist { id }
+            | Task::Purge { id, .. } => id,
             Task::ListTrash => "trash",
         }
     }
@@ -480,7 +534,9 @@ impl Task {
                 format!("https://suno.com/create?wid={id}")
             }
             Task::TrashSong { id } => format!("https://suno.com/song/{id}"),
-            Task::ListTrash | Task::RestoreSong { .. } => "https://suno.com/me/trash".into(),
+            Task::ListTrash | Task::RestoreSong { .. } | Task::Purge { .. } => {
+                "https://suno.com/me/trash".into()
+            }
             _ => format!("https://suno.com/playlist/{}", self.id()),
         }
     }
@@ -506,6 +562,9 @@ impl Task {
             Task::ListTrash => serde_json::json!({ "kind": "list-trash" }),
             Task::RestoreSong { id } => serde_json::json!({ "kind": "restore-song", "id": id }),
             Task::RecoverPlaylist { .. } => serde_json::json!({ "kind": "recover-playlist" }),
+            Task::Purge { id, playlist } => {
+                serde_json::json!({ "kind": "purge", "id": id, "playlist": playlist })
+            }
         };
         format!("window.__blisstudio && window.__blisstudio.act({spec})")
     }
@@ -997,6 +1056,8 @@ fn heard(text: &str) {
                 if kind == "ended" || (was_near_end && !playing && at < 1.0) {
                     s.ended = true;
                     s.want_playing = false;
+                    // Its "ended" may not have come: held all the same.
+                    run(&view, "window.__blisstudio && window.__blisstudio.stop();");
                 }
                 s.at = at;
                 if secs > 0.0 {
@@ -1392,8 +1453,15 @@ impl WebPlayer {
 impl Drop for WebPlayer {
     /// The song stops when the Play window moves on or closes.
     fn drop(&mut self) {
-        self.tell("a.pause();");
+        // Whether or not it had started: the page must not go on playing
+        // by itself, out of the Play window's reach.
         with(|b| {
+            if b.song.is_some() {
+                run(
+                    &b.view,
+                    "window.__blisstudio && window.__blisstudio.stop();",
+                );
+            }
             if b.doing == Doing::Playing {
                 b.doing = Doing::Nothing;
             }

@@ -19,15 +19,15 @@ SECTION 1: THE NEXT SONG AT THE END
    Expected: the next song in your list plays, with its own title said.
    No song from outside your library.
 
-ANSWER:
+ANSWER: Ok.
 
 2. Turn off Options, Play the next song at the end. Play a song near its
    end again. Expected: when it ends, nothing plays after it. Turn the
    option back on if you like it on.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: Small bug, happened only twice since we started developping this app. In the player, a song ends and the next one loads and starts playing, but the player window thinks its still waiting. This persists indefffinitly while the song plays. The only way to stop playback is to quit the player window and to start playing a new song, then quit the new song.
 
 
 SECTION 2: MOVING SONGS TO THE TRASH
@@ -40,22 +40,22 @@ SECTION 2: MOVING SONGS TO THE TRASH
    seconds a sound and "Moved ... to the trash." The song leaves the
    list, and the next song is chosen.
 
-ANSWER:
+ANSWER: Ok. Slower than renaming. Why is this, and can it be made faster?
 
 4. Do it again on two more songs quickly, one after the other, without
    waiting. Expected: the second says "Waiting for the change under way
    to finish. Then: Moving ...", and each is said when done.
 
-ANSWER:
+ ANSWER:Ok.
 
 5. Choose a playlist in the Show tree, then a song in it, and press
    Delete. Expected: as before, it is taken out of the playlist only, and
    stays in your library. (Add it back afterwards if you like, with Song,
    Add to playlist.)
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No, only the longer time expected taken to move songs to the trash.
 
 
 SECTION 3: PUBLISHING A SONG
@@ -66,7 +66,7 @@ SECTION 3: PUBLISHING A SONG
    Choose Publish. Expected: "... is now public: anyone can find it on
    your profile and in search." Its line in the list now ends "public".
 
-ANSWER:
+ANSWER: Ok, very quick.
 
 7. Open the Song menu again. Expected: "Make private". Choose it.
    Expected: no question, and "... is now private." "public" leaves its
@@ -74,7 +74,7 @@ ANSWER:
 
 ANSWER:
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 4: THE TRASH
@@ -85,7 +85,7 @@ SECTION 4: THE TRASH
    4 are among them, and BlisStudio Test (or BlisStudio Renamed) reads
    "a playlist".
 
-ANSWER:
+ANSWER: Ok
 
 9. Choose a song you moved there in step 3 or 4. Press Shift+F10.
    Expected: Play, Song details, Restore from the trash, Open on
@@ -93,22 +93,22 @@ ANSWER:
    Expected: "Restoring ...", then "Restored ... to your library." It
    leaves the Trash list. Restore any others from step 4 you want back.
 
-ANSWER:
+ANSWER: Ok, worked quite quickly.
 
 10. Choose the playlist in the Trash, and choose Song, Restore from the
     trash. Expected: "Restored the playlist ...", and it is back in the
     Playlists branch of the Show tree. (Then delete it again from the
     tree if you don't want it, as in the last test.)
 
-ANSWER:
+ANSWER: Ok
 
 11. While in the Trash, open the Song menu. Expected: Download, Like,
     Make public, Move to trash and the playlist and workspace items are
     greyed out.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: The most recently deleted items did not show up in the trash list. This may have to do with how the internal browser loads things? 
 
 
 SECTION 5: THE GUIDE
@@ -117,9 +117,9 @@ SECTION 5: THE GUIDE
     and Delete in the keys table now says what it does where. Does it
     read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: Very happy with this so far.

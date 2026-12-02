@@ -27,6 +27,7 @@
 
 use std::cell::Cell;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -63,6 +64,8 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
 
 /// The timer that quietens the window's opening, how often, and how many times.
 const HUSH_TIMER: usize = 77;
+/// How long a song's sound may take to come from Suno before it is given up.
+const COMING_LIMIT: Duration = Duration::from_secs(45);
 const HUSH_MS: u32 = 220;
 const HUSHES: u32 = 4;
 
@@ -202,6 +205,9 @@ struct State<'a, 'b> {
     /// been asked for already for this song.
     resume: Option<f64>,
     renewed: bool,
+    /// When the sound being fetched was first waited for: Suno may never
+    /// answer, and the window must not wait for ever.
+    coming: Option<Instant>,
 }
 
 thread_local! {
@@ -251,6 +257,7 @@ pub fn show(owner: HWND, listen: &mut Listen) {
         hushed: 0,
         resume: None,
         renewed: false,
+        coming: None,
     };
     unsafe {
         let hook = SetWindowsHookExW(WH_MSGFILTER, Some(keys), None, GetCurrentThreadId()).ok();
@@ -519,6 +526,19 @@ fn tick(hwnd: HWND, s: &mut State) {
         },
         Source::Ready(_) | Source::Website(_) => None,
     };
+    let still_coming = came.is_none() && matches!(s.listen.track.source, Source::Coming(_));
+    if !still_coming {
+        s.coming = None;
+    } else if s.coming.get_or_insert_with(Instant::now).elapsed() > COMING_LIMIT {
+        s.coming = None;
+        s.listen.track.source = Source::Ready(String::new());
+        failed(
+            hwnd,
+            s,
+            "Suno took too long to send it. Check your internet connection, then try again.",
+        );
+        return;
+    }
     match came {
         Some(Ok(address)) => {
             s.listen.track.source = Source::Ready(address);

@@ -1,0 +1,87 @@
+BlisStudio milestone 4d test: the stuck Play window, a quicker trash, Delete permanently
+
+A test of the changes from your last answers. See log entry 11.
+
+Nothing in this test spends a credit. Step 7 deletes one song for good:
+choose one you are sure you don't want.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: PLAYING ON
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Play songs one after another as you usually do, with Play the next
+   song at the end on, letting a few run to their end. Include a song that
+   is not downloaded, and one followed by a song you downloaded once.
+   Expected: each next song plays with its own title said, and the Play
+   window shows where it is, never "Waiting" while a song sounds.
+
+ANSWER:
+
+2. Close the Play window while a streamed song plays.
+   Expected: the sound stops, and nothing starts again by itself.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: THE TRASH
+
+3. In My songs, choose a song you don't want, press Delete, then Enter.
+   Expected: "Moved ... to the trash." sooner than in the last test.
+
+ANSWER:
+
+4. In the Show tree, go to Trash, and wait.
+   Expected: "Trash: ... songs", with the song from step 3 among them,
+   and those you moved there most recently. Are any missing that you
+   expected?
+
+ANSWER:
+
+5. Choose the song from step 3, and press Delete.
+   Expected: "Delete ... permanently? It cannot be restored afterwards.",
+   with Keep it as the default. Press Enter.
+   Expected: "... stays in the trash." Nothing is deleted.
+
+ANSWER:
+
+6. Open the Song menu, still in the Trash. Expected: "Delete
+   permanently..." is there, after "Restore from the trash". Press Escape.
+
+ANSWER:
+
+7. Choose a song in the Trash that you are sure you don't want. Press
+   Delete, then choose Delete permanently (Alt+D).
+   Expected: "Deleting ... permanently, on suno.com.", then a sound and
+   "Deleted ... permanently." It leaves the list. On suno.com, it is no
+   longer in the trash.
+
+ANSWER:
+
+8. Only if you have a playlist in the trash you don't want: choose it,
+   and do the same. Expected: "Deleted the playlist ... permanently", or
+   a message saying suno.com offered no Delete permanently for it.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: LEFT OVER FROM THE LAST TEST
+
+9. In My songs, choose a song that is public (its line ends "public").
+   Open the Song menu. Expected: "Make private". Choose it.
+   Expected: no question, and "... is now private." "public" leaves its
+   line.
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

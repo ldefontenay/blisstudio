@@ -2,6 +2,93 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 11 — Your milestone 4c answers: the stuck Play window, a quicker trash, Delete permanently (2026-12-02)
+
+Thank you for the answers in `test-milestone-4c.txt` and entry 10. Everything here is on the
+`phase-2` branch. The test is `test-milestone-4d.txt`.
+
+### The Play window stuck on "waiting" (section 1)
+
+You said: "a song ends and the next one loads and starts playing, but the player window thinks
+its still waiting." I believe this is what happened:
+
+- The next song in your list was one downloaded once, but whose file is not in your download
+  folder. BlisStudio asks Suno for a fresh link to it, and shows "Waiting for ... from Suno"
+  until the link comes. If Suno never answered, it waited for ever.
+- Meanwhile, the song you heard was not BlisStudio's at all. When a streamed song ends,
+  suno.com's own player goes on to a song of its own. The fix from entry 10 held it back in most
+  cases, but not when the page started the sound another way, or when the end was noticed without
+  the page saying so. And since BlisStudio thought nothing was playing, closing the window could
+  not stop it. Playing another song through suno.com did, which is why that was the only way out.
+
+Now:
+
+- When the Play window moves on or closes, suno.com's page is told to stay silent, whether or not
+  the song had started. If the page starts a sound by itself anyway, it is stopped as it begins.
+- A song whose link has not come after 45 seconds says "could not be played: Suno took too long
+  to send it", and Page Down goes on to the next.
+
+I played one of my 30-second probe songs to its end through suno.com: the page loaded a song of
+its own, and it stayed silent. I could not make the stuck case happen on purpose. So please watch
+for it, as before.
+
+### Moving to the trash, and why it was slower (section 2)
+
+There were two reasons:
+
+- Renaming works on a page BlisStudio has open already, while moving a song to the trash opens
+  that song's page on suno.com first. Loading a page takes a second or two, and that cannot be
+  avoided.
+- After choosing Move to trash, BlisStudio waited two and a half seconds in case suno.com asked
+  "are you sure?". It never does for songs. Now BlisStudio presses the question if it comes, but
+  carries on as soon as the song is in the trash.
+
+I timed it on a probe song: under 4 seconds once the page is in, about 2.5 seconds quicker than
+before. Restoring it took under 4 seconds. The probe song is back in your library.
+
+### Songs missing from the Trash list (section 4)
+
+suno.com's trash page shows its rows a screenful at a time, and seems to drop the ones scrolled
+past. BlisStudio read the rows only at the end, so the first ones (likely the newest) had gone.
+It also stopped scrolling too soon if the next screenful was slow to come.
+
+Now it reads the rows as it scrolls, and stops only when two rounds bring nothing new. Before, it
+found 23 songs. Now it finds 61, which I take to be all of them.
+
+If a song you have just moved to the trash is still missing, F5 fetches the trash again: suno.com
+itself may take a moment to list it.
+
+### Delete permanently (Q2)
+
+You said: "Offer it. The aim is to get as close to parity as possible with the web app."
+
+**Song, Delete permanently...**, or **Delete** in the Trash, deletes the chosen song for good.
+It asks first, with Keep it as the default, since it cannot be undone. It uses the "Delete ...
+permanently" button on each row of suno.com's trash page. For a playlist in the trash,
+BlisStudio looks for the same button under the trash page's Playlists tab. If suno.com offers
+none there, BlisStudio says so, and the playlist can be deleted on suno.com itself.
+
+**Untested.** It cannot be tried without losing something for good, so I have not pressed it on
+any of your songs. Your step 7 in the test tries it on one song you are sure you don't want.
+
+### Step 7 of the last test
+
+You left step 7 (Make private) blank. It is in the new test again, in case you missed it.
+
+### Checked
+
+- 48 automatic tests pass. Clippy finds nothing.
+- Tried against Suno, from a copy of BlisStudio's browser folder, made while BlisStudio was
+  closed and deleted afterwards:
+  - listing the trash;
+  - moving a probe song to the trash, then restoring it;
+  - a song played to its end.
+- No credits were spent.
+
+### Questions
+
+None this time.
+
 ## Entry 10 — Your milestone 4b answers: songs in the trash, publishing, the Trash (2026-12-01)
 
 Thank you for the answers in `test-milestone-4b.txt` and entry 9. Everything here is on the
@@ -88,12 +175,12 @@ Q1. When you move a song to the trash, the question has Move to trash as its def
 does it. Would you rather have no question at all for songs, since the trash can always restore
 them? Or keep it?
 
-ANSWER:
+ANSWER: Leave as is for now.
 
 Q2. suno.com has "Delete permanently" in the trash too. Shall BlisStudio offer it, with a question
 first? Or leave permanent deleting to suno.com?
 
-ANSWER:
+ANSWER: Offer it. The aim is to get as close to parity as possible with the web app, avoiding a blind user having to engage with it as much as possible.
 
 ## Entry 9 — The Show tree, the Library menu, and your Create answers (2026-11-30)
 

@@ -54,6 +54,11 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   Delete on a song trashes it (in a playlist it still removes it); page tasks queue; the Trash
   (View::Trash, last in the tree) is read from suno.com/me/trash, with Restore. Probe kinds also
   `trash`, `trash-song`, `restore-song`. suno.com now offers only v6, v6-wild and v6-mini.
+- Then (log entry 11, `test-milestone-4d.txt`): a dropped WebPlayer tells the page to stay silent
+  (`__blisstudio.stop()`, and a `playing` listener stops sounds started without play()); a link
+  not come in 45 s fails (`COMING_LIMIT`); page questions are raced with success (`finish`), so
+  trashing is quicker; the trash list is read while scrolling (rows scrolled past are dropped);
+  Delete permanently (`Task::Purge`, IDM_PURGE, Delete in the Trash) is untested, as it is final.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

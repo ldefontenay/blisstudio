@@ -67,6 +67,7 @@ const IDM_PUBLIC: i32 = 2062;
 const IDM_SONG_PUBLIC: i32 = 2063;
 const IDM_TRASH_SONG: i32 = 2064;
 const IDM_RESTORE: i32 = 2065;
+const IDM_PURGE: i32 = 2067;
 /// Delete on a song: out of the playlist shown, or else to the trash. Not
 /// in any menu.
 const IDM_DELETE_KEY: i32 = 2066;
@@ -1426,13 +1427,10 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_SONG_PUBLIC => publish_song(hwnd, app),
         IDM_TRASH_SONG => trash_song(hwnd, app),
         IDM_RESTORE => restore(hwnd, app),
+        IDM_PURGE => purge(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
-            View::Trash => refused(
-                hwnd,
-                app,
-                "This is the trash. Song, Restore from the trash, puts a song back.",
-            ),
+            View::Trash => purge(hwnd, app),
             _ => trash_song(hwnd, app),
         },
         IDM_RENAME_GROUP => rename_group(hwnd, app),
@@ -1746,6 +1744,9 @@ fn noun(task: &Task) -> &'static str {
     match task {
         Task::RenameWorkspace { .. } | Task::DeleteWorkspace { .. } => "workspace",
         Task::TrashSong { .. } | Task::RestoreSong { .. } | Task::ListTrash => "song",
+        Task::Purge {
+            playlist: false, ..
+        } => "song",
         _ => "playlist",
     }
 }
@@ -1777,6 +1778,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             Task::RestoreSong { .. } | Task::RecoverPlaylist { .. } => {
                 format!("Could not restore {}.", g.name)
             }
+            Task::Purge { .. } => format!("Could not delete {} permanently.", g.name),
         };
         let reason = match why.as_str() {
             "offline" => "suno.com could not be reached. Check your internet connection, then try again.".to_string(),
@@ -1784,6 +1786,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "no-page" | "too-long" => "suno.com did not show its page in time. Try again in a moment.".to_string(),
             "not-in-trash" => "suno.com's trash no longer holds it. F5 fetches the trash again.".to_string(),
             "no-item" if matches!(task, Task::TrashSong { .. }) => "suno.com offered no Move to trash for it. Only your own songs can be moved to the trash.".to_string(),
+            "no-item" if matches!(task, Task::Purge { .. }) => "suno.com's trash page offered no Delete permanently for it. It can be deleted on suno.com itself; Song, Open on suno.com, opens its page.".to_string(),
             _ => format!("suno.com's page did not do what BlisStudio expected, so the change may not have been made. Suno may have changed its site. F5 shows how things are now, and the {what} can be changed on suno.com itself."),
         };
         if task == Task::ListTrash {
@@ -1862,6 +1865,15 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
         Task::RecoverPlaylist { id } => {
             remove_row(hwnd, app, id);
             format!("Restored the playlist {}.", g.name)
+        }
+        Task::Purge { id, playlist } => {
+            groups = false;
+            remove_row(hwnd, app, id);
+            if *playlist {
+                format!("Deleted the playlist {} permanently.", g.name)
+            } else {
+                format!("Deleted {} permanently.", g.name)
+            }
         }
         Task::ListTrash => {
             trash_arrived(hwnd, app, &found);
@@ -2077,6 +2089,56 @@ fn restore(hwnd: HWND, app: &mut App) {
         ..Group::default()
     };
     act(hwnd, app, task, &doing, g);
+}
+
+/// Deletes the chosen song or playlist in the trash for good, after asking,
+/// with Keep it as the default.
+fn purge(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if app.view != View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "Only what is in the trash can be deleted permanently. Song, Move to trash, puts a song there first.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let title = suno::title_of(&song);
+    let playlist = trashed_playlist(&song);
+    let what = if playlist {
+        format!("the playlist {title}")
+    } else {
+        title.clone()
+    };
+    if !message::ask(
+        hwnd,
+        &format!("Delete {what} permanently? It cannot be restored afterwards."),
+        "&Delete permanently",
+        "&Keep it",
+        false,
+    ) {
+        return say(hwnd, &format!("{title} stays in the trash."));
+    }
+    let doing = format!("Deleting {what} permanently, on suno.com.");
+    let g = Group {
+        id: song.id.clone(),
+        name: title,
+        ..Group::default()
+    };
+    act(
+        hwnd,
+        app,
+        Task::Purge {
+            id: song.id,
+            playlist,
+        },
+        &doing,
+        g,
+    );
 }
 
 /// The Show tree's context menu: the Library items, for the playlist or
@@ -2967,6 +3029,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_OUT_OF_WORKSPACE, "&Take out of this workspace"),
         (IDM_TRASH_SONG, "Move to tras&h...\tDelete"),
         (IDM_RESTORE, "Re&store from the trash"),
+        (IDM_PURGE, "Delete per&manently...\tDelete"),
         (0, ""),
         (IDM_OPEN_PAGE, "&Open on suno.com"),
         (IDM_COPY_LINK, "&Copy link"),
@@ -2999,8 +3062,8 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 IDM_OUT_OF_WORKSPACE if !in_workspace => {}
                 // In the trash, a song can be heard and restored; a
                 // playlist there can only be restored.
-                IDM_RESTORE if !in_trash => {}
-                IDM_RESTORE => {
+                IDM_RESTORE | IDM_PURGE if !in_trash => {}
+                IDM_RESTORE | IDM_PURGE => {
                     let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
                 }
                 IDM_PLAY | IDM_DETAILS | IDM_OPEN_PAGE | IDM_COPY_LINK
@@ -3064,6 +3127,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_NEW_WORKSPACE, usable);
     enable(IDM_TRASH_SONG, usable);
     enable(IDM_RESTORE, song.is_some() && signed && in_trash);
+    enable(IDM_PURGE, song.is_some() && signed && in_trash);
     unsafe {
         let t = wide(song.map_or("Make p&ublic...", public_words));
         let _ = ModifyMenuW(
@@ -3492,6 +3556,7 @@ mod tests {
             ("IDM_SONG_PUBLIC", IDM_SONG_PUBLIC),
             ("IDM_TRASH_SONG", IDM_TRASH_SONG),
             ("IDM_RESTORE", IDM_RESTORE),
+            ("IDM_PURGE", IDM_PURGE),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),

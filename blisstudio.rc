@@ -125,6 +125,7 @@ END
 #define IDM_SONG_PUBLIC     2063
 #define IDM_TRASH_SONG      2064
 #define IDM_RESTORE         2065
+#define IDM_PURGE           2067
 #define IDM_CREDITS         2020
 #define IDM_MORE_CREDITS    2021
 #define IDM_REFRESH         2030
@@ -199,6 +200,7 @@ BEGIN
         MENUITEM "&Take out of this workspace", IDM_OUT_OF_WORKSPACE
         MENUITEM "Move to tras&h...\tDelete", IDM_TRASH_SONG
         MENUITEM "Re&store from the trash", IDM_RESTORE
+        MENUITEM "Delete per&manently...\tDelete", IDM_PURGE
         MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
