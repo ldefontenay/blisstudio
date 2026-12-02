@@ -1,0 +1,47 @@
+BlisStudio milestone 4e test: Delete permanently again, and the trash
+
+A test of the changes from your last answers. See log entry 12.
+
+Nothing in this test spends a credit. Step 2 deletes Captain Underpants
+for good, as you chose last time.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE TRASH
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In the Show tree, go to Trash, and wait.
+   Expected: "Trash: 62 songs and 1 playlist" (or however many are there
+   now), a little sooner than last time.
+
+ANSWER:
+
+2. Choose Captain Underpants. Press Delete, then choose Delete
+   permanently (Alt+D).
+   Expected: "Deleting Captain Underpants permanently, on suno.com.",
+   then a sound and "Deleted Captain Underpants permanently." It leaves
+   the list. If it fails instead, please copy the whole message here: it
+   now says what suno.com asked.
+
+ANSWER:
+
+3. Press F5. Expected: the trash is fetched again, and Captain
+   Underpants is not in it.
+
+ANSWER:
+
+4. Choose the playlist BlisStudio Renamed, and press Delete.
+   Expected, at once: "suno.com cannot delete a playlist permanently, only
+   songs. BlisStudio Renamed stays in the trash, ..."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

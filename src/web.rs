@@ -260,22 +260,34 @@ const WATCH: &str = r#"
       // drop rows scrolled past, so `each` reads them as they go by
       // (milestone 4c test: the songs moved there last were missing). The
       // end is when two rounds bring nothing new.
+      //
+      // It moves a screenful at a time, so that no row is skipped, and goes
+      // on as soon as the rows change rather than after a fixed wait
+      // (milestone 4d test: "the trash loading quite slowly"). suno.com
+      // fetches 20 at a time; the end is when, at the bottom, nothing new
+      // comes for two and a half seconds. Read slowly for a minute, the trash held no
+      // more than this finds.
       const loadAll = async (want, each) => {
-        let seen = -1, still = 0;
-        for (let i = 0; i < 40; i++) {
+        const key = () => { const rs = restores(); return rs.length ? (rowLink(rs[rs.length - 1]) || {}).id + ':' + rs.length : ''; };
+        for (let i = 0; i < 80; i++) {
           const rs = restores();
           if (each) each();
           if (want && rs.some(b => (rowLink(b) || {}).id === want)) return;
-          const last = rs.length ? (rowLink(rs[rs.length - 1]) || {}).id + rs.length : '';
-          if (last === seen) { if (++still >= 2) return; } else still = 0;
-          seen = last;
-          if (rs.length) rs[rs.length - 1].scrollIntoView({ block: 'end' });
-          await wait(1000);
+          if (!rs.length) return;
+          const before = key();
+          rs[rs.length - 1].scrollIntoView({ block: 'end' });
+          if (await until(() => key() !== before, 2500)) await wait(100);
+          else return;
         }
       };
       const playlistsTab = async () => {
         const tab = [...document.querySelectorAll('[role=tab]')].filter(e => text(e) === 'Playlists').pop();
-        if (tab) { tab.click(); await wait(2500); }
+        if (tab) {
+          const had = new Set([...document.querySelectorAll('a[href*="/playlist/"]')]);
+          tab.click();
+          await until(() => [...document.querySelectorAll('a[href*="/playlist/"]')].some(a => !had.has(a) && text(a)), 2500);
+          await wait(300);
+        }
         return tab;
       };
       const trash = async t => {
@@ -299,10 +311,31 @@ const WATCH: &str = r#"
             const there = [...document.querySelectorAll('a[href*="' + path + '"]')].some(a => a.getAttribute('href').includes(t.id));
             return done(false, loggedOut() ? 'signed-out' : there ? 'no-item' : 'not-in-trash');
           }
-          b.click();
-          const gone = await finish(/^(delete|delete permanently|delete forever|permanently delete|confirm|yes)$/i,
-            () => !document.contains(b), 10000);
-          return done(!!gone, gone ? '' : 'unconfirmed');
+          press(b);
+          step('pressed ' + label(b));
+          // The row going is the sign it is done. A question may come
+          // first: its button that goes ahead is pressed, whatever its
+          // words, as the user has already said yes. What it said is kept,
+          // to be told if it did not work (milestone 4d test: it did not).
+          const row = (rowLink(b) || {}).row;
+          const stillThere = () => buttons().some(x => /^Delete .* permanently$/i.test(label(x)) && mine(x));
+          let seen = '', answered = false;
+          const gone = await until(() => {
+            if (!document.contains(b) && (!row || !document.contains(row)) && !stillThere()) return true;
+            const d = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')]
+              .filter(d => !/Ad personalization/.test(d.textContent || ''))
+              .pop();
+            if (d) {
+              seen = (d.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+              const go = [...d.querySelectorAll('button')]
+                .filter(x => !/cancel|keep|close|not now|^no\b|back/i.test(text(x) + ' ' + label(x)))
+                .find(x => /delete|remove|confirm|yes|continue|ok/i.test(text(x) + ' ' + label(x)));
+              if (go && !answered) { answered = true; step('answered: ' + seen); press(go); }
+            }
+            return false;
+          }, 12000);
+          if (gone) return done(true, '');
+          return done(false, seen ? 'asked:' + seen : 'unconfirmed');
         }
         if (loggedOut()) return done(false, 'signed-out');
         const items = [];

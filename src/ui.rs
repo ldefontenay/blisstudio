@@ -1786,6 +1786,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "no-page" | "too-long" => "suno.com did not show its page in time. Try again in a moment.".to_string(),
             "not-in-trash" => "suno.com's trash no longer holds it. F5 fetches the trash again.".to_string(),
             "no-item" if matches!(task, Task::TrashSong { .. }) => "suno.com offered no Move to trash for it. Only your own songs can be moved to the trash.".to_string(),
+            w if w.starts_with("asked:") => format!("suno.com asked: \"{}\". BlisStudio answered it, but the song did not leave the trash. F5 shows how things are now.", &w[6..]),
             "no-item" if matches!(task, Task::Purge { .. }) => "suno.com's trash page offered no Delete permanently for it. It can be deleted on suno.com itself; Song, Open on suno.com, opens its page.".to_string(),
             _ => format!("suno.com's page did not do what BlisStudio expected, so the change may not have been made. Suno may have changed its site. F5 shows how things are now, and the {what} can be changed on suno.com itself."),
         };
@@ -2109,6 +2110,17 @@ fn purge(hwnd: HWND, app: &mut App) {
     }
     let title = suno::title_of(&song);
     let playlist = trashed_playlist(&song);
+    if playlist {
+        // Its trash page has no Delete permanently for playlists, and its
+        // menu offers only Recover playlist (milestone 4d test).
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "suno.com cannot delete a playlist permanently, only songs. {title} stays in the trash, where Song, Restore from the trash, can put it back."
+            ),
+        );
+    }
     let what = if playlist {
         format!("the playlist {title}")
     } else {

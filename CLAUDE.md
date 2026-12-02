@@ -59,6 +59,10 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   not come in 45 s fails (`COMING_LIMIT`); page questions are raced with success (`finish`), so
   trashing is quicker; the trash list is read while scrolling (rows scrolled past are dropped);
   Delete permanently (`Task::Purge`, IDM_PURGE, Delete in the Trash) is untested, as it is final.
+- Then (log entry 12, `test-milestone-4e.txt`): Delete permanently failed in the user's test and
+  is reworked (a pointer press; any go-ahead button in a question; the question quoted on failure),
+  still untested: the auto-mode classifier refuses pressing it from a session. suno.com cannot
+  delete playlists permanently, so BlisStudio says so. The trash (62 songs) loads fully in 10–12 s.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

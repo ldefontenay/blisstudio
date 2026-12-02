@@ -2,6 +2,80 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 12 — Your milestone 4d answers: Delete permanently, and the whole trash, faster (2026-12-02)
+
+Thank you for the answers in `test-milestone-4d.txt`. I'm glad the Play window and moving songs to
+the trash now behave. Everything here is on the `phase-2` branch. The test is
+`test-milestone-4e.txt`.
+
+### Delete permanently did not work (your step 7)
+
+Captain Underpants is still in the trash: nothing was deleted. I looked at the trash page, without
+pressing anything. Each song's row has its own button, "Delete Captain Underpants permanently", as
+BlisStudio expected. What happens after that button is pressed, I could not see. My own tools
+refused to let me press it, as it deletes something for good, and I did not try to get round that.
+
+So I made BlisStudio's own step sturdier:
+
+- It presses the button as a person's mouse would, as it does with suno.com's menus, rather than
+  with a plain click.
+- If suno.com then asks a question, BlisStudio presses its button that goes ahead, whatever its
+  words (not Cancel or Keep). Before, it only knew a few words, such as "Delete" and "Confirm".
+- It waits for the song's row to go, up to 12 seconds.
+- If it still fails, the message now quotes what suno.com asked. If that happens, please copy the
+  message into your answer, so I can see what the page wants.
+
+**Still untested**, for the same reason. Your step 2 tries it on Captain Underpants again.
+
+### Playlists cannot be deleted permanently (your step 8)
+
+suno.com has no way to do it, as far as I can find:
+
+- the trash page's Playlists tab has no buttons on its rows;
+- the playlist's own menu, in the trash, offers Add songs, Edit playlist details, Create visual,
+  Share, Make public and Recover playlist, and nothing else. I opened it without choosing anything.
+
+So for a playlist, Delete permanently now says straight away that suno.com cannot do it, and that
+the playlist stays in the trash.
+
+### The whole trash, and faster
+
+You suspected the trash might hold more than BlisStudio shows. I checked:
+
+- I read the trash page slowly myself, giving it nearly a minute to load more. It held 62 songs,
+  the same 62 that BlisStudio lists. So the whole trash does load.
+- The page shows only about 15 to 24 rows at a time, and fetches 20 more as it is scrolled. That is
+  why the earlier version lost some.
+
+It is quicker now: BlisStudio scrolls on as soon as new rows appear, rather than waiting a whole
+second each time. The end is when nothing new comes for two and a half seconds. The Playlists tab
+no longer waits a fixed two and a half seconds either.
+
+Your trash took 14 to 16 seconds; it now takes 10 to 12. Most of what is left is suno.com loading its page and
+fetching each batch of 20. It cannot go much faster without asking Suno's servers for the list
+directly, which I would not do without asking you, since it goes beyond using suno.com's pages.
+
+### Tried against Suno
+
+From a copy of BlisStudio's browser folder, made while BlisStudio was closed and deleted afterwards:
+
+- listing the trash, three times: 62 songs and 1 playlist each time;
+- moving my probe song to the trash, then restoring it: about 3 and 4 seconds. It is back in your
+  library.
+
+No credits were spent. 48 automatic tests pass, and Clippy finds nothing.
+
+### Questions
+
+Q1. The trash list could come in a second or two, rather than ten, if BlisStudio asked Suno's
+servers for it in the way suno.com's own page does, from inside the internal browser. It would
+still be your sign-in in BlisStudio's browser, and nothing copied from your own browser. But it is
+a step beyond pressing suno.com's buttons, and Suno could change it without warning. When it
+changed, BlisStudio would fall back to reading the page. Would you like me to look into it, or
+keep reading the page?
+
+ANSWER:
+
 ## Entry 11 — Your milestone 4c answers: the stuck Play window, a quicker trash, Delete permanently (2026-12-02)
 
 Thank you for the answers in `test-milestone-4c.txt` and entry 10. Everything here is on the
