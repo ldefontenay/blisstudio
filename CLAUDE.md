@@ -63,6 +63,12 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   is reworked (a pointer press; any go-ahead button in a question; the question quoted on failure),
   still untested: the auto-mode classifier refuses pressing it from a session. suno.com cannot
   delete playlists permanently, so BlisStudio says so. The trash (62 songs) loads fully in 10–12 s.
+- Then (log entry 13, `test-milestone-4f.txt`): WATCH wraps the page's `fetch` and reads the
+  replies suno.com's trash page is sent (`/a/api/clips/trashed_v2`, 20 at a time; no
+  `next_cursor` is the end; `num_total_results` is wrong, 0) and `/a/api/playlist/me?show_trashed`;
+  rows are still read, and alone if nothing is heard. 61 songs in ~7 s. BlisStudio never takes
+  the page's token out or makes requests of its own: the classifier refused that, rightly.
+  Cancelled navigations are ignored, and an act waits past the warming page (`same_page`).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

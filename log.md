@@ -2,6 +2,66 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 13 — Your milestone 4e answers: the trash in 7 seconds, and the error after starting (2026-12-02)
+
+Thank you for the answers in `test-milestone-4e.txt` and entry 12. Delete permanently worked, and
+Captain Underpants is gone. Everything here is on the `phase-2` branch. The test is
+`test-milestone-4f.txt`.
+
+### "Could not fetch the trash" just after starting (your step 1)
+
+You guessed right: the browser wasn't ready. As BlisStudio starts, its internal browser opens
+suno.com out of sight, so that songs start quickly. Choosing Trash straight away sent it to the
+trash page before that first page had finished. The first page was abandoned, and BlisStudio took
+"abandoned" for "could not be reached". The first page could also finish loading after the
+trash was asked for, and BlisStudio would then have looked for the trash on the wrong page.
+
+Now an abandoned page is not taken for a failure, and BlisStudio waits for the change's own page.
+I could not make it happen on purpose, as it depends on timing. Your step 1 tries it.
+
+### The trash, faster (Q1)
+
+You said: "Please look into it, with reading the page as done now as a backup."
+
+I found how suno.com's trash page gets its list. It asks suno.com for 20 songs at a time, and each
+reply says whether there are more.
+
+My first thought was for BlisStudio to ask for the whole list itself, in one go. That would need
+the sign-in key that suno.com's page keeps. My own tools refused to let me use it, and on
+reflection they were right: it is your sign-in, and BlisStudio has no business taking it out of
+the page.
+
+So BlisStudio does something gentler. It listens to the replies the trash page is sent anyway, as
+it scrolls. It asks Suno for nothing the page does not ask for itself, and the sign-in key never
+leaves the page. This helps in two ways:
+
+- **Faster.** BlisStudio knows the moment the last songs have come, instead of waiting to see
+  whether more appear.
+- **Surely complete.** The page itself says when there are no more, so this does not depend on
+  BlisStudio's guess.
+
+Reading the rows on the page is still done alongside, and alone if suno.com ever changes how its
+page gets its list.
+
+Your trash of 61 songs now comes in about 7 seconds: 6 for the songs and under 1 for the
+playlist. Before, it took 10 to 12.
+
+One oddity: suno.com's reply also gives a total, but it said 0 for your 61 songs, so BlisStudio
+does not rely on it.
+
+### Tried against Suno
+
+From a copy of BlisStudio's browser folder, made while BlisStudio was closed and deleted afterwards:
+
+- listing the trash, several times: 61 songs and 1 playlist, with the page saying it was the end;
+- moving my probe song to the trash and restoring it, once more. It is back in your library.
+
+No credits were spent. 49 automatic tests pass, one of them new, and Clippy finds nothing.
+
+### Questions
+
+None this time.
+
 ## Entry 12 — Your milestone 4d answers: Delete permanently, and the whole trash, faster (2026-12-02)
 
 Thank you for the answers in `test-milestone-4d.txt`. I'm glad the Play window and moving songs to
@@ -74,7 +134,7 @@ a step beyond pressing suno.com's buttons, and Suno could change it without warn
 changed, BlisStudio would fall back to reading the page. Would you like me to look into it, or
 keep reading the page?
 
-ANSWER:
+ANSWER: Please look into it, with reading the page as done now as a backup.
 
 ## Entry 11 — Your milestone 4c answers: the stuck Play window, a quicker trash, Delete permanently (2026-12-02)
 

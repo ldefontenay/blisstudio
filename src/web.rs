@@ -114,6 +114,33 @@ const WATCH: &str = r#"
   // song played on, out of reach, while the Play window still waited).
   document.addEventListener('playing', e => { if (hold && ours(e)) { try { e.target.pause(); } catch (x) {} } }, true);
   document.addEventListener('error', e => { if (ours(e)) post({ kind: 'error' }); }, true);
+  // What suno.com's own trash page is sent as it loads, 20 songs at a
+  // time with the total: read as it comes, so the whole trash is known
+  // without waiting for its rows to show (log entry 12, Q1). Nothing is
+  // asked of Suno that the page does not ask itself, and its sign-in stays
+  // in the page.
+  const heard = { clips: new Map(), end: false, replies: 0, playlists: null };
+  const pageFetch = window.fetch;
+  window.fetch = function (input) {
+    const p = pageFetch.apply(this, arguments);
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (/\/api\/clips\/trashed/.test(url)) {
+        p.then(r => r.clone().json()).then(j => {
+          for (const c of (j && j.clips) || []) if (c && c.id) heard.clips.set(c.id, c);
+          // Its total is not to be trusted (it said 0 for 62); a reply with
+          // no next page is the end.
+          if (j && Array.isArray(j.clips) && (!j.next_cursor || !j.clips.length)) heard.end = true;
+          heard.replies++;
+        }).catch(() => {});
+      } else if (/\/api\/playlist\/me/.test(url) && /show_trashed=true/.test(url)) {
+        p.then(r => r.clone().json()).then(j => {
+          heard.playlists = ((j && j.playlists) || []).filter(x => x && x.is_trashed);
+        }).catch(() => {});
+      }
+    } catch (e) {}
+    return p;
+  };
   const buttons = () => [...document.querySelectorAll('button, [role=button]')];
   const loggedOut = () => buttons().some(b => /^\s*log in\s*$/i.test(b.textContent || ''));
   let asked = 0;
@@ -285,7 +312,7 @@ const WATCH: &str = r#"
         if (tab) {
           const had = new Set([...document.querySelectorAll('a[href*="/playlist/"]')]);
           tab.click();
-          await until(() => [...document.querySelectorAll('a[href*="/playlist/"]')].some(a => !had.has(a) && text(a)), 2500);
+          await until(() => heard.playlists || [...document.querySelectorAll('a[href*="/playlist/"]')].some(a => !had.has(a) && text(a)), 2500);
           await wait(300);
         }
         return tab;
@@ -339,6 +366,17 @@ const WATCH: &str = r#"
         }
         if (loggedOut()) return done(false, 'signed-out');
         const items = [];
+        // What the page was sent: each song once, with its style, and the
+        // rows read as well, as the first 20 may have come with the page.
+        const fromHeard = () => {
+          for (const c of heard.clips.values()) {
+            if (items.some(x => x.id === c.id)) continue;
+            const m = c.metadata || {};
+            const style = String(m.tags || m.gpt_description_prompt || '').trim().slice(0, 200);
+            items.push({ kind: 'song', id: c.id, title: c.title || '', style });
+          }
+        };
+        const known = () => heard.end;
         const collect = () => {
           for (const b of restores()) {
             const l = rowLink(b);
@@ -350,9 +388,38 @@ const WATCH: &str = r#"
             items.push({ kind: 'song', id: l.id, title, style });
           }
         };
-        await loadAll(null, collect);
+        // Quick: the last row is scrolled to again and again, so the page
+        // asks for the next 20, until it says there are no more. Its
+        // rows are read along the way too. If it says nothing, the rows
+        // alone are read, as before.
         collect();
-        if (await playlistsTab()) {
+        fromHeard();
+        let quiet = 0;
+        for (let i = 0; i < 60 && !known(); i++) {
+          const rs = restores();
+          if (!rs.length) break;
+          const had = heard.replies;
+          const last = (rowLink(rs[rs.length - 1]) || {}).id + ':' + rs.length;
+          const now = () => { const r = restores(); return r.length ? (rowLink(r[r.length - 1]) || {}).id + ':' + r.length : ''; };
+          rs[rs.length - 1].scrollIntoView({ block: 'end' });
+          const more = await until(() => heard.replies > had || now() !== last, 2500);
+          collect();
+          fromHeard();
+          if (!more && ++quiet >= 2) break;
+        }
+        step('heard ' + heard.clips.size + ' in ' + heard.replies + ' replies' + (heard.end ? ', the end' : ', no end') + ', listed ' + items.length);
+        if (!known()) {
+          await loadAll(null, collect);
+          collect();
+          fromHeard();
+        }
+        const tab = await playlistsTab();
+        if (tab && heard.playlists) {
+          for (const p of heard.playlists) {
+            if (!p.id || items.some(x => x.id === p.id)) continue;
+            items.push({ kind: 'playlist', id: p.id, title: p.name || '', style: '' });
+          }
+        } else if (tab) {
           for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
             const id = (a.getAttribute('href').match(/[0-9a-f-]{36}/) || [''])[0];
             const name = text(a);
@@ -848,8 +915,16 @@ fn ensure(owner: HWND) -> Result<(), String> {
         let _ = view.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(|_, args| {
                 let mut ok = windows::core::BOOL(1);
+                let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                 if let Some(args) = args {
                     let _ = args.IsSuccess(&mut ok);
+                    let _ = args.WebErrorStatus(&mut status);
+                }
+                // A page given up for another, as when the warming page is
+                // left for a change: not a failure of the one wanted.
+                if !ok.as_bool() && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                    log("navigation cancelled, for another");
+                    return Ok(());
                 }
                 navigated(ok.as_bool());
                 Ok(())
@@ -970,7 +1045,16 @@ fn navigated(ok: bool) {
         }
         Doing::Acting => {
             log(&format!("acting, task waiting: {}", b.task.is_some()));
-            if !ok {
+            // Only the change's own page: the page opened as BlisStudio
+            // started may finish loading first (milestone 4e test: the
+            // trash failed, as "could not be reached", just after starting).
+            let page = b.task.as_ref().map(|t| t.page()).unwrap_or_default();
+            let at = source(&b.view).unwrap_or_default();
+            let stale =
+                !same_page(&at, &page) && (same_page(&at, READY_PAGE) || same_page(&at, HOME_PAGE));
+            if stale {
+                log("an earlier page finished loading: waiting for the change's own");
+            } else if !ok {
                 act_over(b, false, "offline");
             } else if let Some(t) = b.task.take() {
                 run(&b.view, &t.script());
@@ -978,6 +1062,20 @@ fn navigated(ok: bool) {
         }
         Doing::Nothing => {}
     });
+}
+
+/// Whether the browser's address `at` is the page `wanted`, whatever the
+/// site has added to it since.
+fn same_page(at: &str, wanted: &str) -> bool {
+    let path = |u: &str| {
+        u.split(['#'])
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .to_string()
+    };
+    let (at, wanted) = (path(at), path(wanted));
+    at == wanted || at.starts_with(&format!("{wanted}&")) || at.starts_with(&format!("{wanted}?"))
 }
 
 /// A change on suno.com is over: the main window is told.
@@ -1506,6 +1604,36 @@ impl Drop for WebPlayer {
 #[cfg(test)]
 mod act_tests {
     use super::*;
+
+    /// The change's script runs only on its own page, not on one left
+    /// loading from before.
+    #[test]
+    fn same_page_ignores_what_the_site_adds() {
+        assert!(same_page(
+            "https://suno.com/me/trash",
+            "https://suno.com/me/trash"
+        ));
+        assert!(same_page(
+            "https://suno.com/me/trash/",
+            "https://suno.com/me/trash"
+        ));
+        assert!(same_page(
+            "https://suno.com/me/trash?tab=songs",
+            "https://suno.com/me/trash"
+        ));
+        assert!(same_page(
+            "https://suno.com/create?wid=abc&x=1",
+            "https://suno.com/create?wid=abc"
+        ));
+        assert!(!same_page(
+            "https://suno.com/explore",
+            "https://suno.com/me/trash"
+        ));
+        assert!(!same_page(
+            "https://suno.com/create?wid=abd",
+            "https://suno.com/create?wid=abc"
+        ));
+    }
 
     /// A name goes into the page's script as JSON, so quotes and the like
     /// stay inside it; each change opens its own page.

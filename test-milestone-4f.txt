@@ -1,0 +1,37 @@
+BlisStudio milestone 4f test: the trash, faster, and just after starting
+
+A test of the changes from your last answers. See log entry 13.
+
+Nothing in this test spends a credit or changes anything on suno.com.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE TRASH
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   As soon as it is open, go to Trash in the Show tree, straight away,
+   as you did last time. Expected: no "could not be reached"; after a
+   few seconds, "Trash: 61 songs and 1 playlist" (or however many there
+   are now).
+
+ANSWER:
+
+2. Press F5 a couple of times. Expected: the same count each time, in
+   about 7 seconds, quicker than last time.
+
+ANSWER:
+
+3. Restore a song you want back, or play one, to check the list still
+   works as before.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

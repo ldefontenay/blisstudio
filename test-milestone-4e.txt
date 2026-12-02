@@ -17,7 +17,7 @@ SECTION 1: THE TRASH
    Expected: "Trash: 62 songs and 1 playlist" (or however many are there
    now), a little sooner than last time.
 
-ANSWER:
+ANSWER: The first time I tried, straight after loading the app, the following error message appeared: "Could not fetch the trash. suno.com could not be reached. Check your internet connection, then try again." I then tried again twice more and both times worked well, a little faster than before. Maybe the browser wasn't quite ready the first time?
 
 2. Choose Captain Underpants. Press Delete, then choose Delete
    permanently (Alt+D).
@@ -26,22 +26,22 @@ ANSWER:
    the list. If it fails instead, please copy the whole message here: it
    now says what suno.com asked.
 
-ANSWER:
+ANSWER: Good, it worked.
 
 3. Press F5. Expected: the trash is fetched again, and Captain
    Underpants is not in it.
 
-ANSWER:
+ANSWER: Ok
 
 4. Choose the playlist BlisStudio Renamed, and press Delete.
    Expected, at once: "suno.com cannot delete a playlist permanently, only
    songs. BlisStudio Renamed stays in the trash, ..."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: Very good, shaping up really well.
