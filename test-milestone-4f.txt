@@ -17,21 +17,21 @@ SECTION 1: THE TRASH
    few seconds, "Trash: 61 songs and 1 playlist" (or however many there
    are now).
 
-ANSWER:
+ANSWER: The first time, the following message appeared: "The trash is empty. Song, Restore from the trash, puts one back.". I then arrowed up to downloaded songs, which quicly populated, and then back to trash and it worked fine. Looks like the browser needs a bit of time.
 
 2. Press F5 a couple of times. Expected: the same count each time, in
    about 7 seconds, quicker than last time.
 
-ANSWER:
+ANSWER: Yes, good, about 6 seconds.
 
 3. Restore a song you want back, or play one, to check the list still
    works as before.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD:  No
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: No, very good.

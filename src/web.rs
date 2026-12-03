@@ -39,7 +39,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, CoreWebView2EnvironmentOptions,
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, WebMessageReceivedEventHandler,
+    ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    WebMessageReceivedEventHandler,
 };
 use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
@@ -317,8 +318,13 @@ const WATCH: &str = r#"
         }
         return tab;
       };
+      const emptySaid = () => /trash is empty|nothing in|no songs/i.test(document.body.innerText);
       const trash = async t => {
-        await until(() => restores().length || /trash is empty|nothing in|no songs/i.test(document.body.innerText), 12000);
+        if (!location.pathname.startsWith('/me/trash')) {
+          step('not the trash page: ' + location.pathname);
+          return done(false, 'no-page');
+        }
+        await until(() => restores().length || heard.replies || emptySaid(), 12000);
         if (t.kind === 'restore-song') {
           await loadAll(t.id);
           const b = restores().find(b => (rowLink(b) || {}).id === t.id);
@@ -396,22 +402,35 @@ const WATCH: &str = r#"
         fromHeard();
         let quiet = 0;
         for (let i = 0; i < 60 && !known(); i++) {
+          // A page still settling has the list before it shows its rows.
+          if (!restores().length) await until(() => restores().length, 8000);
           const rs = restores();
           if (!rs.length) break;
           const had = heard.replies;
           const last = (rowLink(rs[rs.length - 1]) || {}).id + ':' + rs.length;
           const now = () => { const r = restores(); return r.length ? (rowLink(r[r.length - 1]) || {}).id + ':' + r.length : ''; };
+          // After a quiet round, up to the top and back: a page still
+          // settling may not have seen the first scroll (milestone 4f test:
+          // asked for just after starting, only the first 20 came).
+          if (quiet) { rs[0].scrollIntoView({ block: 'start' }); await wait(400); }
           rs[rs.length - 1].scrollIntoView({ block: 'end' });
           const more = await until(() => heard.replies > had || now() !== last, 2500);
           collect();
           fromHeard();
-          if (!more && ++quiet >= 2) break;
+          if (more) quiet = 0;
+          else if (++quiet >= 4) break;
         }
         step('heard ' + heard.clips.size + ' in ' + heard.replies + ' replies' + (heard.end ? ', the end' : ', no end') + ', listed ' + items.length);
         if (!known()) {
           await loadAll(null, collect);
           collect();
           fromHeard();
+        }
+        // Nothing found, with nothing from suno.com to say so: the page
+        // did not load its list, rather than an empty trash.
+        if (!items.length && !heard.replies && !emptySaid()) {
+          step('no list, and no word of an empty trash');
+          return done(false, loggedOut() ? 'signed-out' : 'no-page');
         }
         const tab = await playlistsTab();
         if (tab && heard.playlists) {
@@ -427,7 +446,8 @@ const WATCH: &str = r#"
             items.push({ kind: 'playlist', id, title: name, style: '' });
           }
         }
-        return done(true, '', items);
+        // Heard from suno.com, but never its end: some may be missing.
+        return done(true, heard.replies && !heard.end ? 'partial' : '', items);
       };
       try {
         await until(() => document.readyState === 'complete', 15000);
@@ -695,6 +715,8 @@ struct Browser {
     outcome: String,
     /// What the last change found, such as what is in the trash.
     found: serde_json::Value,
+    /// The ID of the navigation to the change's page.
+    act_nav: Option<u64>,
 }
 
 thread_local! {
@@ -912,13 +934,49 @@ fn ensure(owner: HWND) -> Result<(), String> {
             })),
             &mut token,
         );
+        // The navigation a change asked for, known by its ID, so that its
+        // script runs on its own page and no other (milestone 4f test: the
+        // trash, asked for as BlisStudio started, was read from the page
+        // opened at the start, and said to be empty).
+        let _ = view.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(|_, args| {
+                if let Some(args) = args {
+                    let mut uri = PWSTR::null();
+                    let mut id = 0u64;
+                    if args.Uri(&mut uri).is_ok() && args.NavigationId(&mut id).is_ok() {
+                        let uri = webview2_com::take_pwstr(uri);
+                        with(|b| {
+                            if b.doing == Doing::Acting
+                                && b.task.as_ref().is_some_and(|t| same_page(&uri, &t.page()))
+                            {
+                                b.act_nav = Some(id);
+                            }
+                        });
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
         let _ = view.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(|_, args| {
                 let mut ok = windows::core::BOOL(1);
                 let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                let mut id = 0u64;
                 if let Some(args) = args {
                     let _ = args.IsSuccess(&mut ok);
                     let _ = args.WebErrorStatus(&mut status);
+                    let _ = args.NavigationId(&mut id);
+                }
+                // Without the ID (its start was not seen), the address
+                // decides, in navigated.
+                let theirs = with(|b| {
+                    b.doing == Doing::Acting && b.act_nav.is_some() && b.act_nav != Some(id)
+                })
+                .unwrap_or(false);
+                if theirs {
+                    log("another page finished loading: waiting for the change's own");
+                    return Ok(());
                 }
                 // A page given up for another, as when the warming page is
                 // left for a change: not a failure of the one wanted.
@@ -948,6 +1006,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             task: None,
             outcome: String::new(),
             found: serde_json::Value::Null,
+            act_nav: None,
         })
     });
     Ok(())
@@ -1274,8 +1333,11 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
         b.doing = Doing::Acting;
         b.tell = Some(owner);
         b.outcome.clear();
-        go(&b.view, &task.page());
+        // Known before the navigation starts, so that its ID is kept.
+        let page = task.page();
         b.task = Some(task);
+        b.act_nav = None;
+        go(&b.view, &page);
         unsafe {
             SetTimer(Some(b.host), ACT_TIMER, ACT_MS, None);
         }
