@@ -73,6 +73,7 @@ const IDM_EXTEND: i32 = 2027;
 const IDM_MASHUP: i32 = 2028;
 const IDM_WORDS: i32 = 2029;
 const IDM_WHOLE: i32 = 2032;
+const IDM_UPLOAD: i32 = 2033;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 5] = [
     (IDM_COVER, "&Cover this song..."),
@@ -377,9 +378,16 @@ unsafe extern "system" fn dialog_proc(
                             || v.ends_with("sign-in")
                             || v.starts_with("create")
                             || v.starts_with("remix-")
+                            || v == "upload"
                             || v.starts_with("act:")
                     }) {
-                        SetTimer(Some(hwnd), PROBE_TIMER, PROBE_MS, None);
+                        // BLISSTUDIO_PROBE_MS: sooner or later, such as
+                        // while the browser is still opening suno.com.
+                        let ms = std::env::var("BLISSTUDIO_PROBE_MS")
+                            .ok()
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(PROBE_MS);
+                        SetTimer(Some(hwnd), PROBE_TIMER, ms, None);
                     }
                 }
                 1
@@ -1450,6 +1458,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_MASHUP => remix(hwnd, app, crate::remix::Kind::Mashup),
         IDM_WORDS => remix(hwnd, app, crate::remix::Kind::Words),
         IDM_WHOLE => whole_song(hwnd, app),
+        IDM_UPLOAD => upload(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
             View::Trash => purge(hwnd, app),
@@ -1899,7 +1908,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             }
         }
         Task::ListTrash => {
-            trash_arrived(hwnd, app, &found);
+            trash_arrived(hwnd, app, &found, why == "partial");
             return next_task(hwnd, app);
         }
     };
@@ -1924,7 +1933,7 @@ fn next_task(hwnd: HWND, app: &mut App) {
 
 /// What is in the trash has been read from suno.com: shown, if the Trash is
 /// still the list wanted.
-fn trash_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value) {
+fn trash_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, partial: bool) {
     app.fetching = false;
     if app.view != View::Trash {
         return;
@@ -1974,9 +1983,14 @@ fn trash_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value) {
         ),
     };
     play(app, Sound::Finished);
+    let more = if partial {
+        " suno.com may hold more than these, as it stopped sending them. F5 fetches the trash again."
+    } else {
+        ""
+    };
     say(
         hwnd,
-        &format!("{said} Song, Restore from the trash, puts one back."),
+        &format!("{said}{more} Song, Restore from the trash, puts one back."),
     );
 }
 
@@ -2519,6 +2533,11 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         };
         return act(hwnd, app, task, "Acting, for the probe.", g);
     }
+    // `upload`: the Open window for audio, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "upload") {
+        let chosen = pick_audio(hwnd);
+        return say(hwnd, &format!("The probe chose {chosen:?}; nothing sent."));
+    }
     // `create` or `create-custom`: the Create window, sending nothing.
     if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
         && v.starts_with("create")
@@ -2573,6 +2592,26 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     else {
         return;
     };
+    // Ctrl+E opens the Extend window, for the probe to read; Create there
+    // would spend credits.
+    let extend = app.worker.clone().map(|w| {
+        let song = Song {
+            id: id.clone(),
+            title: "The probe's song".into(),
+            duration: 30.0,
+            status: "complete".into(),
+            ..Song::default()
+        };
+        extend_from_here(
+            &w,
+            &song,
+            "The probe's song",
+            std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone())),
+            vec!["v6".into()],
+            app.workspaces.clone(),
+            Some(100),
+        )
+    });
     let mut listen = Listen {
         track: Track {
             source: Source::Website(id),
@@ -2580,6 +2619,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             has_next: false,
             has_previous: false,
             download: None,
+            extend,
             fresh: None,
         },
         // Every song starts at normal speed (milestone 2c test).
@@ -2751,7 +2791,7 @@ fn remix(hwnd: HWND, app: &mut App, kind: crate::remix::Kind) {
     if matches!(kind, Kind::Cover | Kind::Extend) {
         start.style = me.style.clone();
     }
-    if kind == Kind::Cover && app.last_remix.source.id.is_empty() {
+    if matches!(kind, Kind::Cover | Kind::Mashup) && app.last_remix.source.id.is_empty() {
         // The first time: the song keeps its words, as on suno.com.
         start.keep_lyrics = true;
     }
@@ -2791,6 +2831,67 @@ fn whole_song(hwnd: HWND, app: &mut App) {
     send(app, Command::WholeSong { id, name });
 }
 
+/// Create, Upload your own audio: a file chosen, then sent to Suno, where it
+/// becomes a song like any other, to cover, extend or mash up.
+fn upload(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let chosen = pick_audio(hwnd);
+    focus(hwnd, IDC_LIST);
+    let Some(path) = chosen else {
+        return say(hwnd, "Nothing sent.");
+    };
+    let title = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "your audio".into());
+    send(app, Command::Upload { path, title });
+}
+
+/// Windows' own Open window, for an audio file: its path, or None if
+/// cancelled.
+fn pick_audio(owner: HWND) -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
+    };
+    let names = [
+        wide("Audio files"),
+        wide("*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.webm;*.wma;*.aif;*.aiff"),
+        wide("All files"),
+        wide("*.*"),
+    ];
+    let types = [
+        COMDLG_FILTERSPEC {
+            pszName: PCWSTR(names[0].as_ptr()),
+            pszSpec: PCWSTR(names[1].as_ptr()),
+        },
+        COMDLG_FILTERSPEC {
+            pszName: PCWSTR(names[2].as_ptr()),
+            pszSpec: PCWSTR(names[3].as_ptr()),
+        },
+    ];
+    unsafe {
+        let d: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        d.SetFileTypes(&types).ok()?;
+        d.SetTitle(&HSTRING::from("Upload your own audio - BlisStudio"))
+            .ok()?;
+        d.SetOkButtonLabel(&HSTRING::from("&Upload")).ok()?;
+        let options = d.GetOptions().ok()?;
+        d.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
+            .ok()?;
+        d.Show(Some(owner)).ok()?;
+        let item = d.GetResult().ok()?;
+        let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        path.map(std::path::PathBuf::from)
+    }
+}
+
 /// New songs have been made: an earcon, what is ready, the list brought up
 /// to date, and, with Play new songs when ready, the first played.
 fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
@@ -2808,6 +2909,24 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
         );
     }
     play(app, Sound::Finished);
+    // A line already in the list, put there while the song was being made,
+    // now says it is ready (milestone 5 test).
+    let mut changed = false;
+    for s in &ready {
+        if let Some(old) = app.songs.iter_mut().find(|o| o.id == s.id) {
+            *old = s.clone();
+            changed = true;
+        }
+    }
+    if changed {
+        let at = chosen_index(hwnd);
+        fill_list(hwnd, app, false);
+        if let Some(at) = at {
+            unsafe {
+                SendMessageW(list(hwnd), LB_SETCURSEL, Some(WPARAM(at)), None);
+            }
+        }
+    }
     let names = song_names(&ready);
     let list = match names.as_slice() {
         [one] => one.clone(),
@@ -2883,15 +3002,35 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
     let names = song_names(&songs);
     let folder = app.cfg.download_folder.clone();
     let lb = list(hwnd);
+    // For Ctrl+E: what the Extend window needs, and the settings it leaves,
+    // brought back to the main window when the Play window closes.
+    let last_remix = std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone()));
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let workspaces = app.workspaces.clone();
     let track_at = {
         let worker = worker.clone();
         let songs = songs.clone();
         let can_play = can_play.clone();
         let names = names.clone();
+        let last_remix = last_remix.clone();
         move |i: usize| {
-            let t = track(
+            let mut t = track(
                 &worker, &songs[i], &names[i], &folder, &can_play, here[i], i,
             );
+            t.extend = Some(extend_from_here(
+                &worker,
+                &songs[i],
+                &names[i],
+                last_remix.clone(),
+                models.clone(),
+                workspaces.clone(),
+                credits,
+            ));
             // The next one's link fetched meanwhile, so it too starts at once.
             if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j])
                 && here[j]
@@ -2931,7 +3070,52 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
         step: Some(&mut step),
     };
     listen::show(hwnd, &mut listen);
+    drop(listen);
+    app.last_remix = last_remix.borrow().clone();
     focus(hwnd, IDC_LIST);
+}
+
+/// Ctrl+E in the Play window: the Extend window for `song`, from the time
+/// given, then the worker makes the songs.
+fn extend_from_here(
+    worker: &Worker,
+    song: &Song,
+    name: &str,
+    last: std::rc::Rc<std::cell::RefCell<crate::remix::Remix>>,
+    models: Vec<String>,
+    workspaces: Vec<Group>,
+    credits: Option<i64>,
+) -> Box<dyn FnMut(HWND, f64) -> String> {
+    use crate::remix::{Kind, Source};
+    let worker = worker.clone();
+    let source = Source {
+        id: song.id.clone(),
+        name: name.to_string(),
+        duration: song.duration,
+        style: song.style.clone(),
+    };
+    let status = song.status.clone();
+    Box::new(move |owner: HWND, at: f64| {
+        if matches!(status.as_str(), "submitted" | "queued" | "streaming") {
+            return format!(
+                "{} is still being made. Suno can extend it once it is finished.",
+                source.name
+            );
+        }
+        let mut start = last.borrow().carried();
+        start.kind = Kind::Extend;
+        start.style = source.style.clone();
+        start.source = source.clone();
+        start.at = Some(at.max(0.4));
+        match crate::remix::ask(owner, start, &[], &models, &workspaces, credits) {
+            Some(r) => {
+                *last.borrow_mut() = r.clone();
+                worker.send(Command::Remix { remix: Box::new(r) }, Cancel::new());
+                String::new()
+            }
+            None => "Nothing made. Play or pause carries on.".to_string(),
+        }
+    })
 }
 
 /// Each song's name as the Play window says it: its title, with "v1" or
@@ -3000,6 +3184,7 @@ fn track(
     };
     Track {
         source,
+        extend: None,
         name: name.to_string(),
         has_next: can_play.iter().skip(i + 1).any(|&p| p),
         has_previous: can_play.iter().take(i).any(|&p| p),
@@ -3353,6 +3538,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_REFRESH, signed);
     enable(IDM_FIND, signed);
     enable(IDM_CREATE, signed);
+    enable(IDM_UPLOAD, signed);
     let like = if song.is_some_and(|s| s.liked) {
         "Un&like\tCtrl+L"
     } else {
@@ -3759,6 +3945,7 @@ mod tests {
             ("IDM_MASHUP", IDM_MASHUP),
             ("IDM_WORDS", IDM_WORDS),
             ("IDM_WHOLE", IDM_WHOLE),
+            ("IDM_UPLOAD", IDM_UPLOAD),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),

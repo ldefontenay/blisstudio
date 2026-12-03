@@ -136,6 +136,7 @@ impl Kind {
             Kind::Mashup => &[
                 IDC_R_OTHER_LABEL,
                 IDC_R_OTHER,
+                IDC_R_KEEP,
                 IDC_R_LYRICS_LABEL,
                 IDC_R_LYRICS,
                 IDC_R_STYLE_LABEL,
@@ -203,7 +204,9 @@ pub struct Remix {
     /// Edit with words: the change, described.
     pub words: String,
     pub lyrics: String,
-    /// Cover: with no lyrics typed, sing the song's own, as suno.com does.
+    /// Cover or mashup: with no lyrics typed, sing the songs' own. Without
+    /// lyrics, Suno makes either an instrumental (milestone 5 test: a mashup
+    /// of two sung songs had no singing).
     pub keep_lyrics: bool,
     pub style: String,
     pub avoid: String,
@@ -319,12 +322,11 @@ impl Remix {
             a["description"] = json!(self.words.trim());
         } else {
             a["id"] = json!(self.source.id);
-            let lyrics =
-                if self.lyrics.trim().is_empty() && self.kind == Kind::Cover && self.keep_lyrics {
-                    own_lyrics.trim()
-                } else {
-                    self.lyrics.trim()
-                };
+            let lyrics = if self.needs_lyrics() {
+                own_lyrics.trim()
+            } else {
+                self.lyrics.trim()
+            };
             if !lyrics.is_empty() {
                 a["lyrics"] = json!(lyrics);
             }
@@ -393,7 +395,9 @@ impl Remix {
 
     /// Whether the song's own lyrics must be fetched first.
     pub fn needs_lyrics(&self) -> bool {
-        self.kind == Kind::Cover && self.keep_lyrics && self.lyrics.trim().is_empty()
+        matches!(self.kind, Kind::Cover | Kind::Mashup)
+            && self.keep_lyrics
+            && self.lyrics.trim().is_empty()
     }
 
     /// Whether the song's length must be fetched first.
@@ -519,6 +523,13 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     fill(hwnd, IDC_R_OTHER, &choose, at);
     set_text(hwnd, IDC_R_AT, &r.at.map(clock).unwrap_or_default());
     check(hwnd, IDC_R_KEEP, r.keep_lyrics);
+    if r.kind == Kind::Mashup {
+        set_text(
+            hwnd,
+            IDC_R_KEEP,
+            "&Sing both songs' lyrics, one after the other, if no others are typed below",
+        );
+    }
     let lyrics_label = match r.kind {
         Kind::Extend => "&Lyrics for what is added, or blank for Suno to carry on the song's own:",
         Kind::Cover => "&Lyrics to sing instead, a line each, or blank:",
@@ -767,6 +778,12 @@ mod tests {
             with.args("", 0.0),
             json!({ "id": "s1", "additional_audio_id": "s2" })
         );
+        let sung = Remix {
+            keep_lyrics: true,
+            ..with.clone()
+        };
+        assert!(sung.needs_lyrics());
+        assert_eq!(sung.args("La\n\nDa", 0.0)["lyrics"], json!("La\n\nDa"));
         assert_eq!(with.summary(), "a mashup of Night v2 and Day");
     }
 

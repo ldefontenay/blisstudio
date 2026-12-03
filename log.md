@@ -2,6 +2,111 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 15 — Your milestone 5 answers, Ctrl+E, and Upload audio (2026-12-03)
+
+Thank you for the answers in `test-milestone-5.txt`, `test-milestone-4f.txt` and entry 14. I am
+glad it opens up parts of Suno you could not use before. Everything here is on the `phase-2`
+branch. The test is `test-milestone-5b.txt`.
+
+### The trash, just after starting (4f, step 1)
+
+You were right that the browser needed time, but the fault was BlisStudio's. While suno.com's home
+page was still opening, BlisStudio asked for the trash. Then it read the home page, which had
+finished loading first, found no trash there, and said "The trash is empty."
+
+Now each page BlisStudio asks for is known by its own number, and the trash is read only from the
+trash page. Asked 0.3, 1.5 and 3 seconds after starting, it listed all 61 songs and 1 playlist
+each time.
+
+### New songs: ready means ready (milestone 5, Cover)
+
+The player started before the cover was ready, then waited, then played another song. The reason:
+Suno says a song is ready as soon as it can stream, a minute or so before it is finished. suno.com's
+page for a song still streaming has no Play button of its own yet, so BlisStudio pressed the next
+Play button it found, which was another song's.
+
+Now:
+
+- BlisStudio waits until Suno says the song is finished, not just streaming. The earcon and the
+  announcement come a little later, and then the right song plays.
+- The list line that said the song was being made is changed to the finished song, at once,
+  keeping your place in the list.
+
+### Get the whole song, on a song that is not an extension (step 10)
+
+Suno's own words were "Audio is not an extension". Now BlisStudio says: "That song is not an
+extension, so there is nothing to join. Get the whole song works on a song that Extend made:
+choose one of those, then try again."
+
+### Mash-ups without singing (your question)
+
+Yes, that is how Suno works, though not what you would expect. A mashup, like a cover, only sings
+the lyrics it is sent. With none, it makes an instrumental.
+
+The Mash up window now has "Sing both songs' lyrics, one after the other, if no others are typed
+below", ticked the first time. BlisStudio fetches both songs' lyrics and sends them, the first
+song's then the second's. Typed lyrics are sent instead. Untick it for an instrumental. Whether
+Suno weaves the two sets of lyrics together well is up to Suno.
+
+### Ctrl+E in the Play window (Q2)
+
+As you asked, it is Ctrl+E, not a single key. It pauses the song and opens the Extend window, with
+"Continue from" already holding the time you were at. Create there sends it. Cancel says "Nothing
+made", and Play or pause carries on. A song still being made says so instead.
+
+The accessibility probe read the Extend window opened this way. It found no defects, and the focus
+was on "Continue from", holding 0:09.
+
+### Upload audio (Q3)
+
+There is a new item, **Create, Upload your own audio...**:
+
+1. It opens Windows' own Open window, titled "Upload your own audio - BlisStudio". It shows audio
+   files, such as MP3, WAV, M4A and FLAC, and has an Upload button.
+2. BlisStudio sends the file to Suno, saying how big it is.
+3. Then you hear when Suno has made it a song.
+
+The song is named after the file. It goes to the top of My songs, where you can play, cover, extend
+or mash it up like any other. Suno writes down the lyrics it hears, and may mishear some.
+
+The probe read the Open window. Focus starts in "File name", and the type list says "Audio files"
+with the endings it takes.
+
+**Not tried against Suno.** I have no sign-in of my own to Suno's connection for apps (Q1), so
+these are unknown:
+
+- whether Suno's storage takes the file as BlisStudio sends it;
+- which files and lengths Suno accepts;
+- whether uploading costs anything. I believe uploading is free, but Suno's connection does not
+  say.
+
+The link the file is sent to is a credential, like a download link. It is never shown or logged.
+
+### Checked
+
+- 57 automatic tests pass. Clippy finds nothing.
+- The probe read the Extend window from Ctrl+E, and the Open window for Upload.
+
+### Questions
+
+Q1. You offered me 200 credits to spend myself. To spend them, I need my own sign-in to Suno's
+connection for apps. The probe in `spike\suno-probe` has one, but it ran out on 29 November, and
+signing in again needs you at the browser. It is separate from BlisStudio's own sign-in, and keeps
+its sign-in in `test-data`, which is never committed. To renew it, run these in a terminal, then
+sign in to Suno in the browser that opens:
+
+    cd %USERPROFILE%\dev\BlisStudio\spike\suno-probe
+    cargo run -- login
+
+Then I can try uploads and remixes myself, before asking you. Would you do that when you next can?
+
+ANSWER:
+
+Q2. After Upload audio, the plan's Create phase still has Sounds (short sound effects and loops)
+and Speech (spoken words in a chosen voice). Then come Stems and MIDI. Which would you like next?
+
+ANSWER:
+
 ## Entry 14 — Milestone 5: making songs from songs (2026-12-02)
 
 You asked me to start the next milestone while you were away. It is the plan's phase 4, "Edit and
@@ -85,18 +190,18 @@ with words: five remixes. Each usually makes two songs. On the 30-second probe s
 v6-mini, a Create cost 10 credits last time, so I expect about 10 credits each, about 50 in all,
 plus nothing for the whole song. Is that all right? Or would you rather test only some?
 
-ANSWER:
+ANSWER: Very happy to spend credits. I have more than I ever use in a month and this project is important. You can also spend credits yourself in development. Take a budget of 200 credits for now and see how you go with that.
 
 Q2. Extending from the place you are listening: would you like a key in the Play window, such as
 E, that opens the Extend window with that time filled in? Or is typing the time enough?
 
-ANSWER:
+ANSWER: This could be an interesting feature to experiment with. Implement it for now, but don't make it an easy single keypress, as triggering it by accident could be annoying. something like ctrl+e could work.
 
 Q3. Next, Upload audio: choosing a sound file from your computer, sending it to Suno, and then
 covering or extending it as with any song. Shall I go on to that? Or would you rather I did
 Sounds and Speech first, which the plan has at the end of the Create phase?
 
-ANSWER:
+ANSWER: Lets go with upload audio first.
 
 ## Entry 13 — Your milestone 4e answers: the trash in 7 seconds, and the error after starting (2026-12-02)
 

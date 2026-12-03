@@ -152,6 +152,7 @@ END
 #define IDM_MASHUP          2028
 #define IDM_WORDS           2029
 #define IDM_WHOLE           2032
+#define IDM_UPLOAD          2033
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -256,6 +257,8 @@ BEGIN
         MENUITEM "&Mash up this song with another...", IDM_MASHUP
         MENUITEM "Edit this song with &words...", IDM_WORDS
         MENUITEM "Get the w&hole song, after extending", IDM_WHOLE
+        MENUITEM SEPARATOR
+        MENUITEM "&Upload your own audio...", IDM_UPLOAD
     END
 
     POPUP "&Account"

@@ -339,7 +339,7 @@ pub async fn create(client: &Client, tool: &str, args: Value) -> Result<Vec<Stri
 /// 50 seconds with some still being made.
 pub async fn wait(client: &Client, ids: &[String]) -> Result<Vec<Song>> {
     let v = client
-        .call_tool("audio-wait", json!({ "ids": ids, "until": "playable" }))
+        .call_tool("audio-wait", json!({ "ids": ids, "until": "complete" }))
         .await?;
     Ok(parse_waited(&v))
 }
@@ -351,9 +351,12 @@ pub fn parse_waited(v: &Value) -> Vec<Song> {
     }
 }
 
-/// Whether the song can be heard, or has failed, so waiting is over.
+/// Whether the song is finished, or has failed, so waiting is over. A song
+/// only "streaming" can be heard on suno.com, but its page may not yet
+/// offer its own Play button (milestone 5 test: a new cover waited long,
+/// then another song played), so it is waited for until complete.
 pub fn settled(song: &Song) -> bool {
-    matches!(song.status.as_str(), "streaming" | "complete" | "error")
+    matches!(song.status.as_str(), "complete" | "error")
 }
 
 /// What `audio-download` answered.
@@ -679,7 +682,7 @@ fn first_words(text: &str, n: usize) -> String {
         .to_string()
 }
 
-fn text(v: &Value) -> String {
+pub fn text(v: &Value) -> String {
     v.as_str().unwrap_or("").to_string()
 }
 
@@ -718,13 +721,15 @@ mod tests {
         let w = parse_waited(&json!({
             "id": "a", "status": "streaming",
             "clips": [
-                { "id": "a", "title": "Sea", "status": "streaming" },
-                { "id": "b", "title": "Sea", "status": "submitted" }
+                { "id": "a", "title": "Sea", "status": "complete" },
+                { "id": "b", "title": "Sea", "status": "streaming" }
             ]
         }));
         assert_eq!(w.len(), 2);
         assert!(settled(&w[0]));
+        // Heard on suno.com, but not finished: waited for.
         assert!(!settled(&w[1]));
+        assert!(clip_ids(&json!({ "id": "j", "status": "submitted" })) == vec!["j"]);
     }
 
     #[test]

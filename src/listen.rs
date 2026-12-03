@@ -59,6 +59,7 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
                     Shift with Up and Down arrows: adjust speed.\r\n\
                     Page Down and Page Up: next or previous song in the list.\r\n\
                     Ctrl+D: download the song.\r\n\
+                    Ctrl+E: extend the song from here, in the Extend window.\r\n\
                     Tab out of this help box to make sure these keys work reliably.\r\n\
                     Escape: close the player.";
 
@@ -76,6 +77,7 @@ const STEP: f64 = 2.0;
 const LOUDER: i32 = 5;
 const VK_T: u16 = b'T' as u16;
 const VK_D: u16 = b'D' as u16;
+const VK_E: u16 = b'E' as u16;
 
 /// How often the window checks on the player: for the end, for a sound
 /// that has come, and to keep the Where playing is box current.
@@ -173,6 +175,9 @@ pub struct Track {
     pub has_previous: bool,
     /// Ctrl+D: downloads it; what to say.
     pub download: Option<Box<dyn FnMut() -> String>>,
+    /// Ctrl+E: the Extend window, owned by the Play window, with the time
+    /// given filled in; what to say, if anything.
+    pub extend: Option<Box<dyn FnMut(HWND, f64) -> String>>,
     /// A fresh link, for when the one playing has expired.
     pub fresh: Option<Fresh>,
 }
@@ -691,6 +696,27 @@ unsafe fn handle(dialog: HWND, key: u16) -> bool {
         }
         k if k == VK_NEXT.0 && !shift && !ctrl => go(dialog, s, true),
         k if k == VK_PRIOR.0 && !shift && !ctrl => go(dialog, s, false),
+        // Not a single key, as pressing it by chance would be a nuisance
+        // (log entry 14, Q2). Playing pauses, so the time stays the one
+        // given; Play or pause carries on.
+        k if k == VK_E && ctrl && !shift => {
+            let Some(p) = &s.player else {
+                say(dialog, &waiting(s));
+                return true;
+            };
+            let at = p.at();
+            if p.playing() {
+                p.pause();
+            }
+            show_where(dialog, s);
+            let said = match s.listen.track.extend.as_mut() {
+                Some(e) => e(dialog, at),
+                None => "This song cannot be extended from here.".to_string(),
+            };
+            if !said.is_empty() {
+                say(dialog, &said);
+            }
+        }
         k if k == VK_D && ctrl && !shift => {
             let said = match s.listen.track.download.as_mut() {
                 Some(d) => d(),

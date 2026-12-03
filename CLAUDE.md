@@ -75,6 +75,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   whole song (`audio-full-song`, free). Create menu and a Remix submenu (-3) in the context menu.
   The worker's `make` runs any creation tool and waits. `BLISSTUDIO_PROBE=remix-cover|extend|
   mashup|words` opens the window after 8 s, sending nothing. All untested against Suno (credits).
+- Then (log entry 15, `test-milestone-5b.txt`): new songs are waited for until `complete` (a
+  song only streaming has no Play button of its own on suno.com, so another song played); list
+  rows update in place; plain words for "not an extension"; a mashup sings both songs' lyrics
+  (`keep_lyrics`); Ctrl+E in the Play window opens Extend at that time (`Track::extend`). Upload
+  audio (Create menu, IDM_UPLOAD; `worker::upload`: `audio-upload-create`, one PUT to
+  `upload_url`, `audio-upload-complete`, wait) is untested against Suno.
+  `BLISSTUDIO_PROBE=upload` opens the Open window, sending nothing; `BLISSTUDIO_PROBE_MS` sets
+  the probe's delay. The user gave a 200-credit budget for development spending (entry 14, Q1).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

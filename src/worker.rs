@@ -116,6 +116,11 @@ pub enum Command {
         id: String,
         name: String,
     },
+    /// The user's own audio file, sent to Suno to become a song there.
+    Upload {
+        path: std::path::PathBuf,
+        title: String,
+    },
     /// A change to playlists or workspaces. With `leaves`, the song leaves
     /// list `list` if it works.
     Change {
@@ -392,6 +397,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             )
             .await
         }
+        Command::Upload { path, title } => upload(&client, &sink, &path, &title).await,
         Command::Change {
             change,
             id,
@@ -558,6 +564,22 @@ async fn make_remix(client: &Client, sink: &Sink, r: &crate::remix::Remix) {
             Err(e) => return sink.error(e),
         }
     }
+    // A mashup sings the first song's lyrics, then the second's.
+    if r.needs_lyrics()
+        && let Some(other) = &r.other
+    {
+        match suno::song(client, &other.id).await {
+            Ok(s) if !s.lyrics.trim().is_empty() => {
+                lyrics = if lyrics.trim().is_empty() {
+                    s.lyrics
+                } else {
+                    format!("{}\n\n{}", lyrics.trim(), s.lyrics.trim())
+                };
+            }
+            Ok(_) => {}
+            Err(e) => return sink.error(e),
+        }
+    }
     let name = &r.source.name;
     if r.kind == crate::remix::Kind::Extend && r.at.is_none() && end <= 0.0 {
         return sink.say(
@@ -590,15 +612,28 @@ async fn make(
     sink.say(begun, Some(Sound::Done));
     let ids = match suno::create(client, tool, args).await {
         Ok(ids) => ids,
+        // Suno's own words were "Audio is not an extension" (milestone 5
+        // test): said plainly, with what to do instead.
+        Err(e) if tool == "audio-full-song" && e.to_string().contains("not an extension") => {
+            return sink.say(
+                "That song is not an extension, so there is nothing to join. Get the whole song works on a song that Extend made: choose one of those, then try again.",
+                Some(Sound::Refused),
+            );
+        }
         Err(e) => return sink.error(e),
     };
     // The credits are fewer now.
     if let Ok(u) = suno::usage(client).await {
         sink.send(UiEvent::Usage(u));
     }
+    wait_for(client, sink, &ids, what).await;
+}
+
+/// Waits until the songs are finished or have failed, then says so.
+async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String) {
     let mut songs = Vec::new();
     for _ in 0..MOST_WAITS {
-        match suno::wait(client, &ids).await {
+        match suno::wait(client, ids).await {
             Ok(s) => {
                 let done = !s.is_empty() && s.iter().all(suno::settled);
                 songs = s;
@@ -615,6 +650,117 @@ async fn make(
         sink.send(UiEvent::Usage(u));
     }
     sink.send(UiEvent::Created { songs, what });
+}
+
+/// Upload audio: a session from Suno, the file sent to its storage in one
+/// PUT, then Suno told it has arrived, as audio-upload-create describes. The
+/// upload link is a credential: it is never said or logged, and reqwest's
+/// errors are turned into words without it (error.rs).
+async fn upload(client: &Client, sink: &Sink, path: &std::path::Path, title: &str) {
+    let bytes = match tokio::fs::read(path).await {
+        Ok(b) => b,
+        Err(e) => return sink.error(crate::error::disk("read", path, &e)),
+    };
+    if bytes.is_empty() {
+        return sink.say(
+            format!("{title} is empty, so there is nothing to send. Choose another file."),
+            Some(Sound::Refused),
+        );
+    }
+    sink.say(
+        format!(
+            "Sending {title} to Suno, {}. You will hear when it is ready.",
+            megabytes(bytes.len())
+        ),
+        Some(Sound::Done),
+    );
+    let session = match client
+        .call_tool("audio-upload-create", serde_json::json!({ "title": title }))
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => return sink.error(e),
+    };
+    let id = suno::text(&session["id"]);
+    let Some(url) = session["upload_url"].as_str().filter(|u| !u.is_empty()) else {
+        return sink.error(Error::Unreadable);
+    };
+    if id.is_empty() {
+        return sink.error(Error::Unreadable);
+    }
+    let http = match crate::http_client() {
+        Ok(h) => h,
+        Err(e) => return sink.error(e),
+    };
+    match http.put(url).body(bytes).send().await {
+        Ok(r) if r.status().is_success() => {}
+        Ok(r) => {
+            return sink.say(
+                format!(
+                    "Suno's storage did not take {title} (it answered {}). Try again; if it fails again, the file may be of a kind Suno does not take.",
+                    r.status().as_u16()
+                ),
+                Some(Sound::Refused),
+            );
+        }
+        Err(e) => return sink.error(e.into()),
+    }
+    let done = match client
+        .call_tool("audio-upload-complete", serde_json::json!({ "id": id }))
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => return sink.error(e),
+    };
+    // The answer is the song the upload became; failing that, the song the
+    // session said it would become.
+    let mut ids = suno::clip_ids(&done);
+    if ids.is_empty() {
+        ids = upload_clip(&session).into_iter().collect();
+    }
+    if ids.is_empty() {
+        return sink.error(Error::Unreadable);
+    }
+    sink.say(
+        format!("Suno has {title}, and is reading it. You will hear when it is ready."),
+        None,
+    );
+    wait_for(client, sink, &ids, format!("your upload {title}")).await;
+}
+
+/// The song an upload session will become, under whichever name it has.
+fn upload_clip(session: &serde_json::Value) -> Option<String> {
+    ["clip_id", "audio_id"]
+        .iter()
+        .map(|k| suno::text(&session[k]))
+        .chain([suno::text(&session["clip"]["id"])])
+        .find(|t| !t.is_empty())
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::*;
+
+    #[test]
+    fn upload_words() {
+        assert_eq!(megabytes(4_404_019), "4.2 megabytes");
+        assert_eq!(megabytes(1000), "under 0.1 megabytes");
+        let s = serde_json::json!({ "id": "sess", "clip_id": "c1" });
+        assert_eq!(upload_clip(&s).as_deref(), Some("c1"));
+        let s = serde_json::json!({ "id": "sess", "clip": { "id": "c2" } });
+        assert_eq!(upload_clip(&s).as_deref(), Some("c2"));
+        assert_eq!(upload_clip(&serde_json::json!({ "id": "sess" })), None);
+    }
+}
+
+/// A file's size in words, such as "4.2 megabytes".
+fn megabytes(bytes: usize) -> String {
+    let mb = bytes as f64 / 1_048_576.0;
+    if mb < 0.1 {
+        "under 0.1 megabytes".into()
+    } else {
+        format!("{mb:.1} megabytes")
+    }
 }
 
 /// Makes the change: what to say, and whether it worked.

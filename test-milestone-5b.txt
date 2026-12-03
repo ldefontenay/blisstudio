@@ -1,0 +1,154 @@
+BlisStudio milestone 5b test: your answers, Ctrl+E, and Upload audio
+
+A test of what changed after your milestone 5 answers, and of the new
+Upload audio. See log entry 15.
+
+SPENDING: sections 2, 4 and 5 each spend about 10 song credits, within
+the budget you gave. Use one of the 30-second BlisStudio probe songs,
+choose v6-mini as the model, and type 30 as the length. Leave Max Mode
+off. Sections 1, 3, 6 and 7 spend nothing, unless you choose to.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE TRASH, JUST AFTER STARTING
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   As soon as the list appears, choose Trash in the Show tree.
+   Expected: your trashed songs, not "The trash is empty."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: A COVER, READY WHEN IT IS READY (ABOUT 10 CREDITS)
+
+2. Make sure Play new songs when ready is on. On a probe song, choose
+   Create, Cover this song, change the style, choose v6-mini, type 30 as
+   the length, and press Create.
+   Expected: two lines at the top of the list saying they are being made.
+
+ANSWER:
+
+3. Wait. Expected: the earcon and "Ready: ..." a little later than
+   before, then the right song, the new cover, plays at once from its
+   start. Close the Play window.
+   Expected: the two lines at the top of the list now read as finished
+   songs, and your place in the list is kept.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: GET THE WHOLE SONG, ON THE WRONG SONG (FREE)
+
+4. Choose a song that is not an extension, such as the cover from step 2,
+   and choose Create, Get the whole song, after extending.
+   Expected: "That song is not an extension, so there is nothing to join.
+   Get the whole song works on a song that Extend made: choose one of
+   those, then try again."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: A MASHUP THAT SINGS (ABOUT 10 CREDITS)
+
+5. Choose a probe song with lyrics, and choose Create, Mash up this song
+   with another.
+   Expected: a tick box, "Sing both songs' lyrics, one after the other, if
+   no others are typed below", ticked.
+   Choose a second song with lyrics, choose v6-mini, type 30 as the
+   length, and press Create.
+
+ANSWER:
+
+6. When it plays: is there singing now? Whose lyrics?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: CTRL+E IN THE PLAY WINDOW (ABOUT 10 CREDITS IF YOU CREATE)
+
+7. Play a probe song. A few seconds in, press Ctrl+E.
+   Expected: the song pauses, and the Extend window opens. Focus is on
+   "Continue from", holding the time you were at, such as 0:09.
+
+ANSWER:
+
+8. Press Escape. Expected: "Nothing made. Play or pause carries on."
+   Press Alt+P. Expected: the song carries on from where it paused.
+
+ANSWER:
+
+9. Optional, about 10 credits: press Ctrl+E again, choose v6-mini, type 30
+   as the length, and press Create.
+   Expected: "Making ..." in the Play window, then, later, the new songs.
+   Does the extension carry on from about where you pressed Ctrl+E?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 6: UPLOAD YOUR OWN AUDIO
+
+For this you need a short audio file of your own on your computer, such
+as an MP3 or a WAV of something you recorded, or a song you made. Under
+a minute is best for a first try. Please don't use someone else's
+music: Suno may refuse it.
+
+10. Choose Create, Upload your own audio... (Alt+C, then U).
+    Expected: Windows' Open window, called "Upload your own audio -
+    BlisStudio", with focus in File name, and an Upload button.
+    Press Escape. Expected: "Nothing sent."
+
+ANSWER:
+
+11. Choose Upload your own audio again. Choose your file, and press
+    Enter.
+    Expected: "Sending ... to Suno, ... megabytes. You will hear when it
+    is ready." Then "Suno has ..., and is reading it." Then, later, the
+    earcon and "Ready: your upload ...".
+    What did you hear? If Suno refused it, please copy its words here.
+
+ANSWER:
+
+12. Expected: the upload at the top of My songs, named after the file.
+    Play it. Is it your audio? Press Alt+Enter for its details: are the
+    lyrics close to what is sung, if anything is?
+
+ANSWER:
+
+13. Did your Suno credits change after the upload (Ctrl+I, Credits and plan)?
+    I believe uploading is free, but am not sure.
+
+ANSWER:
+
+14. Optional, about 10 credits: cover your upload, as in step 2, in a new
+    style. Does it work?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 7: THE GUIDE
+
+15. Press F1. In "Making a song from another" there is now a part about
+    Ctrl+E, one about mashups singing both songs' lyrics, and a new part,
+    "Your own audio". Do they read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:
