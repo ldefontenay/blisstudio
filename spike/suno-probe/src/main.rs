@@ -933,6 +933,62 @@ async fn upload(http: reqwest::Client) -> Result<()> {
     Ok(())
 }
 
+/// `midi-in <file> [description]`: midi-upload-create, the file posted as a
+/// form, midi-upload-complete, then audio-create with the upload, as
+/// BlisStudio does. Prints no link and no form field values.
+async fn midi_in(http: reqwest::Client) -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let file = args.first().ok_or_else(|| fail("Usage: midi-in <file> [description]"))?;
+    let bytes = std::fs::read(file)?;
+    let mut mcp = Mcp::connect(http.clone()).await?;
+    let reply = mcp
+        .request("tools/call", json!({ "name": "midi-upload-create", "arguments": {} }))
+        .await?;
+    let session = tool_json(&reply);
+    println!("create: isError {}, fields {:?}", reply["result"]["isError"], keys(&session));
+    println!("upload_fields keys: {:?}", keys(&session["upload_fields"]));
+    let upload = session["midi_upload_id"].as_str().ok_or_else(|| fail("No midi_upload_id"))?.to_string();
+    let url = session["upload_url"].as_str().ok_or_else(|| fail("No upload_url"))?.to_string();
+    let mut form = reqwest::multipart::Form::new();
+    if let Some(fields) = session["upload_fields"].as_object() {
+        for (k, v) in fields {
+            let v = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+            form = form.text(k.clone(), v);
+        }
+    }
+    form = form.part("file", reqwest::multipart::Part::bytes(bytes).file_name("probe.mid").mime_str("audio/midi")?);
+    let put = http.post(&url).multipart(form).send().await.map_err(|e| fail(format!("POST failed: {}", e.without_url())))?;
+    println!("POST status {}", put.status().as_u16());
+    if !put.status().is_success() {
+        let body = put.text().await.unwrap_or_default();
+        println!("POST body: {}", body.chars().take(400).collect::<String>());
+        return Ok(());
+    }
+    let reply = mcp
+        .request("tools/call", json!({ "name": "midi-upload-complete", "arguments": { "id": upload } }))
+        .await?;
+    let mut done = tool_json(&reply);
+    println!("complete: isError {}, {}", reply["result"]["isError"], {
+        hide_urls(&mut done);
+        done.to_string().chars().take(500).collect::<String>()
+    });
+    let mut create = json!({ "midi_upload_id": upload, "title": "BlisStudio MIDI probe" });
+    if let Some(d) = args.get(1) {
+        create["description"] = json!(d);
+    }
+    let reply = mcp
+        .request("tools/call", json!({ "name": "audio-create", "arguments": create }))
+        .await?;
+    let made = tool_json(&reply);
+    println!("audio-create: isError {}, {}", reply["result"]["isError"], made.to_string().chars().take(400).collect::<String>());
+    if made.is_null() {
+        let mut r = reply.clone();
+        redact(&mut r);
+        println!("{}", r.to_string().chars().take(600).collect::<String>());
+    }
+    Ok(())
+}
+
 async fn download(http: &reqwest::Client, link: &str, id: &str) -> Result<()> {
     let mut resp = http.get(link).send().await?;
     let status = resp.status().as_u16();
@@ -996,6 +1052,7 @@ async fn main() {
         },
         "raw" => raw(http).await,
         "upload" => upload(http).await,
+        "midi-in" => midi_in(http).await,
         "rpc" => rpc(http).await,
         "status" => load_tokens().map(|t| match t.expires_at {
             Some(at) => println!("Access token expires in {} seconds.", at as i64 - now() as i64),

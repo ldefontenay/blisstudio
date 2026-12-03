@@ -83,14 +83,21 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `upload_url`, `audio-upload-complete`, wait) is untested against Suno.
   `BLISSTUDIO_PROBE=upload` opens the Open window, sending nothing; `BLISSTUDIO_PROBE_MS` sets
   the probe's delay. The user gave a 200-credit budget for development spending (entry 14, Q1).
+- Milestones 6 and 7 (log entry 16, `test-milestone-6.txt`), built and tried against Suno with the
+  probe (44 credits): Sound effect and Speech (`src\extras.rs`, IDD_SOUND, IDD_SPEECH), Get stems
+  (IDD_STEMS; `worker::stems` polls `audio-stems-retrieve`), New song from a MIDI file
+  (`worker::from_midi`, a multipart form to `upload_url`), Save as a MIDI file (refused: needs
+  Premier). Upload audio works. A song Suno drops comes back as an error alone (`parse_song` makes
+  it "error"). Probe kinds `sound`, `speech`, `stems`. The probe has `upload <file>` and
+  `midi-in <file> [description]`, which hide every link. Its sign-in was renewed 3 December.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
   `BLISSTUDIO_PROBE_END=1` jumps near the end. `BLISSTUDIO_PROBE=sign-in` opens Suno's own
   sign-in in the WebView after 8 seconds, to check focus with the a11y probe (`-Mode watch`); it
   signs nothing in. `spike\web-probe` shows how suno.com's page is built.
-- The probe's own sign-in in `test-data` has lapsed (refresh refused, 29 November): it needs
-  `cargo run -- login`, which needs the user in the browser. Ask before relying on it.
+- The probe's own sign-in in `test-data` was renewed by the user on 3 December; it refreshes
+  itself. If a refresh is refused, `cargo run -- login` needs the user in the browser.
 - Committed locally only. The repository is not on GitHub yet; the user wants it public, like
   VidFetch. Never put private details in anything committed; the user's name in LICENSE and the exe's
   version information is agreed (log entry 2, Q4).

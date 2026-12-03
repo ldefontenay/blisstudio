@@ -29,6 +29,11 @@ const IDC_S_TEMPO: i32 = 1303;
 const IDC_S_KEY: i32 = 1304;
 const IDC_S_TITLE: i32 = 1305;
 
+const IDD_STEMS: u16 = 133;
+const IDC_T_ABOUT: i32 = 1340;
+const IDC_T_TWO: i32 = 1341;
+const IDC_T_TWELVE: i32 = 1342;
+
 const IDD_SPEECH: u16 = 132;
 const IDC_P_ABOUT: i32 = 1320;
 const IDC_P_EXACT: i32 = 1321;
@@ -541,6 +546,70 @@ unsafe extern "system" fn speech_proc(
     }
 }
 
+struct AskedStems {
+    about: String,
+    twelve: bool,
+}
+
+/// The Stems window for `name`: true for twelve parts, false for vocals and
+/// instrumental, None if cancelled.
+pub fn ask_stems(owner: HWND, name: &str, twelve: bool, credits: Option<i64>) -> Option<bool> {
+    let mut asked = AskedStems {
+        about: format!(
+            "Separate {name} into stems: its parts, each a song of its own in your library. Suno makes two takes of each part.{}",
+            credits_line(credits)
+        ),
+        twelve,
+    };
+    let ok = unsafe {
+        let instance = GetModuleHandleW(None).ok()?;
+        DialogBoxParamW(
+            Some(instance.into()),
+            PCWSTR(IDD_STEMS as usize as *const u16),
+            Some(owner),
+            Some(stems_proc),
+            LPARAM(&mut asked as *mut AskedStems as isize),
+        ) == IDOK.0 as isize
+    };
+    ok.then_some(asked.twelve)
+}
+
+unsafe extern "system" fn stems_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
+    match message {
+        WM_INITDIALOG => {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, lparam.0);
+            let a = &*(lparam.0 as *const AskedStems);
+            set_text(hwnd, IDC_T_ABOUT, &a.about);
+            check(hwnd, IDC_T_TWO, !a.twelve);
+            check(hwnd, IDC_T_TWELVE, a.twelve);
+            focus(hwnd, if a.twelve { IDC_T_TWELVE } else { IDC_T_TWO });
+            0
+        }
+        WM_COMMAND => {
+            let id = (wparam.0 & 0xFFFF) as i32;
+            let a = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AskedStems);
+            match id {
+                x if x == IDOK.0 => {
+                    a.twelve = checked(hwnd, IDC_T_TWELVE);
+                    let _ = EndDialog(hwnd, IDOK.0 as isize);
+                    1
+                }
+                x if x == IDCANCEL.0 => {
+                    let _ = EndDialog(hwnd, IDCANCEL.0 as isize);
+                    1
+                }
+                _ => 0,
+            }
+        }
+        _ => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -633,6 +702,7 @@ mod tests {
         };
         assert_eq!(id("IDD_SOUND"), IDD_SOUND as i32);
         assert_eq!(id("IDD_SPEECH"), IDD_SPEECH as i32);
+        assert_eq!(id("IDD_STEMS"), IDD_STEMS as i32);
         for (name, value) in [
             ("IDC_S_ABOUT", IDC_S_ABOUT),
             ("IDC_S_DESC", IDC_S_DESC),
@@ -651,6 +721,9 @@ mod tests {
             ("IDC_P_LENGTH", IDC_P_LENGTH),
             ("IDC_P_WORKSPACE", IDC_P_WORKSPACE),
             ("IDC_P_TITLE", IDC_P_TITLE),
+            ("IDC_T_ABOUT", IDC_T_ABOUT),
+            ("IDC_T_TWO", IDC_T_TWO),
+            ("IDC_T_TWELVE", IDC_T_TWELVE),
         ] {
             assert_eq!(id(name), value, "{name}");
         }

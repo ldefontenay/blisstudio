@@ -76,13 +76,17 @@ const IDM_WHOLE: i32 = 2032;
 const IDM_UPLOAD: i32 = 2033;
 const IDM_SOUND: i32 = 2034;
 const IDM_SPEECH: i32 = 2035;
+const IDM_STEMS: i32 = 2036;
+const IDM_MIDI: i32 = 2037;
+const IDM_FROM_MIDI: i32 = 2038;
 /// The remix items, in the Create menu and the context menu's Remix.
-const REMIX_ITEMS: [(i32, &str); 5] = [
+const REMIX_ITEMS: [(i32, &str); 6] = [
     (IDM_COVER, "&Cover this song..."),
     (IDM_EXTEND, "E&xtend this song..."),
     (IDM_MASHUP, "&Mash up this song with another..."),
     (IDM_WORDS, "Edit this song with &words..."),
     (IDM_WHOLE, "Get the w&hole song, after extending"),
+    (IDM_STEMS, "Get s&tems, the song's parts..."),
 ];
 /// Delete on a song: out of the playlist shown, or else to the trash. Not
 /// in any menu.
@@ -186,6 +190,8 @@ struct App {
     last_speech: crate::extras::Speech,
     /// The user's suno.com voices.
     voices: Vec<Group>,
+    /// The last Get stems was twelve parts.
+    last_twelve: bool,
     /// New songs to play, once WM_PLAY_NEW arrives.
     play_new: Vec<Song>,
     /// The playlists and workspaces in the menu open last, in its order, so
@@ -237,6 +243,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         last_effect: crate::extras::Effect::default(),
         last_speech: crate::extras::Speech::default(),
         voices: Vec::new(),
+        last_twelve: false,
         play_new: Vec::new(),
         menu_playlists: Vec::new(),
         menu_workspaces: Vec::new(),
@@ -392,6 +399,7 @@ unsafe extern "system" fn dialog_proc(
                             || v == "upload"
                             || v == "sound"
                             || v == "speech"
+                            || v == "stems"
                             || v.starts_with("act:")
                     }) {
                         // BLISSTUDIO_PROBE_MS: sooner or later, such as
@@ -1474,6 +1482,9 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_WHOLE => whole_song(hwnd, app),
         IDM_UPLOAD => upload(hwnd, app),
         IDM_SOUND => effect(hwnd, app),
+        IDM_STEMS => stems(hwnd, app),
+        IDM_MIDI => midi(hwnd, app),
+        IDM_FROM_MIDI => from_midi(hwnd, app),
         IDM_SPEECH => speech(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
@@ -2549,6 +2560,11 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         };
         return act(hwnd, app, task, "Acting, for the probe.", g);
     }
+    // `stems`: the Get stems window, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems") {
+        let _ = crate::extras::ask_stems(hwnd, "The probe's song", false, Some(100));
+        return;
+    }
     // `sound` or `speech`: their windows, sending nothing.
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sound") {
         let _ = crate::extras::ask_effect(hwnd, Default::default(), Some(100));
@@ -2867,6 +2883,76 @@ fn whole_song(hwnd: HWND, app: &mut App) {
     send(app, Command::WholeSong { id, name });
 }
 
+/// Create, Get stems: the chosen song split into its parts, each a song.
+fn stems(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::extras::ask_stems(hwnd, &name, app.last_twelve, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(twelve) => {
+            app.last_twelve = twelve;
+            send(app, Command::Stems { id, name, twelve });
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Song, Save as a MIDI file: Suno transcribes the song's notes, for 10 song
+/// credits, once; the file goes to the download folder.
+fn midi(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    let text = format!(
+        "Save {name} as a MIDI file, its notes for music software? Suno transcribes it for 10 song credits, or for nothing if it was transcribed before. Suno does this only on its Premier plan, and says so on others."
+    );
+    let go = message::ask(hwnd, &text, "&Transcribe", "&Not now", false);
+    focus(hwnd, IDC_LIST);
+    if !go {
+        return say(hwnd, "Nothing transcribed.");
+    }
+    let folder = std::path::PathBuf::from(&app.cfg.download_folder);
+    send(app, Command::Midi { id, name, folder });
+}
+
+/// Create, New song from a MIDI file: a .mid file chosen, an optional
+/// description, then Suno writes a song that plays it.
+fn from_midi(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let chosen = pick_file(
+        hwnd,
+        "New song from a MIDI file - BlisStudio",
+        "&Choose",
+        ("MIDI files", "*.mid;*.midi"),
+    );
+    focus(hwnd, IDC_LIST);
+    let Some(path) = chosen else {
+        return say(hwnd, "Nothing made.");
+    };
+    let label = "&Describe the song, such as a synthwave track that plays my melody, or leave it blank for Suno to decide. Suno makes two songs, from your song credits:";
+    let Some(description) = crate::namebox::ask(
+        hwnd,
+        "New song from a MIDI file - BlisStudio",
+        label,
+        "",
+        |_| None,
+    ) else {
+        focus(hwnd, IDC_LIST);
+        return say(hwnd, "Nothing made.");
+    };
+    focus(hwnd, IDC_LIST);
+    send(app, Command::FromMidi { path, description });
+}
+
 /// Create, Sound effect: two short sounds from a description.
 fn effect(hwnd: HWND, app: &mut App) {
     if needs_sign_in(hwnd, app) {
@@ -2942,17 +3028,32 @@ fn upload(hwnd: HWND, app: &mut App) {
 /// Windows' own Open window, for an audio file: its path, or None if
 /// cancelled.
 fn pick_audio(owner: HWND) -> Option<std::path::PathBuf> {
+    pick_file(
+        owner,
+        "Upload your own audio - BlisStudio",
+        "&Upload",
+        (
+            "Audio files",
+            "*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.webm;*.wma;*.aif;*.aiff",
+        ),
+    )
+}
+
+/// Windows' own Open window, titled `title`, with `button` for Open and
+/// `kind` (a name and its patterns) as the first type: the path chosen, or
+/// None if cancelled.
+fn pick_file(
+    owner: HWND,
+    title: &str,
+    button: &str,
+    kind: (&str, &str),
+) -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
     use windows::Win32::UI::Shell::{
         FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
     };
-    let names = [
-        wide("Audio files"),
-        wide("*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.webm;*.wma;*.aif;*.aiff"),
-        wide("All files"),
-        wide("*.*"),
-    ];
+    let names = [wide(kind.0), wide(kind.1), wide("All files"), wide("*.*")];
     let types = [
         COMDLG_FILTERSPEC {
             pszName: PCWSTR(names[0].as_ptr()),
@@ -2967,9 +3068,8 @@ fn pick_audio(owner: HWND) -> Option<std::path::PathBuf> {
         let d: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         d.SetFileTypes(&types).ok()?;
-        d.SetTitle(&HSTRING::from("Upload your own audio - BlisStudio"))
-            .ok()?;
-        d.SetOkButtonLabel(&HSTRING::from("&Upload")).ok()?;
+        d.SetTitle(&HSTRING::from(title)).ok()?;
+        d.SetOkButtonLabel(&HSTRING::from(button)).ok()?;
         let options = d.GetOptions().ok()?;
         d.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
             .ok()?;
@@ -2997,7 +3097,13 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
             .iter()
             .map(|s| s.error.trim())
             .find(|e| !e.is_empty())
-            .map(|e| format!(" Suno said: {e}. Try again with other words."))
+            .map(|e| {
+                if e.contains("not found") {
+                    " Suno dropped them. A song from a MIDI file is dropped when its notes match a known work, which Suno checks for; nothing is charged for that.".to_string()
+                } else {
+                    format!(" Suno said: {e}. Try again with other words.")
+                }
+            })
             .unwrap_or_else(|| {
                 " Suno may be taking too long: Refresh, with F5, shows them if they come later."
                     .into()
@@ -3027,6 +3133,8 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
     let list = match names.as_slice() {
         [one] => one.clone(),
         [a, b] => format!("{a} and {b}"),
+        // Twelve stems make 24 songs: their names would take a minute to hear.
+        more if more.len() > 4 => format!("{what}, {} in all, from {}", more.len(), more[0]),
         more => more.join(", "),
     };
     let can_play = playable(app, &ready[0]);
@@ -3596,6 +3704,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_OPEN_PAGE, heard);
     enable(IDM_COPY_LINK, heard);
     enable(IDM_DOWNLOAD, usable);
+    enable(IDM_MIDI, usable);
     enable(IDM_DETAILS, heard && signed);
     enable(IDM_NEW_PLAYLIST, usable);
     enable(IDM_NEW_WORKSPACE, usable);
@@ -3635,6 +3744,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_FIND, signed);
     enable(IDM_CREATE, signed);
     enable(IDM_UPLOAD, signed);
+    enable(IDM_FROM_MIDI, signed);
     enable(IDM_SOUND, signed);
     enable(IDM_SPEECH, signed);
     let like = if song.is_some_and(|s| s.liked) {
@@ -4045,6 +4155,9 @@ mod tests {
             ("IDM_WHOLE", IDM_WHOLE),
             ("IDM_UPLOAD", IDM_UPLOAD),
             ("IDM_SOUND", IDM_SOUND),
+            ("IDM_STEMS", IDM_STEMS),
+            ("IDM_MIDI", IDM_MIDI),
+            ("IDM_FROM_MIDI", IDM_FROM_MIDI),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

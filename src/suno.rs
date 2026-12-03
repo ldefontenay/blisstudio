@@ -481,7 +481,13 @@ pub fn parse_song(v: &Value) -> Song {
     Song {
         id: text(&v["id"]),
         title: text(&v["title"]),
-        status: text(&v["status"]),
+        // A song Suno has dropped, such as one from a MIDI file whose notes
+        // failed its copyright check, comes back as an error alone, with no
+        // status (log entry 16): failed, so waiting for it ends.
+        status: match text(&v["status"]) {
+            s if s.is_empty() && !text(&v["error"]).is_empty() => "error".into(),
+            s => s,
+        },
         error: text(&v["error"]),
         visibility: text(&v["visibility"]),
         created_at: text(&v["created_at"]),
@@ -779,6 +785,16 @@ mod tests {
             Some("p2".into())
         );
         assert_eq!(made_id(&json!({ "ok": true }), "playlist"), None);
+    }
+
+    #[test]
+    fn a_dropped_song_has_failed() {
+        // As audio-wait answered for a song from a MIDI file Suno dropped.
+        let v =
+            json!({ "clips": [{ "id": "c1", "error": "audio not found", "code": "not_found" }] });
+        let songs = parse_waited(&v);
+        assert_eq!(songs[0].status, "error");
+        assert!(settled(&songs[0]));
     }
 
     #[test]

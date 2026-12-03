@@ -2,6 +2,111 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 16 — Milestones 6 and 7: Sounds, Speech, Stems and MIDI (2026-12-03)
+
+Thank you for renewing the probe's sign-in, and for the answers in entry 15. With the sign-in I
+could try each new thing against Suno myself before handing it to you. Everything here is on
+the `phase-2` branch. The test is `test-milestone-6.txt`, and it also holds the milestone 5b steps
+you haven't done yet.
+
+### What I spent
+
+44 song credits of the 200 you gave, measured from Suno's own count (2,424 before, 2,380 after):
+
+| What | Credits |
+|---|---|
+| Upload audio, a 20-second tune | 0, as far as I can tell |
+| Two sound effects | 2 |
+| Two sound loops | 2 |
+| Two takes of speech, words typed | 10 |
+| Two takes of speech, words written by Suno: failed | 0 |
+| Two takes of speech, words written by Suno | 10 |
+| Stems, vocals and instrumental, of the 30-second probe song | 10 |
+| Save as MIDI: refused, needs the Premier plan | 0 |
+| Two songs from a MIDI file: dropped by Suno | 0 |
+| Two songs from a MIDI file | 10 |
+
+They are all in your library, with "BlisStudio" and "probe" in their titles, so you can listen to
+them or delete them. I did not change anything else in your account.
+
+### Upload audio works
+
+I sent a 20-second tune the way BlisStudio does. Suno took it, named it as asked, and had it ready
+within a minute. Suno described it ("an electronic instrumental track featuring a synthesizer"),
+and wrote "[Instrumental]" as its lyrics. I didn't record the credits before the upload, but they
+were 2,424 just after, and nothing in the account's usage suggests it cost anything.
+
+### Milestone 6: Sound effects and Speech
+
+Two new items in the **Create** menu, each with its own window. The accessibility probe read both,
+and found no defects.
+
+- **Sound effect...** (Alt+C, then E): describe the sound, such as "rain on a tin roof". You can
+  tick "Loop", for a sound made to repeat without a join, and choose a tempo and a key to fit it to
+  a song. Suno makes two, for 1 credit each. The keys are read as words, such as "F sharp minor",
+  as a "#" is read out as "number".
+- **Speech...** (Alt+C, then P): two radio buttons choose "Speak these words exactly" or "Let Suno
+  write the words, from what you describe". Then come the words, the delivery (such as "calm
+  narrator, warm"), the voice (Suno chooses, a man's voice or a woman's voice), music under the
+  speech, length, workspace and title. Suno makes two takes, for 5 credits each.
+
+Your own suno.com voices would be in the Voice box too, but you have none yet, so I could not try
+that.
+
+When Suno cannot make something, BlisStudio now says so in Suno's own words. My first try at
+speech written by Suno failed with "Prompt likely malformed". It was "a ten second welcome to an
+accessible music app", with a length and a woman's voice. A plainer request worked: "Welcome the
+listener to BlisStudio, a music app made for blind people, in a friendly way."
+
+### Milestone 7: Stems and MIDI
+
+- **Create, Get stems, the song's parts...** (also in the context menu, under Remix): a small window
+  with two radio buttons:
+  - "Vocals and instrumental, 4 stems, 10 song credits";
+  - "Twelve parts, such as drums, bass and strings, 24 stems, 50 song credits".
+
+  Each stem is a song in your library, such as "BlisStudio probe - Vocals". The probe song's split
+  took under a minute. With 24 stems, "Ready" says how many there are and names the first, rather
+  than reading all 24 names.
+- **Create, New song from a MIDI file...** (Alt+C, then D): choose a .mid file, then describe the
+  song, or leave the description blank. Suno makes two songs that play its notes.
+  - My first test melody was mostly a plain scale. Suno dropped both songs without a word and
+    charged nothing, most likely because its copyright check matched the notes.
+  - BlisStudio now notices a dropped song rather than waiting on it, and says why it may have
+    happened. Before this change, it would have waited about 10 minutes.
+  - A less ordinary melody worked.
+- **Song, Save as a MIDI file...** (Alt+S, then V): asks first, as it costs 10 credits. Suno then
+  writes the song's notes into a .mid file, saved in the download folder. **Suno refused it on your
+  plan:** "MIDI transcription needs a Premier plan." So BlisStudio says that, and the rest of this
+  item is untested. The question it asks says so too.
+
+### Checked
+
+- 63 automatic tests pass, 7 of them new. Clippy finds nothing.
+- The accessibility probe read the Sound effect, Speech and Get stems windows, and found no defects.
+
+### Not tried in BlisStudio itself
+
+I tried each of Suno's tools with the probe, which takes the same steps as BlisStudio's code. But
+BlisStudio itself needs your sign-in, so its menus and windows have only been driven by you.
+
+### Questions
+
+Q1. Save as a MIDI file needs Suno's Premier plan. Keep it in the Song menu, where it says so
+when chosen? Or take it out until you have Premier?
+
+ANSWER:
+
+Q2. The rest of the plan's phase 5 is:
+- analysis: a song's tempo, key and sections;
+- "Ask about this song";
+- the lyrics timed to the music, so that the Play window can say the line being sung.
+
+After that, the plan has account and polish (such as updating itself), then Visuals. Shall I go
+on with the rest of phase 5?
+
+ANSWER:
+
 ## Entry 15 — Your milestone 5 answers, Ctrl+E, and Upload audio (2026-12-03)
 
 Thank you for the answers in `test-milestone-5.txt`, `test-milestone-4f.txt` and entry 14. I am
@@ -100,12 +205,12 @@ sign in to Suno in the browser that opens:
 
 Then I can try uploads and remixes myself, before asking you. Would you do that when you next can?
 
-ANSWER:
+ANSWER: Done
 
 Q2. After Upload audio, the plan's Create phase still has Sounds (short sound effects and loops)
 and Speech (spoken words in a chosen voice). Then come Stems and MIDI. Which would you like next?
 
-ANSWER:
+ANSWER: Do them in the existing order please.
 
 ## Entry 14 — Milestone 5: making songs from songs (2026-12-02)
 

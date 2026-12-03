@@ -62,6 +62,7 @@ END
 #define IDD_REMIX           130
 #define IDD_SOUND           131
 #define IDD_SPEECH          132
+#define IDD_STEMS           133
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -149,6 +150,9 @@ END
 #define IDC_P_LENGTH        1328
 #define IDC_P_WORKSPACE     1329
 #define IDC_P_TITLE         1330
+#define IDC_T_ABOUT         1340
+#define IDC_T_TWO           1341
+#define IDC_T_TWELVE        1342
 #define IDC_R_MAX           1227
 
 #define IDM_SIGN_IN         2001
@@ -174,6 +178,9 @@ END
 #define IDM_UPLOAD          2033
 #define IDM_SOUND           2034
 #define IDM_SPEECH          2035
+#define IDM_STEMS           2036
+#define IDM_MIDI            2037
+#define IDM_FROM_MIDI       2038
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -260,6 +267,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
+        MENUITEM "Sa&ve as a MIDI file...", IDM_MIDI
     END
 
     POPUP "L&ibrary"
@@ -278,8 +286,10 @@ BEGIN
         MENUITEM "&Mash up this song with another...", IDM_MASHUP
         MENUITEM "Edit this song with &words...", IDM_WORDS
         MENUITEM "Get the w&hole song, after extending", IDM_WHOLE
+        MENUITEM "Get s&tems, the song's parts...", IDM_STEMS
         MENUITEM SEPARATOR
         MENUITEM "&Upload your own audio...", IDM_UPLOAD
+        MENUITEM "New song from a MI&DI file...", IDM_FROM_MIDI
         MENUITEM SEPARATOR
         MENUITEM "Sound &effect...", IDM_SOUND
         MENUITEM "S&peech...", IDM_SPEECH
@@ -493,6 +503,19 @@ BEGIN
     EDITTEXT   IDC_P_TITLE, 170, 235, 153, 12, ES_AUTOHSCROLL | WS_TABSTOP
     DEFPUSHBUTTON "C&reate", IDOK, 219, 256, 50, 14, WS_TABSTOP
     PUSHBUTTON "Cancel", IDCANCEL, 273, 256, 50, 14, WS_TABSTOP
+END
+
+// Create, Get stems: which split, as two radio buttons.
+IDD_STEMS DIALOGEX 0, 0, 260, 98
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Get stems - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_T_ABOUT, 7, 7, 246, 32
+    AUTORADIOBUTTON "&Vocals and instrumental, 4 stems, 10 song credits", IDC_T_TWO, 7, 44, 246, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&Twelve parts, such as drums, bass and strings, 24 stems, 50 song credits", IDC_T_TWELVE, 7, 56, 246, 10
+    DEFPUSHBUTTON "&Get stems", IDOK, 149, 78, 50, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 78, 50, 14, WS_TABSTOP
 END
 
 IDD_NAME DIALOGEX 0, 0, 260, 62

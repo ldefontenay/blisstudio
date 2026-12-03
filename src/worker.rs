@@ -116,6 +116,25 @@ pub enum Command {
         id: String,
         name: String,
     },
+    /// The song split into stems, spending 10 or 50 song credits.
+    Stems {
+        id: String,
+        name: String,
+        twelve: bool,
+    },
+    /// The song transcribed to a MIDI file, saved in `folder`: 10 song
+    /// credits, once.
+    Midi {
+        id: String,
+        name: String,
+        folder: PathBuf,
+    },
+    /// A new song that plays the MIDI file at `path`, described in
+    /// `description` or not at all.
+    FromMidi {
+        path: PathBuf,
+        description: String,
+    },
     /// Two sound effects, 1 song credit each.
     Effect {
         effect: Box<crate::extras::Effect>,
@@ -408,6 +427,11 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             .await
         }
         Command::Upload { path, title } => upload(&client, &sink, &path, &title).await,
+        Command::Stems { id, name, twelve } => stems(&client, &sink, &id, &name, twelve).await,
+        Command::Midi { id, name, folder } => midi(&client, &sink, &id, &name, &folder).await,
+        Command::FromMidi { path, description } => {
+            from_midi(&client, &sink, &path, &description).await
+        }
         Command::Effect { effect } => {
             let what = effect.summary();
             make(
@@ -762,6 +786,269 @@ async fn upload(client: &Client, sink: &Sink, path: &std::path::Path, title: &st
     wait_for(client, sink, &ids, format!("your upload {title}")).await;
 }
 
+/// Get stems: the split started, then asked after every 5 seconds until it
+/// is no longer pending (a 30-second song took under a minute, log entry
+/// 16), then the stems shown as new songs.
+async fn stems(client: &Client, sink: &Sink, id: &str, name: &str, twelve: bool) {
+    let (mode, parts, cost) = if twelve {
+        ("twelve", "twelve parts", 50)
+    } else {
+        ("two", "vocals and instrumental", 10)
+    };
+    sink.say(
+        format!("Separating {name} into {parts}, for {cost} song credits. You will hear when the stems are ready."),
+        Some(Sound::Done),
+    );
+    let group = match client
+        .call_tool(
+            "audio-stems-create",
+            serde_json::json!({ "id": id, "mode": mode }),
+        )
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => return sink.error(e),
+    };
+    let group_id = suno::text(&group["id"]);
+    if group_id.is_empty() {
+        return sink.error(Error::Unreadable);
+    }
+    let mut last = group;
+    for _ in 0..180 {
+        if suno::text(&last["status"]) != "pending" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        match client
+            .call_tool(
+                "audio-stems-retrieve",
+                serde_json::json!({ "id": id, "group_id": group_id }),
+            )
+            .await
+        {
+            Ok(v) => last = v,
+            Err(e) => return sink.error(e),
+        }
+    }
+    let ids = stem_ids(&last);
+    if ids.is_empty() {
+        return sink.say(
+            format!("Suno could not separate {name} into stems. Nothing is charged for a take that fails."),
+            Some(Sound::Refused),
+        );
+    }
+    if let Ok(u) = suno::usage(client).await {
+        sink.send(UiEvent::Usage(u));
+    }
+    match suno::wait(client, &ids).await {
+        Ok(songs) => sink.send(UiEvent::Created {
+            songs,
+            what: format!("the stems of {name}"),
+        }),
+        Err(e) => sink.error(e),
+    }
+}
+
+/// The finished stems of a stem group, by their song IDs.
+fn stem_ids(group: &serde_json::Value) -> Vec<String> {
+    group["stems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| suno::text(&s["status"]) == "complete")
+        .map(|s| suno::text(&s["audio_id"]))
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+/// Save as a MIDI file: asked again every 3 seconds while Suno transcribes,
+/// then the file saved under a temporary name and renamed when whole. The
+/// link is a credential: never said or logged.
+async fn midi(client: &Client, sink: &Sink, id: &str, name: &str, folder: &Path) {
+    sink.say(
+        format!("Transcribing {name} into a MIDI file. You will hear when it is saved."),
+        Some(Sound::Done),
+    );
+    let mut answer = serde_json::Value::Null;
+    for i in 0..100 {
+        if i > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+        answer = match client
+            .call_tool("audio-midi", serde_json::json!({ "id": id }))
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return sink.error(e),
+        };
+        if suno::text(&answer["status"]) != "processing" {
+            break;
+        }
+    }
+    let status = suno::text(&answer["status"]);
+    let url = match answer["url"].as_str() {
+        Some(u) if status == "ok" && !u.is_empty() => u.to_string(),
+        _ if status == "processing" => {
+            return sink.say(
+                format!("Suno is still transcribing {name}. Choose Save as a MIDI file again in a few minutes; it is not charged twice."),
+                Some(Sound::Refused),
+            );
+        }
+        _ => {
+            return sink.say(
+                format!("Suno could not transcribe {name} into MIDI, and charged nothing for it."),
+                Some(Sound::Refused),
+            );
+        }
+    };
+    if let Ok(u) = suno::usage(client).await {
+        sink.send(UiEvent::Usage(u));
+    }
+    let path = match save_as(&url, folder, name, "mid").await {
+        Ok(p) => p,
+        Err(e) => return sink.error(e),
+    };
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    sink.say(
+        format!(
+            "Saved the MIDI of {name}, as {file} in {}. {}",
+            folder.display(),
+            instruments(&answer)
+        ),
+        Some(Sound::Finished),
+    );
+}
+
+/// A song from a MIDI file: midi-upload-create, the file posted as a form
+/// to its `upload_url` (every `upload_fields` entry first, the file last),
+/// midi-upload-complete, then audio-create with the upload. The upload's
+/// link and fields are credentials: never said or logged.
+async fn from_midi(client: &Client, sink: &Sink, path: &Path, description: &str) {
+    let name = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "your MIDI file".into());
+    let bytes = match tokio::fs::read(path).await {
+        Ok(b) => b,
+        Err(e) => return sink.error(crate::error::disk("read", path, &e)),
+    };
+    if bytes.len() > 256 * 1024 || !bytes.starts_with(b"MThd") {
+        return sink.say(
+            format!("{name} is not a MIDI file Suno can take: it must be a .mid file of up to 256 kilobytes. Choose another."),
+            Some(Sound::Refused),
+        );
+    }
+    sink.say(
+        format!("Sending {name} to Suno. You will hear when the song is ready."),
+        Some(Sound::Done),
+    );
+    let session = match client
+        .call_tool("midi-upload-create", serde_json::json!({}))
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => return sink.error(e),
+    };
+    let upload = suno::text(&session["midi_upload_id"]);
+    let Some(url) = session["upload_url"].as_str().filter(|u| !u.is_empty()) else {
+        return sink.error(Error::Unreadable);
+    };
+    if upload.is_empty() {
+        return sink.error(Error::Unreadable);
+    }
+    let mut form = reqwest::multipart::Form::new();
+    if let Some(fields) = session["upload_fields"].as_object() {
+        for (k, v) in fields {
+            let v = v
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| v.to_string());
+            form = form.text(k.clone(), v);
+        }
+    }
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "score.mid".into());
+    let part = match reqwest::multipart::Part::bytes(bytes)
+        .file_name(file_name)
+        .mime_str("audio/midi")
+    {
+        Ok(p) => p,
+        Err(e) => return sink.error(e.into()),
+    };
+    form = form.part("file", part);
+    let http = match crate::http_client() {
+        Ok(h) => h,
+        Err(e) => return sink.error(e),
+    };
+    match http.post(url).multipart(form).send().await {
+        Ok(r) if r.status().is_success() => {}
+        Ok(r) => {
+            return sink.say(
+                format!(
+                    "Suno's storage did not take {name} (it answered {}). Try again.",
+                    r.status().as_u16()
+                ),
+                Some(Sound::Refused),
+            );
+        }
+        Err(e) => return sink.error(e.into()),
+    }
+    if let Err(e) = client
+        .call_tool("midi-upload-complete", serde_json::json!({ "id": upload }))
+        .await
+    {
+        return sink.error(e);
+    }
+    let mut args = serde_json::json!({ "midi_upload_id": upload, "title": name });
+    if !description.trim().is_empty() {
+        args["description"] = serde_json::json!(description.trim());
+    }
+    make(
+        client,
+        sink,
+        "audio-create",
+        args,
+        format!("Suno has {name}. Making a song that plays it: Suno checks the notes first, so it takes longer than most."),
+        format!("the song from {name}"),
+    )
+    .await
+}
+
+/// The tracks of a MIDI transcription in words, such as "Its tracks: piano,
+/// 320 notes; bass, 96 notes."
+fn instruments(answer: &serde_json::Value) -> String {
+    let parts: Vec<String> = answer["instruments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| {
+            let name = ["name", "instrument", "program_name"]
+                .iter()
+                .map(|k| suno::text(&t[*k]))
+                .find(|n| !n.is_empty())
+                .unwrap_or_else(|| suno::text(t));
+            let notes = ["notes", "note_count", "num_notes"]
+                .iter()
+                .find_map(|k| t[*k].as_i64());
+            match notes {
+                Some(n) => format!("{name}, {n} notes"),
+                None => name,
+            }
+        })
+        .filter(|p| !p.is_empty())
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("Its tracks: {}.", parts.join("; "))
+    }
+}
+
 /// The song an upload session will become, under whichever name it has.
 fn upload_clip(session: &serde_json::Value) -> Option<String> {
     ["clip_id", "audio_id"]
@@ -774,6 +1061,22 @@ fn upload_clip(session: &serde_json::Value) -> Option<String> {
 #[cfg(test)]
 mod upload_tests {
     use super::*;
+
+    #[test]
+    fn stems_and_midi_words() {
+        // As Suno answered on 3 December 2026 (log entry 16).
+        let g = serde_json::json!({ "id": "stemgrp_1", "status": "partial", "stems": [
+            { "name": "vocals", "audio_id": "a1", "take": 1, "status": "complete" },
+            { "name": "instrumental", "audio_id": "a2", "take": 1, "status": "error" },
+        ]});
+        assert_eq!(stem_ids(&g), vec!["a1".to_string()]);
+        let m = serde_json::json!({ "status": "ok", "instruments": [
+            { "name": "piano", "notes": 320 }, { "name": "bass" }
+        ]});
+        assert_eq!(instruments(&m), "Its tracks: piano, 320 notes; bass.");
+        assert_eq!(instruments(&serde_json::json!({})), "");
+        assert_eq!(file_name_with("Night: v2", "mid"), "Night v2.mid");
+    }
 
     #[test]
     fn upload_words() {
@@ -974,11 +1277,16 @@ async fn download(
 
 /// Saved as `name`, with " (2)" and so on after it if that is taken.
 async fn save(url: &str, folder: &Path, name: &str) -> Result<PathBuf, Error> {
+    save_as(url, folder, name, "mp3").await
+}
+
+/// Saved as `name` with the ending `ext`, such as "mid".
+async fn save_as(url: &str, folder: &Path, name: &str, ext: &str) -> Result<PathBuf, Error> {
     tokio::fs::create_dir_all(folder)
         .await
         .map_err(|e| crate::error::disk("create the folder", folder, &e))?;
-    let path = free_name(folder, &file_name(name));
-    let part = path.with_extension("mp3.part");
+    let path = free_name(folder, &file_name_with(name, ext));
+    let part = path.with_extension(format!("{ext}.part"));
     let result = async {
         let mut resp = crate::http_client()?.get(url).send().await?;
         if !resp.status().is_success() {
@@ -1013,7 +1321,13 @@ async fn save(url: &str, folder: &Path, name: &str) -> Result<PathBuf, Error> {
 
 /// A file name for the song: its name in the list, such as "Bubu-Bubu v2"
 /// (log entry 3, Q3), with what Windows does not allow in a name taken out.
-pub fn file_name(title: &str) -> String {
+#[cfg(test)]
+fn file_name(title: &str) -> String {
+    file_name_with(title, "mp3")
+}
+
+/// As `file_name`, with the ending `ext`.
+pub fn file_name_with(title: &str, ext: &str) -> String {
     let clean: String = title
         .chars()
         .map(|c| {
@@ -1027,7 +1341,10 @@ pub fn file_name(title: &str) -> String {
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     let clean = clean.trim_end_matches(['.', ' ']);
     let clean: String = clean.chars().take(120).collect();
-    format!("{}.mp3", if clean.is_empty() { "Untitled" } else { &clean })
+    format!(
+        "{}.{ext}",
+        if clean.is_empty() { "Untitled" } else { &clean }
+    )
 }
 
 /// `name` in `folder`, or "name (2)" and so on if that is taken.
