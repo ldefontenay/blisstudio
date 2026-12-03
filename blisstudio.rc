@@ -60,6 +60,8 @@ END
 #define IDD_PLAY            110
 #define IDD_CREATE          120
 #define IDD_REMIX           130
+#define IDD_SOUND           131
+#define IDD_SPEECH          132
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -130,6 +132,23 @@ END
 #define IDC_R_VARIETY_LABEL 1224
 #define IDC_R_VARIETY       1225
 #define IDC_R_WORKSPACE     1226
+#define IDC_S_ABOUT         1300
+#define IDC_S_DESC          1301
+#define IDC_S_LOOP          1302
+#define IDC_S_TEMPO         1303
+#define IDC_S_KEY           1304
+#define IDC_S_TITLE         1305
+#define IDC_P_ABOUT         1320
+#define IDC_P_EXACT         1321
+#define IDC_P_WRITE         1322
+#define IDC_P_WORDS         1323
+#define IDC_P_STYLE         1324
+#define IDC_P_AVOID         1325
+#define IDC_P_VOICE         1326
+#define IDC_P_MUSIC         1327
+#define IDC_P_LENGTH        1328
+#define IDC_P_WORKSPACE     1329
+#define IDC_P_TITLE         1330
 #define IDC_R_MAX           1227
 
 #define IDM_SIGN_IN         2001
@@ -153,6 +172,8 @@ END
 #define IDM_WORDS           2029
 #define IDM_WHOLE           2032
 #define IDM_UPLOAD          2033
+#define IDM_SOUND           2034
+#define IDM_SPEECH          2035
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -259,6 +280,9 @@ BEGIN
         MENUITEM "Get the w&hole song, after extending", IDM_WHOLE
         MENUITEM SEPARATOR
         MENUITEM "&Upload your own audio...", IDM_UPLOAD
+        MENUITEM SEPARATOR
+        MENUITEM "Sound &effect...", IDM_SOUND
+        MENUITEM "S&peech...", IDM_SPEECH
     END
 
     POPUP "&Account"
@@ -420,6 +444,55 @@ BEGIN
     AUTOCHECKBOX "Ma&x Mode, more consistent, costs more credits", IDC_R_MAX, 185, 295, 158, 10, WS_TABSTOP
     DEFPUSHBUTTON "C&reate", IDOK, 239, 312, 50, 14, WS_TABSTOP
     PUSHBUTTON "Cancel", IDCANCEL, 293, 312, 50, 14, WS_TABSTOP
+END
+
+// Create, Sound effect: two short sounds from a description.
+IDD_SOUND DIALOGEX 0, 0, 260, 186
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sound effect - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_S_ABOUT, 7, 7, 246, 24
+    LTEXT      "&Describe the sound, such as rain on a tin roof, or boom bap drums:", -1, 7, 36, 246, 16
+    EDITTEXT   IDC_S_DESC, 7, 53, 246, 36, ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Loop, made to repeat without a join, rather than one sound", IDC_S_LOOP, 7, 95, 246, 10, WS_TABSTOP
+    LTEXT      "&Tempo in beats per minute, 1 to 300, or blank for Suno to choose:", -1, 7, 111, 246, 8
+    EDITTEXT   IDC_S_TEMPO, 7, 121, 246, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Key:", -1, 7, 138, 246, 8
+    COMBOBOX   IDC_S_KEY, 7, 148, 120, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "T&itle, or blank to use the description:", -1, 132, 138, 121, 8
+    EDITTEXT   IDC_S_TITLE, 132, 148, 121, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 149, 166, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 166, 50, 14, WS_TABSTOP
+END
+
+// Create, Speech: spoken words in a voice. The two choices are radio
+// buttons, so the arrow keys move between them.
+IDD_SPEECH DIALOGEX 0, 0, 330, 278
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Speech - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_P_ABOUT, 7, 7, 316, 24
+    AUTORADIOBUTTON "&Speak these words exactly", IDC_P_EXACT, 7, 36, 316, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&Let Suno write the words, from what you describe", IDC_P_WRITE, 7, 48, 316, 10
+    LTEXT      "&Words to speak, or what Suno should talk about:", -1, 7, 64, 316, 8, WS_GROUP
+    EDITTEXT   IDC_P_WORDS, 7, 74, 316, 70, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "&Delivery, such as calm narrator, warm, for words you type, or blank:", -1, 7, 150, 155, 16
+    EDITTEXT   IDC_P_STYLE, 7, 167, 155, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Styles to &avoid, with a delivery style, or blank:", -1, 7, 184, 155, 16
+    EDITTEXT   IDC_P_AVOID, 7, 201, 155, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "V&oice:", -1, 7, 218, 155, 8
+    COMBOBOX   IDC_P_VOICE, 7, 228, 155, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Music under the speech", IDC_P_MUSIC, 170, 150, 153, 10, WS_TABSTOP
+    LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 170, 164, 153, 16
+    EDITTEXT   IDC_P_LENGTH, 170, 181, 153, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Wor&kspace for the new takes:", -1, 170, 198, 153, 8
+    COMBOBOX   IDC_P_WORKSPACE, 170, 208, 153, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "&Title, or blank for Suno to give one:", -1, 170, 225, 153, 8
+    EDITTEXT   IDC_P_TITLE, 170, 235, 153, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 219, 256, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 273, 256, 50, 14, WS_TABSTOP
 END
 
 IDD_NAME DIALOGEX 0, 0, 260, 62

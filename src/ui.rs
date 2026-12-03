@@ -74,6 +74,8 @@ const IDM_MASHUP: i32 = 2028;
 const IDM_WORDS: i32 = 2029;
 const IDM_WHOLE: i32 = 2032;
 const IDM_UPLOAD: i32 = 2033;
+const IDM_SOUND: i32 = 2034;
+const IDM_SPEECH: i32 = 2035;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 5] = [
     (IDM_COVER, "&Cover this song..."),
@@ -178,6 +180,12 @@ struct App {
     last_request: crate::create::Request,
     /// The Remix window's settings last time, to start from next time.
     last_remix: crate::remix::Remix,
+    /// The last sound effect asked for, offered again.
+    last_effect: crate::extras::Effect,
+    /// The settings of the last speech, without its words.
+    last_speech: crate::extras::Speech,
+    /// The user's suno.com voices.
+    voices: Vec<Group>,
     /// New songs to play, once WM_PLAY_NEW arrives.
     play_new: Vec<Song>,
     /// The playlists and workspaces in the menu open last, in its order, so
@@ -226,6 +234,9 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         workspaces: Vec::new(),
         last_request: crate::create::Request::default(),
         last_remix: crate::remix::Remix::default(),
+        last_effect: crate::extras::Effect::default(),
+        last_speech: crate::extras::Speech::default(),
+        voices: Vec::new(),
         play_new: Vec::new(),
         menu_playlists: Vec::new(),
         menu_workspaces: Vec::new(),
@@ -379,6 +390,8 @@ unsafe extern "system" fn dialog_proc(
                             || v.starts_with("create")
                             || v.starts_with("remix-")
                             || v == "upload"
+                            || v == "sound"
+                            || v == "speech"
                             || v.starts_with("act:")
                     }) {
                         // BLISSTUDIO_PROBE_MS: sooner or later, such as
@@ -703,6 +716,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.workspaces = workspaces;
             fill_show(hwnd, app);
         }
+        UiEvent::Voices(v) => app.voices = v,
         UiEvent::Downloaded(ids) => {
             app.downloaded = Some(ids);
             fill_list(hwnd, app, false);
@@ -1459,6 +1473,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_WORDS => remix(hwnd, app, crate::remix::Kind::Words),
         IDM_WHOLE => whole_song(hwnd, app),
         IDM_UPLOAD => upload(hwnd, app),
+        IDM_SOUND => effect(hwnd, app),
+        IDM_SPEECH => speech(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
             View::Trash => purge(hwnd, app),
@@ -2533,6 +2549,26 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         };
         return act(hwnd, app, task, "Acting, for the probe.", g);
     }
+    // `sound` or `speech`: their windows, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sound") {
+        let _ = crate::extras::ask_effect(hwnd, Default::default(), Some(100));
+        return;
+    }
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "speech") {
+        let voices = [Group {
+            id: "v1".into(),
+            name: "Probe voice".into(),
+            ..Group::default()
+        }];
+        let _ = crate::extras::ask_speech(
+            hwnd,
+            Default::default(),
+            &voices,
+            &app.workspaces,
+            Some(100),
+        );
+        return;
+    }
     // `upload`: the Open window for audio, sending nothing.
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "upload") {
         let chosen = pick_audio(hwnd);
@@ -2831,6 +2867,60 @@ fn whole_song(hwnd: HWND, app: &mut App) {
     send(app, Command::WholeSong { id, name });
 }
 
+/// Create, Sound effect: two short sounds from a description.
+fn effect(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::extras::ask_effect(hwnd, app.last_effect.clone(), credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(e) => {
+            app.last_effect = e.clone();
+            send(
+                app,
+                Command::Effect {
+                    effect: Box::new(e),
+                },
+            );
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Create, Speech: spoken words, in a voice.
+fn speech(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let mut start = app.last_speech.carried();
+    if start.workspace.is_none()
+        && let View::Workspace(id, name) = &app.view
+    {
+        start.workspace = Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            ..Group::default()
+        });
+    }
+    let asked = crate::extras::ask_speech(hwnd, start, &app.voices, &app.workspaces, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(s) => {
+            app.last_speech = s.clone();
+            send(
+                app,
+                Command::Speech {
+                    speech: Box::new(s),
+                },
+            );
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
 /// Create, Upload your own audio: a file chosen, then sent to Suno, where it
 /// becomes a song like any other, to cover, extend or mash up.
 fn upload(hwnd: HWND, app: &mut App) {
@@ -2896,17 +2986,23 @@ fn pick_audio(owner: HWND) -> Option<std::path::PathBuf> {
 /// to date, and, with Play new songs when ready, the first played.
 fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
     let ready: Vec<Song> = songs
-        .into_iter()
+        .iter()
         .filter(|s| matches!(s.status.as_str(), "streaming" | "complete"))
+        .cloned()
         .collect();
     if ready.is_empty() {
-        return refused(
-            hwnd,
-            app,
-            &format!(
-                "Suno could not make the songs for {what}, or is taking too long. Refresh, with F5, shows them if they come later."
-            ),
-        );
+        // Suno's reason, such as "Prompt likely malformed" for speech whose
+        // words Suno was to write (log entry 16).
+        let why = songs
+            .iter()
+            .map(|s| s.error.trim())
+            .find(|e| !e.is_empty())
+            .map(|e| format!(" Suno said: {e}. Try again with other words."))
+            .unwrap_or_else(|| {
+                " Suno may be taking too long: Refresh, with F5, shows them if they come later."
+                    .into()
+            });
+        return refused(hwnd, app, &format!("Suno could not make {what}.{why}"));
     }
     play(app, Sound::Finished);
     // A line already in the list, put there while the song was being made,
@@ -3539,6 +3635,8 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_FIND, signed);
     enable(IDM_CREATE, signed);
     enable(IDM_UPLOAD, signed);
+    enable(IDM_SOUND, signed);
+    enable(IDM_SPEECH, signed);
     let like = if song.is_some_and(|s| s.liked) {
         "Un&like\tCtrl+L"
     } else {
@@ -3946,6 +4044,8 @@ mod tests {
             ("IDM_WORDS", IDM_WORDS),
             ("IDM_WHOLE", IDM_WHOLE),
             ("IDM_UPLOAD", IDM_UPLOAD),
+            ("IDM_SOUND", IDM_SOUND),
+            ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),
             ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),

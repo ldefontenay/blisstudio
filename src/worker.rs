@@ -116,6 +116,14 @@ pub enum Command {
         id: String,
         name: String,
     },
+    /// Two sound effects, 1 song credit each.
+    Effect {
+        effect: Box<crate::extras::Effect>,
+    },
+    /// Two takes of speech, 5 song credits each.
+    Speech {
+        speech: Box<crate::extras::Speech>,
+    },
     /// The user's own audio file, sent to Suno to become a song there.
     Upload {
         path: std::path::PathBuf,
@@ -171,6 +179,8 @@ pub enum UiEvent {
         playlists: Vec<Group>,
         workspaces: Vec<Group>,
     },
+    /// The user's suno.com voices, for Speech.
+    Voices(Vec<Group>),
     /// The songs downloaded once, which can be played in BlisStudio.
     Downloaded(HashSet<String>),
     /// This song needs a download credit; the user has this many.
@@ -398,6 +408,30 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             .await
         }
         Command::Upload { path, title } => upload(&client, &sink, &path, &title).await,
+        Command::Effect { effect } => {
+            let what = effect.summary();
+            make(
+                &client,
+                &sink,
+                "sounds-create",
+                effect.args(),
+                format!("Making {what}. You will hear when they are ready."),
+                what,
+            )
+            .await
+        }
+        Command::Speech { speech } => {
+            let what = speech.summary();
+            make(
+                &client,
+                &sink,
+                "speech-create",
+                speech.args(),
+                format!("Making {what}. You will hear when they are ready."),
+                what,
+            )
+            .await
+        }
         Command::Change {
             change,
             id,
@@ -860,6 +894,10 @@ async fn groups(client: &Client, sink: &Sink) {
             workspaces,
         }),
         (Err(e), _) | (_, Err(e)) => sink.error(e),
+    }
+    // Not every plan has voices; without them, Speech offers Suno's own.
+    if let Ok(v) = suno::voices(client).await {
+        sink.send(UiEvent::Voices(v));
     }
 }
 

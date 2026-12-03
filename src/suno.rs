@@ -43,6 +43,8 @@ pub struct Song {
     pub id: String,
     pub title: String,
     pub status: String,
+    /// Why Suno could not make it, in Suno's words, if it failed.
+    pub error: String,
     pub visibility: String,
     pub created_at: String,
     pub style: String,
@@ -154,6 +156,26 @@ pub struct Group {
     pub count: i64,
     /// A playlist anyone can see, as Suno says; workspaces are never public.
     pub public: bool,
+}
+
+/// The user's own suno.com voices, then those they loved, for Speech; none
+/// is an empty list, as Suno gives voices only to some plans.
+pub async fn voices(client: &Client) -> Result<Vec<Group>> {
+    let mut out: Vec<Group> = Vec::new();
+    for collection in ["own", "loved"] {
+        let v = client
+            .call_tool(
+                "voices-list",
+                json!({ "collection": collection, "limit": 100 }),
+            )
+            .await?;
+        for g in parse_groups(&v, "voices") {
+            if !out.iter().any(|o| o.id == g.id) {
+                out.push(g);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The user's playlists, or their workspaces, every page of them.
@@ -460,6 +482,7 @@ pub fn parse_song(v: &Value) -> Song {
         id: text(&v["id"]),
         title: text(&v["title"]),
         status: text(&v["status"]),
+        error: text(&v["error"]),
         visibility: text(&v["visibility"]),
         created_at: text(&v["created_at"]),
         style: text(&m["style"]),

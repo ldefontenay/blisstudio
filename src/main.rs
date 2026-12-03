@@ -10,6 +10,7 @@ mod config;
 mod copies;
 mod create;
 mod error;
+mod extras;
 mod listen;
 mod mcp;
 mod media;

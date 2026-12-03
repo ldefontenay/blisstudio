@@ -866,6 +866,73 @@ async fn raw(http: reqwest::Client) -> Result<()> {
     Ok(())
 }
 
+/// The JSON a tools/call reply carries in its first content item.
+fn tool_json(reply: &Value) -> Value {
+    reply["result"]["content"][0]["text"]
+        .as_str()
+        .and_then(|t| serde_json::from_str(t).ok())
+        .unwrap_or(Value::Null)
+}
+
+/// Every string under a key ending in `url`, hidden: upload links are
+/// credentials, whatever their form.
+fn hide_urls(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map.iter_mut() {
+                if key.ends_with("url") && inner.is_string() {
+                    *inner = Value::String("(hidden)".into());
+                } else {
+                    hide_urls(inner);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(hide_urls),
+        _ => {}
+    }
+}
+
+/// `upload <file> [title]`: audio-upload-create, one PUT of the file, then
+/// audio-upload-complete, as BlisStudio does. Saves both answers with every
+/// link hidden; prints no link.
+async fn upload(http: reqwest::Client) -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let file = args.first().ok_or_else(|| fail("Usage: upload <file> [title]"))?;
+    let title = args.get(1).cloned().unwrap_or_else(|| "BlisStudio upload probe".into());
+    let bytes = std::fs::read(file)?;
+    let mut mcp = Mcp::connect(http.clone()).await?;
+    let reply = mcp
+        .request("tools/call", json!({ "name": "audio-upload-create", "arguments": { "title": title } }))
+        .await?;
+    let session = tool_json(&reply);
+    println!("create: isError {}, fields {:?}", reply["result"]["isError"], keys(&session));
+    let mut shown = session.clone();
+    hide_urls(&mut shown);
+    save("upload-create.json", &shown)?;
+    let id = session["id"].as_str().ok_or_else(|| fail("No session id"))?.to_string();
+    let url = session["upload_url"].as_str().ok_or_else(|| fail("No upload_url"))?.to_string();
+    let put = http.put(&url).body(bytes).send().await.map_err(|e| fail(format!("PUT failed: {}", e.without_url())))?;
+    println!("PUT status {}", put.status().as_u16());
+    if !put.status().is_success() {
+        let body = put.text().await.unwrap_or_default();
+        println!("PUT body: {}", body.chars().take(400).collect::<String>());
+        return Ok(());
+    }
+    let reply = mcp
+        .request("tools/call", json!({ "name": "audio-upload-complete", "arguments": { "id": id } }))
+        .await?;
+    let mut done = tool_json(&reply);
+    println!("complete: isError {}, fields {:?}", reply["result"]["isError"], keys(&done));
+    if done.is_null() {
+        let mut r = reply.clone();
+        redact(&mut r);
+        println!("complete reply: {}", r.to_string().chars().take(600).collect::<String>());
+    }
+    hide_urls(&mut done);
+    save("upload-complete.json", &done)?;
+    Ok(())
+}
+
 async fn download(http: &reqwest::Client, link: &str, id: &str) -> Result<()> {
     let mut resp = http.get(link).send().await?;
     let status = resp.status().as_u16();
@@ -928,6 +995,7 @@ async fn main() {
             Err(e) => Err(e),
         },
         "raw" => raw(http).await,
+        "upload" => upload(http).await,
         "rpc" => rpc(http).await,
         "status" => load_tokens().map(|t| match t.expires_at {
             Some(at) => println!("Access token expires in {} seconds.", at as i64 - now() as i64),
