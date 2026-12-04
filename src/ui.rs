@@ -94,6 +94,9 @@ const IDM_DELETE_KEY: i32 = 2066;
 /// Ctrl+Space and Ctrl+A on the list. Not in any menu.
 const IDM_TOGGLE_CHOSEN: i32 = 2068;
 const IDM_CHOOSE_ALL: i32 = 2069;
+/// Ctrl+Up and Ctrl+Down on the list. Not in any menu.
+const IDM_CARET_UP: i32 = 2070;
+const IDM_CARET_DOWN: i32 = 2071;
 /// The playlists and workspaces in the Add and Move submenus, made as the
 /// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
 const IDM_PLAYLISTS: i32 = 3000;
@@ -403,6 +406,7 @@ unsafe extern "system" fn dialog_proc(
                             || v == "sound"
                             || v == "speech"
                             || v == "stems"
+                            || v == "list"
                             || v.starts_with("act:")
                     }) {
                         // BLISSTUDIO_PROBE_MS: sooner or later, such as
@@ -1323,6 +1327,28 @@ fn toggle_chosen(hwnd: HWND, app: &App) {
     say(hwnd, &format!("{what} {}", chosen_words(hwnd, app)));
 }
 
+/// Ctrl+Up or Ctrl+Down in the list: on to the next song without changing
+/// what is chosen, saying it and whether it is chosen.
+fn move_caret(hwnd: HWND, app: &App, down: bool) {
+    let lb = list(hwnd);
+    let Some(i) = chosen_index(hwnd) else {
+        return;
+    };
+    let n = app.shown.len();
+    let to = if down {
+        (i + 1).min(n.saturating_sub(1))
+    } else {
+        i.saturating_sub(1)
+    };
+    unsafe {
+        SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(to)), Some(LPARAM(0)));
+    }
+    let on = unsafe { SendMessageW(lb, LB_GETSEL, Some(WPARAM(to)), None).0 } > 0;
+    let text = app.shown.get(to).cloned().unwrap_or_default();
+    let state = if on { "chosen" } else { "not chosen" };
+    say(hwnd, &format!("{text}, {state}."));
+}
+
 /// Ctrl+A in the list: every song chosen.
 fn choose_all(hwnd: HWND, app: &App) {
     let lb = list(hwnd);
@@ -1583,6 +1609,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_WHOLE => whole_song(hwnd, app),
         IDM_TOGGLE_CHOSEN => toggle_chosen(hwnd, app),
         IDM_CHOOSE_ALL => choose_all(hwnd, app),
+        IDM_CARET_UP => move_caret(hwnd, app, false),
+        IDM_CARET_DOWN => move_caret(hwnd, app, true),
         IDM_UPLOAD => upload(hwnd, app),
         IDM_SOUND => effect(hwnd, app),
         IDM_STEMS => stems(hwnd, app),
@@ -2777,6 +2805,22 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             ..Group::default()
         };
         return act(hwnd, app, task, "Acting, for the probe.", g);
+    }
+    // `list`: made-up songs in the list, signed out, so that the probe can
+    // try choosing several. Nothing is sent.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "list") {
+        app.songs = (1..=6)
+            .map(|i| Song {
+                id: format!("p{i}"),
+                title: format!("Probe song {i}"),
+                status: "complete".into(),
+                duration: 30.0,
+                ..Song::default()
+            })
+            .collect();
+        fill_list(hwnd, app, true);
+        focus(hwnd, IDC_LIST);
+        return;
     }
     // `stems`: the Get stems window, sending nothing.
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems") {
@@ -4017,6 +4061,14 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
     if on_list && down(VK_CONTROL) {
         if key == 0x20 {
             return Some(IDM_TOGGLE_CHOSEN);
+        }
+        // A list box moves the choice with Ctrl and an arrow, as without:
+        // these move without changing what is chosen.
+        if key == 0x26 {
+            return Some(IDM_CARET_UP);
+        }
+        if key == 0x28 {
+            return Some(IDM_CARET_DOWN);
         }
         if key == u16::from(b'A') {
             return Some(IDM_CHOOSE_ALL);
