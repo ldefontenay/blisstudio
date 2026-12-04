@@ -495,7 +495,7 @@ BEGIN
     LTEXT      "V&oice:", -1, 7, 218, 155, 8
     COMBOBOX   IDC_P_VOICE, 7, 228, 155, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "&Music under the speech", IDC_P_MUSIC, 170, 150, 153, 10, WS_TABSTOP
-    LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 170, 164, 153, 16
+    LTEXT      "Length in se&conds, 15 to 360, or blank to fit the words:", -1, 170, 164, 153, 16
     EDITTEXT   IDC_P_LENGTH, 170, 181, 153, 12, ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT      "Wor&kspace for the new takes:", -1, 170, 198, 153, 8
     COMBOBOX   IDC_P_WORKSPACE, 170, 208, 153, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP

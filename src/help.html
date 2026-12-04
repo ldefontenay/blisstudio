@@ -95,6 +95,7 @@
 <p>In the Play window, <kbd>Ctrl</kbd>+<kbd>E</kbd> pauses the song and opens the Extend window, carrying on from where you are. Find the moment by ear, press it, and the time is filled in for you.</p>
 <h3>Your own audio</h3>
 <p><strong>Create, Upload your own audio...</strong> opens Windows' own Open window. Choose an audio file, such as an MP3, WAV or M4A, and press Upload. BlisStudio sends it to Suno, which makes it a song in your library, named after the file. Suno writes down the lyrics it hears, and may mishear some. You hear when it is ready, and it goes to the top of My songs. From there it is a song like any other: cover it, extend it, or mash it up. Suno decides which files and lengths it takes, and says so if it refuses one.</p>
+<p>A cover of an upload keeps much of how the upload is performed, as Audio influence starts high: a spoken recording tends to stay spoken, with music added around it. To hear it sung, it is worth trying a cover with Audio influence low, such as 20, a style that asks for singing, such as "melodic female vocals, sung", and the words typed in Lyrics, a line each. Suno decides in the end, and its two takes often differ, so a second try can help.</p>
 
 <h2>Sound effects and speech</h2>
 <p>Two more items in the <strong>Create</strong> menu make things that are not songs. They go to the top of My songs, like songs, and play the same way.</p>
@@ -103,10 +104,24 @@
   <li><strong>Speech...</strong>: spoken words, for 5 song credits a take, and Suno makes two takes. Choose "Speak these words exactly" and type them, or "Let Suno write the words" and say what it should talk about. Delivery, such as "calm narrator, warm", is only for words you type. Voice chooses a man's or a woman's voice, or one of your own suno.com voices if you have any. "Music under the speech" adds a music bed.</li>
 </ul>
 <p>When Suno cannot make something, BlisStudio says so in Suno's own words. In testing, Suno charged nothing for takes it could not make.</p>
+<h3>Getting the sound you want</h3>
+<p>Suno made its Sounds for music: samples, drum hits, loops and effects to mix into songs. So a sound often comes out musical, and a scene, such as "a tall ship lifting anchor with the crew chanting", tends to become a short piece of music about it. Suno's own advice:</p>
+<ul>
+  <li>Describe one sound, briefly, in sound words: "whoosh", "rumble", "crash", "bark", "kick drum", "ambiance". "Wind howling strong" works better than "the sound of a lot of wind outside during a storm".</li>
+  <li>Leave Loop unticked for an effect: a loop may come with a whole musical arrangement.</li>
+  <li>If it comes out as music, ask for the parts instead, such as "background chatter and clinking cups ambiance" rather than "coffee shop". A length can help too, such as "5 second sound of a heavy anchor chain rattling".</li>
+</ul>
+<p>Speech made from typed words with no length can run on for minutes, getting stranger as it goes: Suno fills the time it chooses. So when Length is blank, BlisStudio fits it to the words you typed, at about two words a second, and 15 seconds at least. A sentence of eleven words came out at 16 seconds. Some more advice, from people who use it:</p>
+<ul>
+  <li>Write for the ear: short sentences, a comma or full stop wherever you want a breath, and numbers written as they are said.</li>
+  <li>Describe the speaker as if casting them: age, warmth, accent, pace and mood. "Calm" alone leaves much to chance.</li>
+  <li>Listen to the end: a take can stop in the middle of its last word.</li>
+  <li>Speech is new at Suno, a beta: accents can wander, and pauses can be very dramatic.</li>
+</ul>
 
 <h2>Stems and MIDI</h2>
 <ul>
-  <li><strong>Create, Get stems, the song's parts...</strong> splits the chosen song into stems, each a song of its own in your library, named such as "Night - Vocals". Choose "Vocals and instrumental", 4 stems for 10 song credits, or "Twelve parts", such as drums, bass and strings, 24 stems for 50. Suno makes two takes of each part. A part the song does not have comes out nearly silent. A stem cannot be split again. It is also in the context menu, under Remix.</li>
+  <li><strong>Create, Get stems, the song's parts...</strong> splits the chosen song into stems, each a song of its own in your library, named such as "Night - Vocals". Choose "Vocals and instrumental", 4 stems for 10 song credits, or "Twelve parts", such as drums, bass and strings, 24 stems for 50. Suno makes two takes of each part. A part the song does not have comes out nearly silent. A stem cannot be split again. It is also in the context menu, under Remix. To take the stems out of Suno, choose them all in the list, as below, and press <kbd>Ctrl</kbd>+<kbd>D</kbd>: each is downloaded as an MP3 into the download folder. In testing, a stem of a song already downloaded needed no download credit; reports say a song and its stems count as one download.</li>
   <li><strong>Create, New song from a MIDI file...</strong> asks for a .mid file, of up to 256 kilobytes, then for a description, such as "a synthwave track that plays my melody", which you may leave blank. Suno makes two songs that play its notes. It checks the notes first, so it takes longer than most; if they match a known work, Suno drops the songs and charges nothing.</li>
   <li><strong>Song, Save as a MIDI file...</strong> asks Suno to write down the chosen song's notes, for music software, and saves the .mid file in the download folder. It costs 10 song credits, once: a song transcribed before is free. Suno does this only on its Premier plan, and says so on others.</li>
 </ul>
@@ -129,6 +144,15 @@
 </ul>
 <p>The same items are in the Show tree's context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. Suno does not let apps do these things through its connection for apps, so BlisStudio does them on suno.com's own page, in its internal browser, out of sight, as you would there. That browser must be signed in, which signing in to Suno does. It takes a few seconds; BlisStudio says when it is done, or what went wrong. It may stop working when Suno changes its website, until BlisStudio is mended; suno.com itself can always do it. While the internal browser is playing a song, close the Play window first.</p>
 
+<h2>Choosing several songs</h2>
+<p>The list can choose several songs at once, with the usual Windows keys. Moving with the arrow keys chooses one song, as before.</p>
+<ul>
+  <li><kbd>Shift</kbd> with the up or down arrow, <kbd>Home</kbd> or <kbd>End</kbd> chooses every song from where you started.</li>
+  <li><kbd>Ctrl</kbd> with the up or down arrow moves without changing what is chosen. <kbd>Ctrl</kbd>+<kbd>Space</kbd> then chooses the song you are on, or leaves it out, and says how many are chosen.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>A</kbd> chooses every song in the list.</li>
+</ul>
+<p>Then <kbd>Delete</kbd> moves them all to the trash, after one question, one after another; you hear as each goes. In a playlist, Delete takes them all out of it. Download, Restore from the trash, Add to playlist and Move to workspace work on them all too; <strong>New playlist...</strong> makes one playlist with every chosen song in it. Play, details and the rest work on the song you are on. Delete permanently works on one song at a time, as it cannot be undone.</p>
+
 <h2>Keys in the main window</h2>
 <table>
   <tr><th>Key</th><th>What it does</th></tr>
@@ -137,6 +161,7 @@
   <tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>Its details and lyrics</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Like it, or take the like away</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Move the song to the trash, after asking; in a playlist, take it out of the playlist; in the Trash, delete it permanently, after asking; in the Show tree, delete the playlist or workspace, after asking</td></tr>
+  <tr><td><kbd>Shift</kbd>+arrows, <kbd>Ctrl</kbd>+<kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Choose several songs; see "Choosing several songs"</td></tr>
   <tr><td><kbd>F2</kbd>, in the Show tree</td><td>Rename the playlist or workspace</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>Make a new song</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Find songs</td></tr>

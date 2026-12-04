@@ -180,7 +180,7 @@ impl Speech {
         if self.music {
             a.insert("backing_music".into(), json!(true));
         }
-        if let Some(n) = self.length {
+        if let Some(n) = self.length.or_else(|| self.fitted_length()) {
             a.insert("duration".into(), json!(n));
         }
         if let Some(w) = &self.workspace {
@@ -230,6 +230,19 @@ impl Speech {
             ));
         }
         None
+    }
+
+    /// For words typed, with no length given: long enough to say them at
+    /// an unhurried two words a second, with room to breathe. Without a
+    /// length, Suno made minutes of speech from one sentence, growing more
+    /// erratic (milestone 6 test); with 15 seconds, it said just the
+    /// sentence (log entry 17).
+    fn fitted_length(&self) -> Option<u32> {
+        if self.write {
+            return None;
+        }
+        let words = self.words.split_whitespace().count() as u32;
+        Some((words.div_ceil(2) + 6).clamp(15, 360))
     }
 
     pub fn summary(&self) -> String {
@@ -658,6 +671,17 @@ mod tests {
             s.args(),
             json!({ "script": "Hello there.", "style": "calm narrator", "negative_style": "shouting", "vocal_gender": "female", "duration": 20 })
         );
+        // Typed words with no length: fitted to them.
+        let fitted = Speech {
+            length: None,
+            ..s.clone()
+        };
+        assert_eq!(fitted.args()["duration"], json!(15));
+        let long = Speech {
+            words: "word ".repeat(100),
+            ..fitted
+        };
+        assert_eq!(long.args()["duration"], json!(56));
         let w = Speech {
             write: true,
             style: String::new(),
