@@ -713,7 +713,12 @@ unsafe fn handle(dialog: HWND, key: u16) -> bool {
                 Some(e) => e(dialog, at),
                 None => "This song cannot be extended from here.".to_string(),
             };
-            if !said.is_empty() {
+            // Nothing said means the extension was sent: the Play window
+            // closes, so that focus is back in the list and the new songs
+            // can play when ready (milestone 5b test).
+            if said.is_empty() {
+                close(dialog, s);
+            } else {
                 say(dialog, &said);
             }
         }

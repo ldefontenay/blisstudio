@@ -21,7 +21,7 @@ SECTION 1: THE WINDOWS, SPENDING NOTHING
    stems, the song's parts; then Upload your own audio, New song from a
    MIDI file; then Sound effect, Speech.
 
-ANSWER:
+ANSWER: Ok
 
 2. Choose Sound effect (Alt+C, then E). Expected: focus in "Describe the
    sound". Tab through: Loop, Tempo, Key, Title, Create, Cancel. In Key,
@@ -30,7 +30,7 @@ ANSWER:
    describe the sound first, and focus back in the box. Press Escape
    twice. Expected: "Nothing made."
 
-ANSWER:
+ANSWER: Ok
 
 3. Choose Speech (Alt+C, then P). Expected: focus on "Speak these words
    exactly", selected. Down arrow selects "Let Suno write the words".
@@ -41,16 +41,16 @@ ANSWER:
    style can only be given with words you type, and focus in Delivery.
    Press Escape twice.
 
-ANSWER:
+ANSWER: Ok
 
 4. Choose a song, then Create, Get stems (Alt+C, then T). Expected: the
    Get stems window, its first line naming the song and your credits,
    focus on "Vocals and instrumental, 4 stems, 10 song credits". Press
    Escape. Expected: "Nothing made."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: SOUND EFFECTS (2 CREDITS)
@@ -60,14 +60,14 @@ SECTION 2: SOUND EFFECTS (2 CREDITS)
    Expected: "Making two sounds, ...", then the earcon and "Ready: ...",
    and the first plays if Play new songs is on. Do the sounds match?
 
-ANSWER:
+ANSWER: Yes. I've tried a few things, like the sound of a tall ship lifting anchor with the crew chanting, and was surprised to get a little 20 second piece of music probably capturing that idea, but not the actual sound. Maybe this is normal behaviour for Suno, please find out. Even cannon fire had a musical quality to it, as though the intention is for something that can be mixed into a song.
 
 6. Optional, 2 more credits: the same with Loop ticked, a tempo of 90,
    and a key. Does it loop smoothly when played twice over?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: SPEECH (10 CREDITS)
@@ -78,15 +78,15 @@ SECTION 3: SPEECH (10 CREDITS)
    Expected: "Making two takes of speech, saying ...", then "Ready: ...".
    Are the words spoken as typed?
 
-ANSWER:
+ANSWER: Very strange results. The phrase typed was "This is a test of BlisStudio, a Suno interface for blind users". Both takes were several minutes long, with the first utterance sounding fine, but subsequent ones sounding increasingly demented, with the voice sounding more and more erratic and nearly distressed. I suppose I just need to give it a short duration. See what you can research about this phenomenon and how to use this feature well.
 
 8. Optional, 10 more credits: choose "Let Suno write the words",
    describe what to talk about, and press Create. If Suno fails it,
    BlisStudio should say so in Suno's words. What happened?
 
-ANSWER:
+ANSWER: It worked well, delivering a nice little poem.
 
-ANYTHING ODD:
+ANYTHING ODD: No, apart from the speech issue above.
 
 
 SECTION 4: STEMS (10 CREDITS)
@@ -98,14 +98,14 @@ SECTION 4: STEMS (10 CREDITS)
    the top of My songs, such as "... - Vocals" and "... - Instrumental".
    Play the vocals stem. Is it the singing alone?
 
-ANSWER:
+ANSWER: Yes
 
 10. Press Shift+F10 on a song, then X for Remix. Expected: Get stems is
     there too. Press Escape twice.
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: The purpose of stems should be to download them for use outside of Suno. Does Suno charge for downloading stems? Ideally, one should be able to download all the stems from a song as a zip file. Please research this.
 
 
 SECTION 5: MIDI (UP TO 10 CREDITS)
@@ -116,7 +116,7 @@ SECTION 5: MIDI (UP TO 10 CREDITS)
     Expected: "Transcribing ...", then Suno's refusal: "MIDI transcription
     needs a Premier plan." No credits spent.
 
-ANSWER:
+ANSWER: Ok
 
 12. Optional, about 10 credits, if you have a MIDI file of your own (.mid,
     under 256 kilobytes): Create, New song from a MIDI file (Alt+C, then
@@ -126,9 +126,9 @@ ANSWER:
     it", and later "Ready: ...", or, if Suno dropped it, a message saying
     why that may be. Does the song play your notes?
 
-ANSWER:
+ANSWER: Yes. The second file worked, the first was flagged by Suno as copyrighted.
 
-ANYTHING ODD:
+ANYTHING ODD: No. It invented some lyrics, but they were cool. :)
 
 
 SECTION 6: THE GUIDE
@@ -136,9 +136,9 @@ SECTION 6: THE GUIDE
 13. Press F1. There are new parts, "Sound effects and speech" and "Stems
     and MIDI". Do they read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: I'm creating a lot of songs I won't want to keep. Please see if you can implement selecting multiple items in a list using standard Windows keystrokes and have those items then queued to move to the trash when delete is pressed.

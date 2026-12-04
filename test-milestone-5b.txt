@@ -19,9 +19,9 @@ SECTION 1: THE TRASH, JUST AFTER STARTING
    As soon as the list appears, choose Trash in the Show tree.
    Expected: your trashed songs, not "The trash is empty."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: A COVER, READY WHEN IT IS READY (ABOUT 10 CREDITS)
@@ -31,7 +31,7 @@ SECTION 2: A COVER, READY WHEN IT IS READY (ABOUT 10 CREDITS)
    the length, and press Create.
    Expected: two lines at the top of the list saying they are being made.
 
-ANSWER:
+ANSWER: Ok
 
 3. Wait. Expected: the earcon and "Ready: ..." a little later than
    before, then the right song, the new cover, plays at once from its
@@ -39,9 +39,9 @@ ANSWER:
    Expected: the two lines at the top of the list now read as finished
    songs, and your place in the list is kept.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: GET THE WHOLE SONG, ON THE WRONG SONG (FREE)
@@ -52,9 +52,9 @@ SECTION 3: GET THE WHOLE SONG, ON THE WRONG SONG (FREE)
    Get the whole song works on a song that Extend made: choose one of
    those, then try again."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 4: A MASHUP THAT SINGS (ABOUT 10 CREDITS)
@@ -66,13 +66,13 @@ SECTION 4: A MASHUP THAT SINGS (ABOUT 10 CREDITS)
    Choose a second song with lyrics, choose v6-mini, type 30 as the
    length, and press Create.
 
-ANSWER:
+ANSWER: Ok
 
 6. When it plays: is there singing now? Whose lyrics?
 
-ANSWER:
+ANSWER: One song was instrumental, so it got the other's lyrics.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: CTRL+E IN THE PLAY WINDOW (ABOUT 10 CREDITS IF YOU CREATE)
@@ -81,21 +81,21 @@ SECTION 5: CTRL+E IN THE PLAY WINDOW (ABOUT 10 CREDITS IF YOU CREATE)
    Expected: the song pauses, and the Extend window opens. Focus is on
    "Continue from", holding the time you were at, such as 0:09.
 
-ANSWER:
+ANSWER: Ok
 
 8. Press Escape. Expected: "Nothing made. Play or pause carries on."
    Press Alt+P. Expected: the song carries on from where it paused.
 
-ANSWER:
+ANSWER: Ok
 
 9. Optional, about 10 credits: press Ctrl+E again, choose v6-mini, type 30
    as the length, and press Create.
    Expected: "Making ..." in the Play window, then, later, the new songs.
    Does the extension carry on from about where you pressed Ctrl+E?
 
-ANSWER:
+ANSWER: Yes.
 
-ANYTHING ODD:
+ANYTHING ODD: After pressing create, the focus returns to the player window that contained the song being extended. The message says that the new song will play when ready, but it doesn't, likely because the open player window blocks it. I think the player window should be closed after pressing create and focus returned to the list.
 
 
 SECTION 6: UPLOAD YOUR OWN AUDIO
@@ -110,7 +110,7 @@ music: Suno may refuse it.
     BlisStudio", with focus in File name, and an Upload button.
     Press Escape. Expected: "Nothing sent."
 
-ANSWER:
+ANSWER: Ok
 
 11. Choose Upload your own audio again. Choose your file, and press
     Enter.
@@ -119,25 +119,25 @@ ANSWER:
     earcon and "Ready: your upload ...".
     What did you hear? If Suno refused it, please copy its words here.
 
-ANSWER:
+ANSWER: Ok
 
 12. Expected: the upload at the top of My songs, named after the file.
     Play it. Is it your audio? Press Alt+Enter for its details: are the
     lyrics close to what is sung, if anything is?
 
-ANSWER:
+ANSWER: Yes
 
 13. Did your Suno credits change after the upload (Ctrl+I, Credits and plan)?
     I believe uploading is free, but am not sure.
 
-ANSWER:
+ANSWER: Didn't check in time!
 
 14. Optional, about 10 credits: cover your upload, as in step 2, in a new
     style. Does it work?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: What I uploaded was some nice spoken word made through Elevenlabs. Suno added lovely instrumental backing. It didn't make the voice sing -- maybe I would need to prompt it differently, or maybe it knows its spoken word and makes intelligent decisions. It would be interesting to know more about how Suno works with uploaded audio -- please tell me more after some research and include that in the guide.
 
 
 SECTION 7: THE GUIDE
@@ -146,9 +146,9 @@ SECTION 7: THE GUIDE
     Ctrl+E, one about mashups singing both songs' lyrics, and a new part,
     "Your own audio". Do they read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: Very encouraging. I feel that I'm getting a great tool to express some creativity, compared to  thumbling with the Suno website and iPhone app!

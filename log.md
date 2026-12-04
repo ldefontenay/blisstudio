@@ -95,7 +95,7 @@ BlisStudio itself needs your sign-in, so its menus and windows have only been dr
 Q1. Save as a MIDI file needs Suno's Premier plan. Keep it in the Song menu, where it says so
 when chosen? Or take it out until you have Premier?
 
-ANSWER:
+ANSWER: Keep it for now, noting that its untested.
 
 Q2. The rest of the plan's phase 5 is:
 - analysis: a song's tempo, key and sections;
@@ -105,7 +105,7 @@ Q2. The rest of the plan's phase 5 is:
 After that, the plan has account and polish (such as updating itself), then Visuals. Shall I go
 on with the rest of phase 5?
 
-ANSWER:
+ANSWER: Yes
 
 ## Entry 15 — Your milestone 5 answers, Ctrl+E, and Upload audio (2026-12-03)
 

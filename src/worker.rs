@@ -39,6 +39,7 @@ pub type LinkReply = std::sync::mpsc::Sender<Result<String, String>>;
 // A song is a few hundred bytes, and commands are few: not worth a box.
 #[allow(clippy::large_enum_variant)]
 /// A change to playlists or workspaces, for one song. None spends a credit.
+#[derive(Clone)]
 pub enum Change {
     AddToPlaylist(Group),
     /// A new private playlist, by this name, with the song in it.
@@ -156,6 +157,9 @@ pub enum Command {
         title: String,
         list: u64,
         leaves: bool,
+        /// With a new playlist or workspace: the other songs chosen, by ID
+        /// and title, put in it after the first.
+        also: Vec<(String, String)>,
     },
     Like {
         id: String,
@@ -462,13 +466,22 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             title,
             list,
             leaves,
+            also,
         } => {
             let published = match change {
                 Change::Visibility(p) => Some(p),
                 _ => None,
             };
-            match change_one(&client, change, &id, &title).await {
+            match change_one(&client, change, &id, &title, &also).await {
                 Ok((said, worked)) => {
+                    if worked && leaves {
+                        for (other, _) in &also {
+                            sink.send(UiEvent::Removed {
+                                list,
+                                id: other.clone(),
+                            });
+                        }
+                    }
                     if worked && let Some(public) = published {
                         sink.send(UiEvent::Published {
                             id: id.clone(),
@@ -1106,6 +1119,7 @@ async fn change_one(
     change: Change,
     id: &str,
     title: &str,
+    also: &[(String, String)],
 ) -> Result<(String, bool), Error> {
     Ok(match change {
         Change::AddToPlaylist(g) => match suno::add_to_playlist(client, &g.id, id).await? {
@@ -1118,6 +1132,32 @@ async fn change_one(
         Change::NewPlaylist(name) => {
             let playlist = suno::make_group(client, true, &name).await?;
             match suno::add_to_playlist(client, &playlist, id).await? {
+                None if !also.is_empty() => {
+                    let mut missed = Vec::new();
+                    for (other, other_title) in also {
+                        if suno::add_to_playlist(client, &playlist, other)
+                            .await?
+                            .is_some()
+                        {
+                            missed.push(other_title.clone());
+                        }
+                    }
+                    let n = also.len() + 1 - missed.len();
+                    if missed.is_empty() {
+                        (
+                            format!("Made the private playlist {name}, with {n} songs in it."),
+                            true,
+                        )
+                    } else {
+                        (
+                            format!(
+                                "Made the private playlist {name}, with {n} songs in it. Suno did not add {}.",
+                                missed.join(", ")
+                            ),
+                            true,
+                        )
+                    }
+                }
                 None => (
                     format!("Made the private playlist {name}, with {title} in it."),
                     true,
@@ -1148,6 +1188,32 @@ async fn change_one(
         Change::NewWorkspace(name) => {
             let workspace = suno::make_group(client, false, &name).await?;
             match suno::file_in_workspace(client, &workspace, id, true).await? {
+                None if !also.is_empty() => {
+                    let mut missed = Vec::new();
+                    for (other, other_title) in also {
+                        if suno::file_in_workspace(client, &workspace, other, true)
+                            .await?
+                            .is_some()
+                        {
+                            missed.push(other_title.clone());
+                        }
+                    }
+                    let n = also.len() + 1 - missed.len();
+                    if missed.is_empty() {
+                        (
+                            format!("Made the workspace {name}, and moved {n} songs into it."),
+                            true,
+                        )
+                    } else {
+                        (
+                            format!(
+                                "Made the workspace {name}, and moved {n} songs into it. Suno left {} where they were.",
+                                missed.join(", ")
+                            ),
+                            true,
+                        )
+                    }
+                }
                 None => (
                     format!("Made the workspace {name}, and moved {title} into it."),
                     true,

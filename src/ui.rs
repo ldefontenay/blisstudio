@@ -91,6 +91,9 @@ const REMIX_ITEMS: [(i32, &str); 6] = [
 /// Delete on a song: out of the playlist shown, or else to the trash. Not
 /// in any menu.
 const IDM_DELETE_KEY: i32 = 2066;
+/// Ctrl+Space and Ctrl+A on the list. Not in any menu.
+const IDM_TOGGLE_CHOSEN: i32 = 2068;
+const IDM_CHOOSE_ALL: i32 = 2069;
 /// The playlists and workspaces in the Add and Move submenus, made as the
 /// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
 const IDM_PLAYLISTS: i32 = 3000;
@@ -811,7 +814,7 @@ fn probe_play(hwnd: HWND, app: &mut App) {
     unsafe { std::env::remove_var("BLISSTUDIO_PROBE") };
     if let Some(i) = app.songs.iter().position(|s| playable(app, s)) {
         unsafe {
-            SendMessageW(list(hwnd), LB_SETCURSEL, Some(WPARAM(i)), None);
+            select_only(list(hwnd), i);
             let _ = PostMessageW(Some(hwnd), WM_COMMAND, WPARAM(IDM_PLAY as usize), LPARAM(0));
         }
     }
@@ -1194,7 +1197,7 @@ fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
             app.shown.clear();
         }
         let shown = app.shown.len().min(texts.len());
-        let chosen_now = SendMessageW(lb, LB_GETCURSEL, None, None).0;
+        let chosen_now = SendMessageW(lb, LB_GETCARETINDEX, None, None).0;
         for (i, text) in texts.iter().enumerate().take(shown) {
             if app.shown[i] != *text {
                 let t = wide(text);
@@ -1206,7 +1209,7 @@ fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
                     Some(LPARAM(t.as_ptr() as isize)),
                 );
                 if chosen_now == i as isize {
-                    SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(i)), None);
+                    select_only(lb, i);
                 }
             }
         }
@@ -1221,14 +1224,14 @@ fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
                 .as_ref()
                 .and_then(|id| app.songs.iter().position(|s| &s.id == id))
                 .unwrap_or(0);
-            SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(at)), None);
+            select_only(lb, at);
         } else if !afresh
             && let Some(id) = &app.keep
             && let Some(at) = app.songs.iter().position(|s| &s.id == id)
             && at >= shown
         {
             // The song chosen before the refresh is on a later page.
-            SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(at)), None);
+            select_only(lb, at);
             app.keep = None;
         }
     }
@@ -1238,9 +1241,95 @@ fn list(hwnd: HWND) -> HWND {
     unsafe { GetDlgItem(Some(hwnd), IDC_LIST).unwrap_or_default() }
 }
 
+/// The song with the focus in the list. The list allows several songs to
+/// be chosen (Shift with the arrows, Ctrl+Space, Ctrl+A); what acts on one
+/// song acts on this one.
 fn chosen_index(hwnd: HWND) -> Option<usize> {
-    let i = unsafe { SendMessageW(list(hwnd), LB_GETCURSEL, None, None).0 };
-    usize::try_from(i).ok()
+    let lb = list(hwnd);
+    unsafe {
+        if SendMessageW(lb, LB_GETCOUNT, None, None).0 <= 0 {
+            return None;
+        }
+        usize::try_from(SendMessageW(lb, LB_GETCARETINDEX, None, None).0).ok()
+    }
+}
+
+/// Every song chosen in the list, in order; the focused one if none is.
+fn chosen_all(hwnd: HWND, app: &App) -> Vec<usize> {
+    let lb = list(hwnd);
+    let n = unsafe { SendMessageW(lb, LB_GETSELCOUNT, None, None).0 };
+    let mut out = Vec::new();
+    if n > 0 {
+        let mut items = vec![0i32; n as usize];
+        unsafe {
+            SendMessageW(
+                lb,
+                LB_GETSELITEMS,
+                Some(WPARAM(n as usize)),
+                Some(LPARAM(items.as_mut_ptr() as isize)),
+            );
+        }
+        out = items
+            .into_iter()
+            .filter_map(|i| usize::try_from(i).ok())
+            .filter(|&i| i < app.songs.len())
+            .collect();
+    }
+    if out.is_empty()
+        && let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len())
+    {
+        out.push(i);
+    }
+    out
+}
+
+/// `i` alone chosen, with the focus, as LB_SETCURSEL would on a list that
+/// allows only one.
+fn select_only(lb: HWND, i: usize) {
+    unsafe {
+        SendMessageW(lb, LB_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+        SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(i as isize)));
+        SendMessageW(lb, LB_SETANCHORINDEX, Some(WPARAM(i)), None);
+        SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(i)), Some(LPARAM(0)));
+    }
+}
+
+/// How many songs are chosen, in words.
+fn chosen_words(hwnd: HWND, app: &App) -> String {
+    match chosen_all(hwnd, app).len() {
+        1 => "1 song chosen.".to_string(),
+        n => format!("{n} songs chosen."),
+    }
+}
+
+/// Ctrl+Space in the list: the focused song chosen or not, as well as the
+/// others.
+fn toggle_chosen(hwnd: HWND, app: &App) {
+    let lb = list(hwnd);
+    let Some(i) = chosen_index(hwnd) else {
+        return;
+    };
+    let on = unsafe { SendMessageW(lb, LB_GETSEL, Some(WPARAM(i)), None).0 } > 0;
+    unsafe {
+        SendMessageW(
+            lb,
+            LB_SETSEL,
+            Some(WPARAM(usize::from(!on))),
+            Some(LPARAM(i as isize)),
+        );
+        SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(i)), Some(LPARAM(0)));
+    }
+    let what = if on { "Not chosen." } else { "Chosen." };
+    say(hwnd, &format!("{what} {}", chosen_words(hwnd, app)));
+}
+
+/// Ctrl+A in the list: every song chosen.
+fn choose_all(hwnd: HWND, app: &App) {
+    let lb = list(hwnd);
+    unsafe {
+        SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(-1)));
+    }
+    say(hwnd, &chosen_words(hwnd, app));
 }
 
 fn chosen(hwnd: HWND, app: &App) -> Option<&Song> {
@@ -1353,12 +1442,24 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             }
         }
         IDM_DOWNLOAD => {
-            let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
+            let all = chosen_all(hwnd, app);
+            if all.is_empty() {
                 return no_song(hwnd, app);
-            };
+            }
             if !needs_sign_in(hwnd, app) {
-                let name = song_names(&app.songs).swap_remove(i);
-                download(hwnd, app, app.songs[i].clone(), name);
+                let names = song_names(&app.songs);
+                if all.len() > 1 {
+                    say(
+                        hwnd,
+                        &format!(
+                            "Downloading {} songs, one after another. A song that needs a download credit asks first.",
+                            all.len()
+                        ),
+                    );
+                }
+                for i in all {
+                    download(hwnd, app, app.songs[i].clone(), names[i].clone());
+                }
             }
         }
         IDM_DETAILS => {
@@ -1480,6 +1581,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_MASHUP => remix(hwnd, app, crate::remix::Kind::Mashup),
         IDM_WORDS => remix(hwnd, app, crate::remix::Kind::Words),
         IDM_WHOLE => whole_song(hwnd, app),
+        IDM_TOGGLE_CHOSEN => toggle_chosen(hwnd, app),
+        IDM_CHOOSE_ALL => choose_all(hwnd, app),
         IDM_UPLOAD => upload(hwnd, app),
         IDM_SOUND => effect(hwnd, app),
         IDM_STEMS => stems(hwnd, app),
@@ -1786,7 +1889,10 @@ fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
     match crate::web::act(hwnd, task.clone()) {
         Ok(()) => {
             app.acting = Some((task, g));
-            say(hwnd, doing);
+            // One of several asked for at once: said once, before them.
+            if !doing.is_empty() {
+                say(hwnd, doing);
+            }
         }
         Err(e) => {
             if task == Task::ListTrash {
@@ -1951,6 +2057,15 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
     next_task(hwnd, app);
 }
 
+/// Several changes, asked for at once: queued, each saying nothing as it
+/// starts, as what they are was said before them.
+fn act_many(hwnd: HWND, app: &mut App, items: Vec<(Task, Group, String)>) {
+    app.queue.extend(items);
+    if app.acting.is_none() {
+        next_task(hwnd, app);
+    }
+}
+
 /// The next change waiting, if any, starts.
 fn next_task(hwnd: HWND, app: &mut App) {
     if let Some((task, g, doing)) = app.queue.pop_front() {
@@ -2034,7 +2149,7 @@ fn remove_row(hwnd: HWND, app: &mut App, id: &str) {
             }
             if !app.songs.is_empty() {
                 let next = at.min(app.songs.len() - 1);
-                SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(next)), None);
+                select_only(lb, next);
             }
         }
     }
@@ -2085,9 +2200,11 @@ fn publish_song(hwnd: HWND, app: &mut App) {
 
 /// Moves the chosen song to the trash on suno.com, after asking.
 fn trash_song(hwnd: HWND, app: &mut App) {
-    let Some(song) = chosen(hwnd, app).cloned() else {
+    let all = chosen_all(hwnd, app);
+    let Some(&first) = all.first() else {
         return no_song(hwnd, app);
     };
+    let song = app.songs[first].clone();
     if app.view == View::Trash {
         return refused(
             hwnd,
@@ -2097,6 +2214,42 @@ fn trash_song(hwnd: HWND, app: &mut App) {
     }
     if needs_sign_in(hwnd, app) {
         return;
+    }
+    if all.len() > 1 {
+        let n = all.len();
+        if !message::ask(
+            hwnd,
+            &format!(
+                "Move these {n} songs to the trash on suno.com? The Trash, in the Show tree, can restore them."
+            ),
+            "&Move to trash",
+            "&Keep them",
+            true,
+        ) {
+            return say(hwnd, "Nothing moved to the trash.");
+        }
+        say(
+            hwnd,
+            &format!(
+                "Moving {n} songs to the trash, on suno.com, one after another. You will hear as each goes."
+            ),
+        );
+        let items: Vec<(Task, Group, String)> = all
+            .iter()
+            .map(|&i| {
+                let s = &app.songs[i];
+                (
+                    Task::TrashSong { id: s.id.clone() },
+                    Group {
+                        id: s.id.clone(),
+                        name: suno::title_of(s),
+                        ..Group::default()
+                    },
+                    String::new(),
+                )
+            })
+            .collect();
+        return act_many(hwnd, app, items);
     }
     let title = suno::title_of(&song);
     if !message::ask(
@@ -2121,15 +2274,47 @@ fn trash_song(hwnd: HWND, app: &mut App) {
 
 /// Puts the chosen song or playlist back from the trash.
 fn restore(hwnd: HWND, app: &mut App) {
-    let Some(song) = chosen(hwnd, app).cloned() else {
+    let all = chosen_all(hwnd, app);
+    let Some(&first) = all.first() else {
         return no_song(hwnd, app);
     };
+    let song = app.songs[first].clone();
     if app.view != View::Trash {
         return refused(
             hwnd,
             app,
             "This is not in the trash. Choose Trash in the Show tree to see what is.",
         );
+    }
+    if all.len() > 1 {
+        say(
+            hwnd,
+            &format!(
+                "Restoring {} from the trash, on suno.com, one after another. You will hear as each comes back.",
+                all.len()
+            ),
+        );
+        let items: Vec<(Task, Group, String)> = all
+            .iter()
+            .map(|&i| {
+                let s = &app.songs[i];
+                let task = if trashed_playlist(s) {
+                    Task::RecoverPlaylist { id: s.id.clone() }
+                } else {
+                    Task::RestoreSong { id: s.id.clone() }
+                };
+                (
+                    task,
+                    Group {
+                        id: s.id.clone(),
+                        name: suno::title_of(s),
+                        ..Group::default()
+                    },
+                    String::new(),
+                )
+            })
+            .collect();
+        return act_many(hwnd, app, items);
     }
     let title = suno::title_of(&song);
     let (task, doing) = if trashed_playlist(&song) {
@@ -2161,6 +2346,14 @@ fn purge(hwnd: HWND, app: &mut App) {
     let Some(song) = chosen(hwnd, app).cloned() else {
         return no_song(hwnd, app);
     };
+    // As it cannot be undone, one song at a time: the one with the focus.
+    if chosen_all(hwnd, app).len() > 1 {
+        return refused(
+            hwnd,
+            app,
+            "Delete permanently works on one song at a time, as it cannot be undone. Press Ctrl+Space or an arrow key to choose one song, then try again.",
+        );
+    }
     if app.view != View::Trash {
         return refused(
             hwnd,
@@ -2310,12 +2503,36 @@ fn check_group_name(name: &str) -> Option<String> {
 
 /// Asks the worker to make `change` to the chosen song.
 fn change(hwnd: HWND, app: &mut App, change: Change) {
-    let Some(song) = chosen(hwnd, app).cloned() else {
+    let all = chosen_all(hwnd, app);
+    if all.is_empty() {
         return no_song(hwnd, app);
-    };
+    }
     if needs_sign_in(hwnd, app) {
         return;
     }
+    if all.len() > 1 {
+        say(
+            hwnd,
+            &format!("Changing {} songs, one after another.", all.len()),
+        );
+    }
+    // A new playlist or workspace is made once, with every song put in it.
+    if matches!(change, Change::NewPlaylist(_) | Change::NewWorkspace(_)) {
+        let also: Vec<(String, String)> = all[1..]
+            .iter()
+            .map(|&i| (app.songs[i].id.clone(), suno::title_of(&app.songs[i])))
+            .collect();
+        let song = app.songs[all[0]].clone();
+        return change_one(app, change, song, also);
+    }
+    for i in all {
+        let song = app.songs[i].clone();
+        change_one(app, change.clone(), song, Vec::new());
+    }
+}
+
+/// Sends one song's change to the worker.
+fn change_one(app: &App, change: Change, song: Song, also: Vec<(String, String)>) {
     // Out of the playlist or workspace shown, the song leaves the list.
     let leaves = matches!(
         (&change, &app.view),
@@ -2333,6 +2550,7 @@ fn change(hwnd: HWND, app: &mut App, change: Change) {
             id: song.id,
             list: app.list,
             leaves,
+            also,
         },
     );
 }
@@ -3124,9 +3342,7 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
         let at = chosen_index(hwnd);
         fill_list(hwnd, app, false);
         if let Some(at) = at {
-            unsafe {
-                SendMessageW(list(hwnd), LB_SETCURSEL, Some(WPARAM(at)), None);
-            }
+            select_only(list(hwnd), at);
         }
     }
     let names = song_names(&ready);
@@ -3160,14 +3376,7 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
             app.songs.splice(0..0, fresh);
             fill_list(hwnd, app, false);
             let lb = self::list(hwnd);
-            unsafe {
-                SendMessageW(
-                    lb,
-                    LB_SETCURSEL,
-                    Some(WPARAM(at.map_or(0, |i| i + n))),
-                    None,
-                );
-            }
+            select_only(lb, at.map_or(0, |i| i + n));
         }
     }
     send(app, Command::Groups);
@@ -3260,9 +3469,7 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
         at = found;
         // The list follows, so the song playing is the one chosen.
         if in_list {
-            unsafe {
-                SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(found)), None);
-            }
+            select_only(lb, found);
         }
         Some(track_at(found))
     };
@@ -3540,7 +3747,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
     unsafe {
         if (x, y) == (-1, -1) {
             // From the keyboard: at the chosen song, or the list's corner.
-            let i = SendMessageW(lb, LB_GETCURSEL, None, None).0.max(0) as usize;
+            let i = SendMessageW(lb, LB_GETCARETINDEX, None, None).0.max(0) as usize;
             let mut r = RECT::default();
             SendMessageW(
                 lb,
@@ -3565,12 +3772,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
             )
             .0;
             if (hit >> 16) & 0xFFFF == 0 {
-                SendMessageW(
-                    lb,
-                    LB_SETCURSEL,
-                    Some(WPARAM((hit & 0xFFFF) as usize)),
-                    None,
-                );
+                select_only(lb, (hit & 0xFFFF) as usize);
             }
         }
     }
@@ -3811,6 +4013,14 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
     let down = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
     if down(VK_MENU) || down(VK_SHIFT) {
         return None;
+    }
+    if on_list && down(VK_CONTROL) {
+        if key == 0x20 {
+            return Some(IDM_TOGGLE_CHOSEN);
+        }
+        if key == u16::from(b'A') {
+            return Some(IDM_CHOOSE_ALL);
+        }
     }
     if !down(VK_CONTROL) {
         return match key {
