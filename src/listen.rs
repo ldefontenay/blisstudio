@@ -25,7 +25,8 @@
 //! A song never downloaded can play through suno.com's own player instead,
 //! when the user has turned that on (web.rs); the keys are the same.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -60,6 +61,7 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
                     Page Down and Page Up: next or previous song in the list.\r\n\
                     Ctrl+D: download the song.\r\n\
                     Ctrl+E: extend the song from here, in the Extend window.\r\n\
+                    L: say the line being sung. Shift+L: read along, each line said as it starts.\r\n\
                     Tab out of this help box to make sure these keys work reliably.\r\n\
                     Escape: close the player.";
 
@@ -78,6 +80,7 @@ const LOUDER: i32 = 5;
 const VK_T: u16 = b'T' as u16;
 const VK_D: u16 = b'D' as u16;
 const VK_E: u16 = b'E' as u16;
+const VK_L: u16 = b'L' as u16;
 
 /// How often the window checks on the player: for the end, for a sound
 /// that has come, and to keep the Where playing is box current.
@@ -168,6 +171,8 @@ pub type Fresh = Box<dyn FnMut() -> Receiver<Result<String, String>>>;
 
 /// One song to play.
 pub struct Track {
+    /// The song's ID, for its timed lyrics.
+    pub id: String,
     pub source: Source,
     /// What is playing, for the title.
     pub name: String,
@@ -213,6 +218,101 @@ struct State<'a, 'b> {
     /// When the sound being fetched was first waited for: Suno may never
     /// answer, and the window must not wait for ever.
     coming: Option<Instant>,
+    /// The line last said by read-along.
+    last_line: Option<usize>,
+}
+
+/// A song's timed lyrics: asked for, come, or none.
+enum Lines {
+    Asked,
+    Come(Vec<crate::suno::Line>, String),
+}
+
+thread_local! {
+    /// The timed lyrics of the songs played, by song ID.
+    static LINES: RefCell<HashMap<String, Lines>> = RefCell::new(HashMap::new());
+    /// Shift+L: each line said as it starts. For the whole session.
+    static READ_ALONG: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the song's timed lyrics are still to be asked for; if so, they
+/// are taken to be asked for now.
+pub fn lines_wanted(id: &str) -> bool {
+    LINES.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.contains_key(id) {
+            false
+        } else {
+            l.insert(id.to_string(), Lines::Asked);
+            true
+        }
+    })
+}
+
+/// The song's timed lyrics have come, or Suno has none (`status`).
+pub fn lines_arrived(id: &str, lines: Vec<crate::suno::Line>, status: &str) {
+    LINES.with(|l| {
+        let mut l = l.borrow_mut();
+        if status == "processing" {
+            // Still being timed after ten minutes: asked again next time.
+            l.remove(id);
+        } else {
+            l.insert(id.to_string(), Lines::Come(lines, status.to_string()));
+        }
+    });
+}
+
+/// The line being sung at `at`, by its place: the last that has started.
+fn line_at(lines: &[crate::suno::Line], at: f64) -> Option<usize> {
+    lines.iter().rposition(|l| l.at <= at + 0.2)
+}
+
+/// L: the line being sung, or what there is instead.
+fn say_line(hwnd: HWND, s: &State) {
+    let at = s.player.as_ref().map_or(0.0, |p| p.at());
+    let said = LINES.with(|l| match l.borrow().get(&s.listen.track.id) {
+        None | Some(Lines::Asked) => {
+            "Suno is still timing the lyrics. Try again in a minute.".to_string()
+        }
+        Some(Lines::Come(lines, status)) if lines.is_empty() => {
+            if status == "complete" {
+                "This song has no words to follow: Suno heard none.".to_string()
+            } else {
+                "Suno has no timed lyrics for this song.".to_string()
+            }
+        }
+        Some(Lines::Come(lines, _)) => match line_at(lines, at) {
+            Some(i) => lines[i].text.clone(),
+            None => format!(
+                "The singing starts at {}: {}",
+                clock(lines[0].at),
+                lines[0].text
+            ),
+        },
+    });
+    say(hwnd, &said);
+}
+
+/// Read-along: the line just started, said once.
+fn read_along(hwnd: HWND, s: &mut State) {
+    if !READ_ALONG.with(|r| r.get()) {
+        return;
+    }
+    let Some(p) = &s.player else { return };
+    if !p.playing() {
+        return;
+    }
+    let at = p.at();
+    let now = LINES.with(|l| match l.borrow().get(&s.listen.track.id) {
+        Some(Lines::Come(lines, _)) => line_at(lines, at).map(|i| (i, lines[i].text.clone())),
+        _ => None,
+    });
+    if let Some((i, text)) = now
+        && s.last_line != Some(i)
+    {
+        s.last_line = Some(i);
+        say(hwnd, &text);
+    }
 }
 
 thread_local! {
@@ -263,6 +363,7 @@ pub fn show(owner: HWND, listen: &mut Listen) {
         resume: None,
         renewed: false,
         coming: None,
+        last_line: None,
     };
     unsafe {
         let hook = SetWindowsHookExW(WH_MSGFILTER, Some(keys), None, GetCurrentThreadId()).ok();
@@ -557,6 +658,7 @@ fn tick(hwnd: HWND, s: &mut State) {
         }
         None => {}
     }
+    read_along(hwnd, s);
     let Some(p) = &s.player else { return };
     if let Some(why) = p.take_failure() {
         if !renew(hwnd, s) {
@@ -699,6 +801,20 @@ unsafe fn handle(dialog: HWND, key: u16) -> bool {
         // Not a single key, as pressing it by chance would be a nuisance
         // (log entry 14, Q2). Playing pauses, so the time stays the one
         // given; Play or pause carries on.
+        k if k == VK_L && !ctrl && !shift => say_line(dialog, s),
+        k if k == VK_L && !ctrl && shift => {
+            let on = !READ_ALONG.with(|r| r.get());
+            READ_ALONG.with(|r| r.set(on));
+            s.last_line = None;
+            say(
+                dialog,
+                if on {
+                    "Read-along on: each line is said as it starts. Shift+L turns it off."
+                } else {
+                    "Read-along off."
+                },
+            );
+        }
         k if k == VK_E && ctrl && !shift => {
             let Some(p) = &s.player else {
                 say(dialog, &waiting(s));
@@ -793,6 +909,19 @@ mod tests {
         assert_eq!(where_text(83.7, 311.6), "1:23 of 5:11");
         assert_eq!(where_text(0.0, 3725.0), "0:00 of 1:02:05");
         assert_eq!(where_text(61.0, 0.0), "1:01");
+    }
+
+    #[test]
+    fn the_line_sung_is_the_last_started() {
+        let line = |at: f64| crate::suno::Line {
+            at,
+            text: String::new(),
+        };
+        let lines = [line(16.5), line(20.5), line(24.4)];
+        assert_eq!(line_at(&lines, 3.0), None);
+        assert_eq!(line_at(&lines, 16.4), Some(0));
+        assert_eq!(line_at(&lines, 22.0), Some(1));
+        assert_eq!(line_at(&lines, 300.0), Some(2));
     }
 
     #[test]

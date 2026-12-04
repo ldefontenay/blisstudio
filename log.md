@@ -2,6 +2,166 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 17 — Your answers, choosing several songs, and the rest of phase 5 (2026-12-04)
+
+Thank you for the answers to entry 16, and to `test-milestone-5b.txt` and `test-milestone-6.txt`. I'm
+very glad it is encouraging. Everything here is on the `phase-2` branch. The test is
+`test-milestone-7.txt`.
+
+### What I spent
+
+10 more song credits, 54 of the 200 in all (Suno's count: 2,380 before, 2,370 after). They went on
+two takes of speech, to find out how to stop speech running on (below). Everything new in phase 5
+is free: Suno charges nothing for its analysis, its answers or its timed lyrics.
+
+### Choosing several songs (your request)
+
+The list now chooses several songs at once, with the usual Windows keys:
+
+- Shift with the up or down arrow, Home or End, chooses every song from where you started.
+- Ctrl with the up or down arrow moves without changing what is chosen, and says the song and
+  whether it is chosen. Ctrl+Space then chooses the song you are on, or leaves it out, and says how
+  many are chosen.
+- Ctrl+A chooses every song in the list.
+- A plain arrow chooses one song, as before.
+
+Then Delete moves them all to the trash, after one question, one after another, and you hear as
+each goes. In a playlist, Delete takes them all out of it. Download, Restore from the trash, Add to
+playlist and Move to workspace work on them all too. New playlist and New workspace make one, with
+every chosen song in it. Play, details and the rest work on the song you are on. Delete
+permanently works on one song only, as it cannot be undone.
+
+The accessibility probe pressed these keys in a made-up list and read what JAWS would be given. It
+found what was expected each time: 3 chosen after Ctrl+Space, 6 after Ctrl+A. I have not tried
+several songs against your real library, as that needs BlisStudio's own sign-in, which I don't use.
+
+### Ctrl+E in the Play window (5b)
+
+As you asked, pressing Create in the Extend window now closes the Play window, and focus goes back
+to the list. When the new songs are ready, the first plays as usual.
+
+### Uploads: why your spoken word wasn't sung
+
+From Suno's help and from people who use it: a cover keeps much of how its source is performed,
+because Audio influence starts high. A spoken recording tends to stay spoken, and Suno puts music
+around it, as you heard. To have it sung, try a cover with:
+
+- Audio influence low, such as 20;
+- a style that asks for singing, such as "melodic female vocals, sung";
+- the words typed into Lyrics, a line each.
+
+Suno decides in the end, and its two takes often differ, so a second try can help. This is now in
+the guide, under "Your own audio".
+
+### Sounds that come out as music (6, step 5)
+
+That is how Suno's Sounds behaves. It was made for music production: samples, drum hits, loops and
+effects to mix into songs. Its help says loops "may include full musical arrangements". So a scene,
+such as a tall ship lifting anchor, tends to become a short piece of music about it. Suno's advice
+for an effect:
+
+- Describe one sound, briefly, in sound words: "whoosh", "rumble", "crash", "kick drum".
+- Leave Loop unticked.
+- If it comes out as music, ask for the parts: "heavy anchor chain rattling" rather than the scene.
+  A length can help too, such as "5 second sound of...".
+
+These are in the guide, under "Getting the sound you want".
+
+### Speech that runs on (6, step 7)
+
+When typed words are given with no length, Suno chooses the length itself, and often makes it
+minutes long. Once your words are spoken, it fills the rest by repeating and improvising. That is
+the "increasingly demented" voice you heard. Speech is still a beta at Suno. People report accents
+that wander, and takes that stop in the middle of the last word.
+
+So BlisStudio now fits the length to your words when Length is blank: about two words a second,
+plus a little, and 15 seconds at least. I tried it for 10 credits. An 11-word sentence came out at
+16 seconds, in both takes, spoken once, cleanly. The Length box now says "or blank to fit the
+words". When Suno writes the words, it keeps choosing the length, which worked well for you.
+
+The guide's advice for speech:
+
+- Write for the ear: short sentences, with a comma or full stop wherever you want a breath.
+- Describe the speaker as if casting them: age, warmth, accent, pace and mood.
+- Listen to the end of each take.
+
+### Stems out of Suno (6, step 10)
+
+- **Cost:** in my test, downloading a stem of a song I had already downloaded needed no download
+  credit. Reports say Suno counts a song and its stems as one download. Making stems costs song
+  credits: 10 for vocals and instrumental, 50 for twelve parts.
+- **Getting them out:** with several songs chosen, all the stems can be downloaded at once. Choose
+  them in the list, with Shift and the arrows, then press Ctrl+D. Each stem is saved as an MP3 in
+  the download folder, named after the song and the part, such as "Night - Vocals".
+- **A zip file:** suno.com's own page offers stems as a zip. That download isn't one Suno's MCP
+  server gives apps; it gives one file at a time. BlisStudio could gather them itself, though. See
+  Q1.
+
+### Phase 5: knowing your songs
+
+Three new things, all free:
+
+- **Song, About the music** (Alt+S, then B): the song's tempo, key and length, what Suno's models
+  hear, and its sections. Suno lists the instruments, the mood and the like. A section is a time
+  and a letter, such as "0:13 to 0:27, part B". Parts with the same letter hold the same music, so
+  a letter that comes back is often the chorus. It opens in a box you can read with the arrows. The
+  first time, Suno may take a minute or two to listen.
+- **Song, Ask Suno about this song** (Alt+S, then K): type a question, such as "what instruments
+  are playing?". Suno's music agent listens to the song and answers, usually within a minute, in
+  the same kind of box.
+- **Lyrics in the Play window:** L says the line being sung. Shift+L turns on read-along: each line
+  is said as it starts, until you press Shift+L again. The words and their timings come from Suno,
+  which times each word against the singing. The first time a song is played, Suno may take a few
+  minutes to time it, and L says so meanwhile. An instrumental has no lines, and Suno could not
+  time a mashup or the MIDI song I tried.
+
+I checked each against Suno with my own tool. The analysis of a short guitar piece read: "Tempo: 70
+beats a minute, 4 beats to the bar. Key: D major. Heard: solo instrument, no voice, guitar, pop."
+The lyrics of your Siyavuma cover come out as lines, such as "0:31, Ngivula inhliziyo yami". Suno
+sends some apostrophes garbled, and BlisStudio mends them.
+
+### Checked
+
+- `cargo clippy` and `cargo test`: clean, 66 tests passing. New tests cover reading the lyrics into
+  lines, mending the apostrophes, the analysis in words, and which line is being sung.
+- The accessibility probe on the new Song menu items: their letters, B and K, are not used
+  elsewhere in that menu. The question box is the same box as New playlist, already probed.
+
+### Not tried in BlisStudio itself
+
+These need BlisStudio's own sign-in, which I don't use:
+
+- several songs against your library;
+- About the music and Ask Suno from BlisStudio's menus;
+- L and Shift+L with real lyrics;
+- Save as a MIDI file (still untested, as you agreed).
+
+Suno's answers to the same calls were tried with my own tool, as above.
+
+### Questions
+
+Q1. Stems as one package. Which would you like, when Get stems finishes, or from a "Download all
+the stems" item?
+(a) a zip file, such as "Night - stems.zip", in the download folder;
+(b) a folder named after the song, with the stems as MP3s inside it, which is easier to open and
+listen through, and Windows can zip a folder with Send to;
+(c) leave it as it is, choosing the stems and pressing Ctrl+D.
+I would suggest (b).
+
+ANSWER:
+
+Q2. Read-along speaks over the music. Is that useful as it is, or would you rather it lowered the
+music while a line is said?
+
+ANSWER:
+
+Q3. What next? Phase 5 is done, apart from your tests. The plan's phase 6 is account and polish:
+your credits in detail, Get more credits, updating itself, and releases, which goes with putting
+BlisStudio on GitHub. Phase 7 is Visuals. Shall I go on with phase 6, or is there something you've
+missed while using it that should come first?
+
+ANSWER:
+
 ## Entry 16 — Milestones 6 and 7: Sounds, Speech, Stems and MIDI (2026-12-03)
 
 Thank you for renewing the probe's sign-in, and for the answers in entry 15. With the sign-in I

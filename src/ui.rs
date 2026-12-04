@@ -79,6 +79,8 @@ const IDM_SPEECH: i32 = 2035;
 const IDM_STEMS: i32 = 2036;
 const IDM_MIDI: i32 = 2037;
 const IDM_FROM_MIDI: i32 = 2038;
+const IDM_ANALYSIS: i32 = 2072;
+const IDM_ASK: i32 = 2073;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 6] = [
     (IDM_COVER, "&Cover this song..."),
@@ -732,6 +734,18 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_show(hwnd, app);
         }
         UiEvent::Voices(v) => app.voices = v,
+        UiEvent::Lines { id, lines, status } => listen::lines_arrived(&id, lines, &status),
+        UiEvent::Report {
+            said,
+            heading,
+            text,
+        } => {
+            play(app, Sound::Finished);
+            say(hwnd, &said);
+            // Over the Play window, if it is open, so as not to lose it.
+            let owner = listen::window().unwrap_or(hwnd);
+            message::report(owner, &heading, &text);
+        }
         UiEvent::Downloaded(ids) => {
             app.downloaded = Some(ids);
             fill_list(hwnd, app, false);
@@ -1616,6 +1630,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_STEMS => stems(hwnd, app),
         IDM_MIDI => midi(hwnd, app),
         IDM_FROM_MIDI => from_midi(hwnd, app),
+        IDM_ANALYSIS => about_music(hwnd, app),
+        IDM_ASK => ask_about(hwnd, app),
         IDM_SPEECH => speech(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
@@ -2928,6 +2944,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     });
     let mut listen = Listen {
         track: Track {
+            id: id.clone(),
             source: Source::Website(id),
             name: "the probe's song".into(),
             has_next: false,
@@ -3143,6 +3160,57 @@ fn whole_song(hwnd: HWND, app: &mut App) {
     let name = song_names(&app.songs).swap_remove(i);
     let id = app.songs[i].id.clone();
     send(app, Command::WholeSong { id, name });
+}
+
+/// Song, About the music: tempo, key, sections and what Suno hears.
+fn about_music(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    send(app, Command::Analysis { id, name });
+}
+
+/// Song, Ask Suno about this song: a question, answered by Suno's music
+/// agent, which listens to the song.
+fn ask_about(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    fn check(q: &str) -> Option<String> {
+        match q.trim().chars().count() {
+            0 => Some(
+                "Type a question first, such as: what instruments are playing? Then press Enter."
+                    .into(),
+            ),
+            n if n > 2000 => Some(format!(
+                "Suno takes a question of up to 2000 letters, and this has {n}. Shorten it, then press Enter."
+            )),
+            _ => None,
+        }
+    }
+    let asked = crate::namebox::ask(
+        hwnd,
+        &format!("Ask Suno about {name} - BlisStudio"),
+        "&Question, such as: what instruments are playing, or how does the chorus build?",
+        "",
+        check,
+    );
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(question) => send(
+            app,
+            Command::Ask {
+                id,
+                name,
+                question: question.trim().to_string(),
+            },
+        ),
+        None => say(hwnd, "Nothing asked."),
+    }
 }
 
 /// Create, Get stems: the chosen song split into its parts, each a song.
@@ -3637,7 +3705,17 @@ fn track(
     } else {
         (Source::Website(song.id.clone()), None)
     };
+    // The timed lyrics, for L in the Play window: asked for once a song.
+    if crate::listen::lines_wanted(&song.id) {
+        worker.send(
+            Command::Lines {
+                id: song.id.clone(),
+            },
+            Cancel::new(),
+        );
+    }
     Track {
+        id: song.id.clone(),
         source,
         extend: None,
         name: name.to_string(),
@@ -3951,6 +4029,8 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_COPY_LINK, heard);
     enable(IDM_DOWNLOAD, usable);
     enable(IDM_MIDI, usable);
+    enable(IDM_ANALYSIS, usable);
+    enable(IDM_ASK, usable);
     enable(IDM_DETAILS, heard && signed);
     enable(IDM_NEW_PLAYLIST, usable);
     enable(IDM_NEW_WORKSPACE, usable);
@@ -4420,6 +4500,8 @@ mod tests {
             ("IDM_STEMS", IDM_STEMS),
             ("IDM_MIDI", IDM_MIDI),
             ("IDM_FROM_MIDI", IDM_FROM_MIDI),
+            ("IDM_ANALYSIS", IDM_ANALYSIS),
+            ("IDM_ASK", IDM_ASK),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

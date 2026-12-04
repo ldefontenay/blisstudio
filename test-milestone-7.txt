@@ -1,0 +1,129 @@
+BlisStudio milestone 7 test: choosing several songs, and knowing your songs
+
+A test of what is new since test-milestone-6.txt. See log entry 17.
+
+SPENDING: Section 3 spends about 10 song credits, and is optional.
+Everything else is free: the trash can be undone, and Suno charges
+nothing for its analysis, its answers or its timed lyrics.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: CHOOSING SEVERAL SONGS
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In My songs, go to a song you don't want to keep. Press Shift+Down
+   twice. Expected: three songs chosen, read as you go.
+
+ANSWER:
+
+2. Press Ctrl+Down twice. Expected: each song is said with "not
+   chosen", and what is chosen doesn't change. Press Ctrl+Space.
+   Expected: "chosen", and that 4 are chosen.
+   Press Ctrl+Space again, then again. Expected: it is left out, then
+   chosen again.
+
+ANSWER:
+
+3. Press Delete. Expected: one question, naming how many songs. Press
+   Yes. Expected: each is said as it goes to the trash, one after
+   another, and they leave the list.
+
+ANSWER:
+
+4. Go to the Trash in the Show tree. Choose the same songs with Shift
+   and Ctrl, as above, and use Song, Restore from the trash (Alt+S, then
+   S). Expected: they all come back. (Or leave them in the trash, if you
+   would rather.)
+
+ANSWER:
+
+5. Back in My songs, press Ctrl+A. Expected: every song is chosen, and
+   it says how many. Press Down. Expected: one song is chosen again.
+
+ANSWER:
+
+6. Optional: choose two or three songs, then Song, Add to playlist, New
+   playlist. Expected: one playlist, with all of them in it.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: KNOWING YOUR SONGS (FREE)
+
+7. Choose a song with singing, then Song, About the music (Alt+S, then
+   B). Expected: "Asking Suno about the music...", then, within a minute
+   or two, the earcon and a box: tempo, key, length, what Suno heard,
+   and the sections. Are the sections useful, as letters and times?
+
+ANSWER:
+
+8. Song, Ask Suno about this song (Alt+S, then K). Type a question, such
+   as "what instruments are playing, and how does the song build?", and
+   press Enter. Expected: "Asking Suno...", then the earcon and a box
+   with Suno's answer, under your question. Is the answer good?
+
+ANSWER:
+
+9. Press Enter on the same song, to play it. Press L at once. Expected:
+   probably "Suno is still timing the lyrics": the first time, it can
+   take a few minutes. Let it play, and press L now and then. Expected,
+   once it is timed: the line being sung.
+
+ANSWER:
+
+10. Press Shift+L. Expected: "Read-along on". Then each line is said as
+    it starts. Does it keep up with the singing? Press Shift+L again.
+    Expected: "Read-along off."
+
+ANSWER:
+
+11. Play an instrumental, and press L. Expected: it says there are no
+    words to follow, or no timed lyrics.
+
+ANSWER:
+
+12. While a song plays, choose Ask Suno about this song from the main
+    window. Expected: the answer opens over the Play window, and when you
+    close it you are back in the Play window.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: SPEECH, FITTED TO YOUR WORDS (OPTIONAL, 10 CREDITS)
+
+13. Create, Speech (Alt+C, then P). Keep "Speak these words exactly",
+    type a sentence or two, leave Length blank, and press Create.
+    Expected: two takes, each a little longer than the words, spoken
+    once, without the wandering you heard before.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: CTRL+E AND THE GUIDE
+
+14. Play a song, press Ctrl+E, then Escape in the Extend window.
+    Expected: back in the Play window, the song paused. (Pressing Create
+    there would close the Play window and take you to the list, as you
+    asked, but that spends credits.)
+
+ANSWER:
+
+15. Press F1. New or changed: "More about a song" (About the music, Ask
+    Suno), the L keys under "Playing a song", "Choosing several songs",
+    and advice on sounds, speech and your own audio. Do they read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

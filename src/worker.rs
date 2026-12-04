@@ -136,6 +136,21 @@ pub enum Command {
         path: PathBuf,
         description: String,
     },
+    /// The song's lyrics with their times, for the Play window. Free.
+    Lines {
+        id: String,
+    },
+    /// Tempo, key, sections and what the song sounds like. Free.
+    Analysis {
+        id: String,
+        name: String,
+    },
+    /// A question about the song, for Suno's music agent. Free.
+    Ask {
+        id: String,
+        name: String,
+        question: String,
+    },
     /// Two sound effects, 1 song credit each.
     Effect {
         effect: Box<crate::extras::Effect>,
@@ -204,6 +219,19 @@ pub enum UiEvent {
     },
     /// The user's suno.com voices, for Speech.
     Voices(Vec<Group>),
+    /// A song's timed lyrics, or none, with Suno's status, such as
+    /// "unavailable".
+    Lines {
+        id: String,
+        lines: Vec<suno::Line>,
+        status: String,
+    },
+    /// Long text to read through, with what to say as it comes.
+    Report {
+        said: String,
+        heading: String,
+        text: String,
+    },
     /// The songs downloaded once, which can be played in BlisStudio.
     Downloaded(HashSet<String>),
     /// This song needs a download credit; the user has this many.
@@ -436,6 +464,9 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         Command::FromMidi { path, description } => {
             from_midi(&client, &sink, &path, &description).await
         }
+        Command::Lines { id } => lines(&client, &sink, &id).await,
+        Command::Analysis { id, name } => analysis(&client, &sink, &id, &name).await,
+        Command::Ask { id, name, question } => ask(&client, &sink, &id, &name, &question).await,
         Command::Effect { effect } => {
             let what = effect.summary();
             make(
@@ -1030,6 +1061,120 @@ async fn from_midi(client: &Client, sink: &Sink, path: &Path, description: &str)
         format!("the song from {name}"),
     )
     .await
+}
+
+/// A song's timed lyrics. Suno times a song's lyrics on first asking,
+/// which may take ten minutes, so it is asked again every 15 seconds for
+/// as long.
+async fn lines(client: &Client, sink: &Sink, id: &str) {
+    let mut v = serde_json::Value::Null;
+    for i in 0..41 {
+        if i > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+        v = match client
+            .call_tool("audio-lyrics-alignment", serde_json::json!({ "id": id }))
+            .await
+        {
+            Ok(v) => v,
+            // Not worth a message: the Play window says there are no lines.
+            Err(_) => serde_json::json!({ "status": "unavailable" }),
+        };
+        if suno::text(&v["status"]) != "processing" {
+            break;
+        }
+    }
+    sink.send(UiEvent::Lines {
+        id: id.to_string(),
+        lines: suno::parse_lines(&v),
+        status: suno::text(&v["status"]),
+    });
+}
+
+/// Song, About the music: asked every 5 seconds while Suno analyses it,
+/// for up to three minutes, then shown.
+async fn analysis(client: &Client, sink: &Sink, id: &str, name: &str) {
+    sink.say(
+        format!("Asking Suno about the music of {name}. It may take a minute."),
+        Some(Sound::Done),
+    );
+    let mut v = serde_json::Value::Null;
+    for i in 0..37 {
+        if i > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+        v = match client
+            .call_tool("audio-analysis", serde_json::json!({ "id": id }))
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return sink.error(e),
+        };
+        if suno::text(&v["status"]) != "processing" {
+            break;
+        }
+    }
+    sink.send(UiEvent::Report {
+        said: format!("The music of {name}."),
+        heading: "&About the music:".into(),
+        text: suno::analysis_text(name, &v),
+    });
+}
+
+/// Song, Ask Suno about this song: the question asked, then its answer
+/// waited for, up to about four minutes.
+async fn ask(client: &Client, sink: &Sink, id: &str, name: &str, question: &str) {
+    sink.say(
+        format!("Asking Suno about {name}. It usually answers within a minute."),
+        Some(Sound::Done),
+    );
+    let asked = match client
+        .call_tool(
+            "audio-listen",
+            serde_json::json!({ "id": id, "question": question }),
+        )
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => return sink.error(e),
+    };
+    let listen = suno::text(&asked["id"]);
+    if listen.is_empty() {
+        return sink.error(Error::Unreadable);
+    }
+    for _ in 0..5 {
+        let v = match client
+            .call_tool("audio-listen-wait", serde_json::json!({ "id": listen }))
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return sink.error(e),
+        };
+        match suno::text(&v["status"]).as_str() {
+            "complete" => {
+                return sink.send(UiEvent::Report {
+                    said: format!("Suno answered about {name}."),
+                    heading: "Suno's &answer:".into(),
+                    text: format!(
+                        "You asked about {name}: {question}\r\n\r\n{}",
+                        suno::text(&v["answer"]).replace('\n', "\r\n")
+                    ),
+                });
+            }
+            "error" => {
+                let why = suno::text(&v["error"]);
+                return sink.say(
+                    format!("Suno could not answer about {name}: {why}"),
+                    Some(Sound::Refused),
+                );
+            }
+            _ => {}
+        }
+    }
+    sink.say(
+        format!("Suno has not answered about {name} yet. Ask again later."),
+        Some(Sound::Refused),
+    );
 }
 
 /// The tracks of a MIDI transcription in words, such as "Its tracks: piano,

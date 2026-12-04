@@ -44,6 +44,12 @@ pub fn about(owner: HWND, text: &str) {
 }
 
 /// A song's details and lyrics, to read with the arrow keys.
+/// Long text to read through, under `heading` (which holds the box's
+/// letter), such as an answer from Suno.
+pub fn report(owner: HWND, heading: &str, text: &str) {
+    show(owner, text, MB_OK, heading);
+}
+
 pub fn details(owner: HWND, text: &str) {
     show(owner, text, MB_OK, "&Song details:");
 }

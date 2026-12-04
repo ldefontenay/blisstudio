@@ -158,6 +158,199 @@ pub struct Group {
     pub public: bool,
 }
 
+/// A line of a song's lyrics, and when it starts being sung, in seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub at: f64,
+    pub text: String,
+}
+
+/// The lines of `audio-lyrics-alignment`'s answer. Its `words` are pieces
+/// of words, such as " BlisS", "t", "ud", with the line breaks inside them
+/// ("o.\nI"), each with its `start_s` (log entry 17). A line starts when
+/// the piece holding its first letters does. Section names such as
+/// "[Chorus]" are left out.
+pub fn parse_lines(v: &Value) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    let mut text = String::new();
+    let mut at: Option<f64> = None;
+    let finish = |text: &mut String, at: &mut Option<f64>, lines: &mut Vec<Line>| {
+        let clean = without_tags(&mend(text));
+        if let Some(t) = at.take()
+            && !clean.is_empty()
+        {
+            lines.push(Line { at: t, text: clean });
+        }
+        text.clear();
+    };
+    for w in v["words"].as_array().into_iter().flatten() {
+        let piece = text_of(&w["word"]);
+        let start = w["start_s"].as_f64().unwrap_or(0.0);
+        let mut parts = piece.split('\n').peekable();
+        while let Some(part) = parts.next() {
+            if !part.trim().is_empty() && at.is_none() {
+                at = Some(start);
+            }
+            text.push_str(part);
+            if parts.peek().is_some() {
+                finish(&mut text, &mut at, &mut lines);
+            }
+        }
+    }
+    finish(&mut text, &mut at, &mut lines);
+    lines
+}
+
+/// A string's text, without the quotes `to_string` would add.
+fn text_of(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+/// Text Suno sent as UTF-8 read as Latin-1, such as "Iâ€™m" for "I’m",
+/// put right; other text as it is.
+fn mend(text: &str) -> String {
+    if text.chars().all(|c| (c as u32) < 0x100) {
+        return text.to_string();
+    }
+    // The three-byte forms of quotes and dashes come back as these letters.
+    let mut bytes = Vec::new();
+    for c in text.chars() {
+        let b = match c {
+            '\u{20ac}' => 0x80,
+            '\u{201a}' => 0x82,
+            '\u{0192}' => 0x83,
+            '\u{201e}' => 0x84,
+            '\u{2026}' => 0x85,
+            '\u{2020}' => 0x86,
+            '\u{2021}' => 0x87,
+            '\u{02c6}' => 0x88,
+            '\u{2030}' => 0x89,
+            '\u{0160}' => 0x8a,
+            '\u{2039}' => 0x8b,
+            '\u{0152}' => 0x8c,
+            '\u{017d}' => 0x8e,
+            '\u{2018}' => 0x91,
+            '\u{2019}' => 0x92,
+            '\u{201c}' => 0x93,
+            '\u{201d}' => 0x94,
+            '\u{2022}' => 0x95,
+            '\u{2013}' => 0x96,
+            '\u{2014}' => 0x97,
+            '\u{02dc}' => 0x98,
+            '\u{2122}' => 0x99,
+            '\u{0161}' => 0x9a,
+            '\u{203a}' => 0x9b,
+            '\u{0153}' => 0x9c,
+            '\u{017e}' => 0x9e,
+            '\u{0178}' => 0x9f,
+            c if (c as u32) < 0x100 => c as u32 as u8,
+            _ => return text.to_string(),
+        };
+        bytes.push(b);
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_string())
+}
+
+/// A line without "[Chorus]" and the like, and its spaces tidied.
+fn without_tags(text: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in text.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `audio-analysis`'s answer in words, for a box to read through: tempo,
+/// key, length, what the models heard, and the sections.
+pub fn analysis_text(name: &str, v: &Value) -> String {
+    if v["status"].as_str() == Some("processing") {
+        return format!(
+            "Suno is still listening to {name}. Ask again in a few minutes: it keeps what it has heard."
+        );
+    }
+    let mut out = vec![format!("{name}, as Suno's models hear it.")];
+    match v["bpm"].as_f64() {
+        Some(bpm) => {
+            let bar = v["time_signature"]
+                .as_i64()
+                .map(|n| format!(", {n} beats to the bar"))
+                .unwrap_or_default();
+            out.push(format!("Tempo: {bpm:.0} beats a minute{bar}."));
+        }
+        None => out.push("Tempo: Suno could not measure it.".into()),
+    }
+    match v["key"].as_str().filter(|k| !k.is_empty()) {
+        Some(k) => out.push(format!("Key: {k}.")),
+        None => out.push("Key: Suno could not tell.".into()),
+    }
+    if let Some(d) = v["duration_s"].as_f64() {
+        out.push(format!("Length: {}.", crate::listen::clock(d)));
+    }
+    let terms: Vec<String> = v["terms"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t.as_str().map(str::to_string))
+        .collect();
+    if !terms.is_empty() {
+        out.push(format!("Heard: {}.", terms.join(", ")));
+    }
+    // "instrument:guitar" and the like, grouped by kind, the likely ones.
+    let mut kinds: Vec<(String, Vec<String>)> = Vec::new();
+    for l in v["labels"].as_array().into_iter().flatten() {
+        if l["probability"].as_f64().unwrap_or(0.0) < 0.5 {
+            continue;
+        }
+        let label = l["label"].as_str().unwrap_or_default();
+        let (kind, what) = label.split_once(':').unwrap_or(("other", label));
+        let what = what.replace('_', " ");
+        match kinds.iter_mut().find(|(k, _)| k == kind) {
+            Some((_, list)) => list.push(what),
+            None => kinds.push((kind.to_string(), vec![what])),
+        }
+    }
+    for (kind, list) in kinds {
+        let mut k = kind.replace('_', " ");
+        if let Some(first) = k.get_mut(0..1) {
+            first.make_ascii_uppercase();
+        }
+        out.push(format!("{k}: {}.", list.join(", ")));
+    }
+    let sections: Vec<String> = v["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| {
+            s["end_s"].as_f64().unwrap_or(0.0) - s["start_s"].as_f64().unwrap_or(0.0) >= 1.0
+        })
+        .map(|s| {
+            format!(
+                "{} to {}, part {}",
+                crate::listen::clock(s["start_s"].as_f64().unwrap_or(0.0)),
+                crate::listen::clock(s["end_s"].as_f64().unwrap_or(0.0)),
+                s["label"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    if !sections.is_empty() {
+        out.push(String::new());
+        out.push(
+            "Sections. Parts with the same letter hold the same music, so a letter that comes back is often the chorus:".into(),
+        );
+        out.extend(sections);
+    }
+    if out.len() <= 3 && v["status"].as_str() == Some("unavailable") {
+        out.push("Suno could not analyse this song.".into());
+    }
+    out.join("\r\n")
+}
+
 /// The user's own suno.com voices, then those they loved, for Speech; none
 /// is an empty list, as Suno gives voices only to some plans.
 pub async fn voices(client: &Client) -> Result<Vec<Group>> {
@@ -785,6 +978,53 @@ mod tests {
             Some("p2".into())
         );
         assert_eq!(made_id(&json!({ "ok": true }), "playlist"), None);
+    }
+
+    #[test]
+    fn lyrics_come_in_timed_lines() {
+        // As audio-lyrics-alignment answered, 4 December 2026.
+        let v = json!({ "status": "complete", "words": [
+            { "word": "[Verse]\nWelcome", "start_s": 0.125 },
+            { "word": " to", "start_s": 0.75 },
+            { "word": " BlisS", "start_s": 0.943 },
+            { "word": "tudi", "start_s": 1.18 },
+            { "word": "o.\nI\u{e2}\u{20ac}\u{2122}", "start_s": 2.536 },
+            { "word": "m", "start_s": 2.621 },
+            { "word": " here.", "start_s": 2.7 },
+        ]});
+        assert_eq!(
+            parse_lines(&v),
+            vec![
+                Line {
+                    at: 0.125,
+                    text: "Welcome to BlisStudio.".into()
+                },
+                Line {
+                    at: 2.536,
+                    text: "I\u{2019}m here.".into()
+                },
+            ]
+        );
+        assert!(parse_lines(&json!({ "status": "unavailable", "words": [] })).is_empty());
+    }
+
+    #[test]
+    fn analysis_reads_as_words() {
+        let v = json!({ "bpm": 69.9, "time_signature": 4, "key": "D major", "duration_s": 30,
+            "terms": ["guitar", "pop"],
+            "labels": [{ "label": "instrument:guitar", "probability": 0.75 },
+                       { "label": "instrument:plucked_string_family", "probability": 0.76 },
+                       { "label": "mood:sad", "probability": 0.2 }],
+            "sections": [{ "start_s": 0, "end_s": 0.12, "label": "A" },
+                         { "start_s": 0.12, "end_s": 13.72, "label": "B" }],
+            "status": "complete" });
+        let t = analysis_text("Night", &v);
+        assert!(t.contains("Tempo: 70 beats a minute, 4 beats to the bar."));
+        assert!(t.contains("Key: D major."));
+        assert!(t.contains("Instrument: guitar, plucked string family."));
+        assert!(!t.contains("sad"));
+        assert!(t.contains("0:00 to 0:13, part B"));
+        assert!(!t.contains("part A"));
     }
 
     #[test]

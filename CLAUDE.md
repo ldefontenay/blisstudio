@@ -90,6 +90,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   Premier). Upload audio works. A song Suno drops comes back as an error alone (`parse_song` makes
   it "error"). Probe kinds `sound`, `speech`, `stems`. The probe has `upload <file>` and
   `midi-in <file> [description]`, which hide every link. Its sign-in was renewed 3 December.
+- Then (log entry 17, `test-milestone-7.txt`; 54 of the 200 credits spent): the list is
+  LBS_EXTENDEDSEL (`chosen_all`, `select_only`, since LB_SETCURSEL fails on it; Ctrl+Up/Down and
+  Ctrl+Space by hand); Delete, Restore, Download and playlist changes act on all chosen. Speech
+  with typed words and no length gets `fitted_length`. Phase 5 rest: Song, About the music
+  (`audio-analysis`, `suno::analysis_text`), Ask Suno (`audio-listen`, `audio-listen-wait`), and
+  L / Shift+L in the Play window (`audio-lyrics-alignment`, `suno::parse_lines`, asked once a
+  song in `ui::track`; first timing can take ~10 min). All free. `BLISSTUDIO_PROBE=list` shows a
+  made-up list.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
