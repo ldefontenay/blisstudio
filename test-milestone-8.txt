@@ -1,0 +1,169 @@
+BlisStudio milestone 8 test: Discover, stems in a folder, and fixes
+
+A test of what is new since test-milestone-7.txt. See log entry 18.
+
+SPENDING: Section 3 spends 10 song credits, and perhaps download credits,
+and is optional. Section 4 may spend credits only if you choose to.
+Everything else is free.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: FIXES FROM YOUR LAST TEST
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In My songs, press Shift+Down twice, then wait. Expected: JAWS reads
+   each song, then, after a moment, "3 songs chosen."
+
+ANSWER:
+
+2. Press Ctrl+A, and wait. Expected: after JAWS has read the list, how
+   many songs are chosen. Press Down to choose one again.
+
+ANSWER:
+
+3. Go to the Trash. Choose two or three songs, including one of my
+   "BlisStudio speech length probe" songs if they are still there, and
+   use Song, Restore from the trash (Alt+S, then S). Expected: each comes
+   back, and is said as it does. (Delete them again afterwards if you
+   like.)
+
+ANSWER:
+
+4. Play a song. In the Play window, press Ctrl+B. Expected: "Asking Suno
+   about the music...", then a box over the Play window. Close it, press
+   Ctrl+K, type a question, press Enter. Expected: Suno's answer, in a
+   box over the Play window. Close it: you are back in the Play window.
+
+ANSWER:
+
+5. Play an instrumental, and press Shift+L. Expected: read-along is on,
+   but this song has no lyrics to follow. Press Shift+L again.
+
+ANYTHING ODD:
+
+
+SECTION 2: DISCOVER (FREE)
+
+6. In the Show tree, find the new Discover branch, and open it with the
+   right arrow. Expected: For you, Explore, Creators you follow.
+
+ANSWER:
+
+7. Arrow to For you, and wait a few seconds. Expected: "For you: N
+   songs." Tab to the list. Do the songs read well, such as "Title, by
+   Creator"?
+
+ANSWER:
+
+8. Make sure streaming through the internal browser is on (Options
+   menu). Press Enter on a song. Expected: it plays in the Play window.
+   Page Down plays the next one. Press Escape.
+
+ANSWER:
+
+9. Back in the tree, choose Explore. Expected: songs first, then
+   suno.com's playlists, such as "Best of Jazz, playlist, by Suno, 20
+   songs". Press Enter on a playlist. Expected: its songs, and the
+   playlist added under Discover in the tree.
+
+ANSWER:
+
+10. Press Ctrl+Shift+F, type something you like, such as "jazz piano",
+    and press Enter. Expected: "Found on suno.com: jazz piano: N songs, N
+    creators, N playlists." Are the results useful?
+
+ANSWER:
+
+11. In the results, go to a creator and press Enter. Expected: about the
+    first hundred of their songs, and the creator added under Discover.
+
+ANSWER:
+
+12. On one of their songs, use Song, Songs by this creator (Alt+S, then
+    Y). Expected: the same list.
+    Then press Alt+Enter. Expected: the song's details, with "By: Name
+    (@handle)", its style, plays, and lyrics when the page gave them.
+
+ANSWER:
+
+13. On someone else's song, press Delete. Expected: a message saying
+    that works only on your own songs, and what does work here.
+
+ANSWER:
+
+14. Choose Creators you follow. Expected: the creators you follow on
+    suno.com, by name.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: CHANGES THAT REACH OTHER PEOPLE (FREE, YOUR CHOICE)
+
+These are untested, as they notify a real person or change your account.
+Do them only if you want to.
+
+15. On a song you like in Discover, press Ctrl+L. Expected: it is liked.
+    Press Ctrl+L again to take the like away.
+
+ANSWER:
+
+16. Add someone else's song to one of your playlists (Song, Add to
+    playlist). Expected: it is added. Is it in that playlist in My songs'
+    tree?
+
+ANSWER:
+
+17. On a creator you would like to follow, use Song, Follow this creator
+    (Alt+S, then I). Expected: "You now follow ...". Then choose Creators
+    you follow: are they listed?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: STEMS INTO A FOLDER (OPTIONAL, 10 SONG CREDITS)
+
+18. Choose one of your songs that you have downloaded before, then
+    Create, Get stems (Alt+C, then T). Expected: the window now ends with
+    "Then download them into a folder as WAV files, best for a music
+    program", "...as MP3 files..." and "Leave them on suno.com for now".
+    Keep WAV, and press Get stems.
+    Expected: "Ready: the stems of ...", then "Saved the 4 stems of ...,
+    as WAV files, in the folder ...". If Suno wants download credits, a
+    question first, saying how many.
+
+ANSWER:
+
+19. Open the download folder (File menu). Is there a folder named
+    "<song> stems", with files such as "<song> - Vocals, take 1.wav"? Do
+    they load in your music program?
+
+ANSWER:
+
+20. Look at My songs. Expected: the new stems are not in it.
+    Choose the song itself, then Song, Download the stems into a folder
+    (Alt+S, then F). Expected: a small window with WAV and MP3, then the
+    stems downloaded again.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: THE GUIDE
+
+21. Press F1. New: "Discover: other people's music", and stems into a
+    folder under "Stems and MIDI". Do they read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

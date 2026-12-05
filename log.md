@@ -2,6 +2,170 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 18 — Your answers, stems in a folder, and Discover (2026-12-05)
+
+Thank you for the answers to entry 17 and `test-milestone-7.txt`. Everything here is on the
+`phase-2` branch. The test is `test-milestone-8.txt`. No credits were spent this time: still 54 of
+the 200.
+
+### From your test of milestone 7
+
+- **Choosing with Shift and the arrows (step 1):** how many are chosen is now said once you stop
+  pressing, about 0.7 seconds after the last key, so JAWS can read the song first. Ctrl+A says it
+  the same way, after JAWS has read the list.
+- **Restoring several from the trash (step 4):** the songs you chose were my speech tests. I
+  believe their rows in suno.com's trash have no link to a song page, which is how BlisStudio
+  finds a row. Such a row is now found by its Restore button, which names the song. I could not
+  check it, as I don't use your own sign-in for changes.
+- **About the music and Ask Suno (step 8):** they no longer say they may take a minute.
+- **Shift+L on an instrumental (step 11):** it now says read-along is on, but this song has no
+  lyrics to follow.
+- **The main window can't be reached while the Play window is open (step 12):** the Play window
+  now has its own keys. Ctrl+B is About the music and Ctrl+K is Ask Suno about this song. The
+  answer opens over the Play window.
+
+### Suno's speech: what it is for (step 13)
+
+You're right that it is not ElevenLabs. Suno made Speech for spoken parts of music, not for
+narration on its own:
+
+- intros and spoken interludes;
+- spoken word over a beat, with "Music under the speech";
+- voice tags and jingles.
+
+A take is a song in your library like any other, so it can be covered, extended or mashed up with
+a song. For narration that must sound natural, ElevenLabs is the better tool, and Upload audio
+brings its recordings into Suno, as you found.
+
+### Stems into a folder (Q1: "B sounds good")
+
+The Get stems window now ends with three choices:
+
+- "Then download them into a folder as WAV files, best for a music program" (the first);
+- "Then download them into a folder as MP3 files, which are smaller";
+- "Leave them on suno.com for now".
+
+When the stems are ready, they go into a folder named after the song, such as "Night stems", in
+your download folder. Each file is named after its part and take, such as "Night - Vocals, take
+1.wav". Your memory is right: Suno offers each stem as WAV, which is lossless, so it is the better
+choice for a DAW.
+
+Stems BlisStudio makes no longer appear in My songs. Suno sends a stem as an ordinary song,
+titled such as "Night - Vocals", with nothing to mark it as a stem, so BlisStudio remembers the
+stems it made. Stems made before this change, or on suno.com, still show. **Song, Download the
+stems into a folder...** downloads them again, from the song they came from.
+
+**Download credits:** Suno counts stems as downloads.
+
+- The stems of a song I had downloaded came free.
+- A stem of a song never downloaded needed a download credit. You have 26.
+
+So BlisStudio asks first, saying how many credits it would spend. Q1 is about finding out more.
+
+### Discover: other people's music (Q3)
+
+Suno's MCP server only deals with your own songs. It has no explore, search or follow, and it
+answers "not found" when asked for someone else's song. So Discover reads suno.com's own pages
+in the internal browser, as the trash does. It reads what each page is sent and what the page
+shows, never takes the page's sign-in, and asks Suno for nothing the page doesn't ask for itself.
+It uses the internal browser whether or not streaming is on.
+
+The Show tree has a new branch, **Discover**, with:
+
+- **For you**: suno.com's picks for you.
+- **Explore**: Staff Picks, Best of v6, Songs to Remix and the like, then suno.com's playlists,
+  such as Best of Jazz.
+- **Creators you follow**: read from the list on your own profile page.
+
+**View, Find on suno.com** (Ctrl+Shift+F) finds songs, creators and playlists by anyone. Each
+search, creator or playlist you open is added under Discover until BlisStudio closes.
+
+A song row says whose it is, such as "Sip Me Slowly, by Sheamus, jazz, piano-bar, 3 minutes 25
+seconds, 11 plays". A creator row says "Shopping Town, creator, 411 followers, 1434 songs". A
+playlist row says "Best of Jazz, playlist, by Suno, 20 songs". Enter does three things:
+
+- on a song, it plays it through the internal browser, if streaming is on;
+- on a creator, it lists their songs, about the first hundred;
+- on a playlist, it lists its songs.
+
+In the Song menu:
+
+- **Songs by this creator** (Alt+S, Y);
+- **Follow this creator** (Alt+S, I), pressed on their own page as you would.
+
+On someone else's song, these also work:
+
+- Like;
+- Add to playlist;
+- Song details, from what the page said;
+- Cover, Extend and Mash up, when its creator allows remixes.
+
+Download, Move to trash, stems, About the music and the rest work only on your own songs, and
+say so.
+
+What I tried, from a copy of BlisStudio's browser folder, made while BlisStudio was closed and
+deleted afterwards, as before:
+
+- **Explore:** 74 songs and 30 playlists.
+- **Search for "jazz piano":** 18 songs, 10 creators and 25 playlists.
+- **For you:** 35 songs.
+- **A creator's songs:** 40, before I let it scroll further.
+- **Staff Picks:** 22 songs.
+- **Your following list:** read as one creator, by name and handle.
+- **Playing:** someone else's public song played.
+
+The page also shows the last song you played, in its player bar. That song is left out, as it
+had crept into the search results.
+
+**Not tried:**
+
+- Following, liking or adding someone else's song to a playlist. Each notifies a real person or
+  changes your account, so I left them for you.
+- Covers and extensions of someone else's song, as they spend credits.
+- Creators you follow, from BlisStudio's own menus, as that needs its own sign-in.
+
+As with streaming, this automates suno.com's own site, which its terms forbid. It gathers nothing
+but what you are shown, and you have accepted that for streaming. It may stop working when Suno
+changes its site.
+
+### Checked
+
+- `cargo clippy` and `cargo test`: clean, 69 tests passing. New tests cover Discover's row
+  wording, the search address, and naming stem files.
+- The accessibility probe:
+  - the Get stems window and the new Download the stems window read cleanly;
+  - the Discover branch and its items read well in the tree;
+  - the list rows read as above;
+  - the Song and View menus have no repeated letters.
+
+### Questions
+
+Q1. Stems and download credits. Shall I spend **one** download credit to learn whether
+downloading a song makes its stems free? I would download one of my probe mashups, which has
+stems, then check its stems without spending anything. If they come free, BlisStudio could offer
+"download the song first, for 1 credit" instead of spending one for each stem. That's 4 credits
+for vocals and instrumental, or 24 for twelve parts.
+
+ANSWER:
+
+Q2. Discover, next. suno.com has more:
+
+- comments on songs;
+- albums;
+- genre and style pages, such as "jazz piano";
+- hooks, its short videos;
+- notifications;
+- Unfollow;
+- more of a creator's songs on request.
+
+Which matter to you, once you have tried Discover?
+
+ANSWER:
+
+Q3. After Discover, phase 6, account and polish, as before?
+
+ANSWER:
+
 ## Entry 17 — Your answers, choosing several songs, and the rest of phase 5 (2026-12-04)
 
 Thank you for the answers to entry 16, and to `test-milestone-5b.txt` and `test-milestone-6.txt`. I'm

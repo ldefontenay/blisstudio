@@ -98,6 +98,18 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   L / Shift+L in the Play window (`audio-lyrics-alignment`, `suno::parse_lines`, asked once a
   song in `ui::track`; first timing can take ~10 min). All free. `BLISSTUDIO_PROBE=list` shows a
   made-up list.
+- Then (log entry 18, `test-milestone-8.txt`): stems download into "<name> stems" as WAV or MP3
+  (`stems.rs` remembers the stems made, in `stems.json`, and My songs leaves them out; Suno marks
+  nothing as a stem), asking before download credits (a never-downloaded song's stems cost one
+  each). Discover (`View::Web(path, name)`, `Task::Browse`, `Task::Follow`): For you, Explore,
+  Creators you follow, Find on suno.com (Ctrl+Shift+F), creators and playlists opened, read from
+  suno.com's pages (`/api/unified/` replies heard by WATCH, plus the rows; the player bar's
+  link is skipped). Someone else's song has `handle` set; creators and playlists are rows with
+  status "creator" and "public-playlist". MCP answers "not found" for others' songs, so
+  details come from the page. `BLISSTUDIO_PROBE=browse:<path>` reads a page after the probe
+  delay. **Launch the app from Bash, not PowerShell's Start-Process: from PowerShell its
+  browser has no network here** (status 13, host not resolved). Follow, likes and playlist adds
+  of others' songs are untested (they reach real people).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
