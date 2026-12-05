@@ -148,19 +148,19 @@ listen through, and Windows can zip a folder with Send to;
 (c) leave it as it is, choosing the stems and pressing Ctrl+D.
 I would suggest (b).
 
-ANSWER:
+ANSWER: B sounds good. I don't want stems cluttering the song list. Also, when I did download stems a while back from Suno's website as a zip file, I think the content were wav files, but not sure. Please check, as possibly wav files may be better for use in a daw for improved quality?
 
 Q2. Read-along speaks over the music. Is that useful as it is, or would you rather it lowered the
 music while a line is said?
 
-ANSWER:
+ANSWER: Leave as is for now, I'll ask for an audio ducking feature later on if needed as a setting that can be toggled.
 
 Q3. What next? Phase 5 is done, apart from your tests. The plan's phase 6 is account and polish:
 your credits in detail, Get more credits, updating itself, and releases, which goes with putting
 BlisStudio on GitHub. Phase 7 is Visuals. Shall I go on with phase 6, or is there something you've
 missed while using it that should come first?
 
-ANSWER:
+ANSWER: I'd like to be able to brows other user's music in the app. Suno's web app offers plenty of opportunity for discovery and following other users. I'd like BlisStudio to offer that too. This may rely heavily on the internal browser. Please investigate and see what may be possible, implementing what you can.
 
 ## Entry 16 — Milestones 6 and 7: Sounds, Speech, Stems and MIDI (2026-12-03)
 

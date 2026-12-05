@@ -1095,7 +1095,7 @@ async fn lines(client: &Client, sink: &Sink, id: &str) {
 /// for up to three minutes, then shown.
 async fn analysis(client: &Client, sink: &Sink, id: &str, name: &str) {
     sink.say(
-        format!("Asking Suno about the music of {name}. It may take a minute."),
+        format!("Asking Suno about the music of {name}."),
         Some(Sound::Done),
     );
     let mut v = serde_json::Value::Null;
@@ -1124,10 +1124,7 @@ async fn analysis(client: &Client, sink: &Sink, id: &str, name: &str) {
 /// Song, Ask Suno about this song: the question asked, then its answer
 /// waited for, up to about four minutes.
 async fn ask(client: &Client, sink: &Sink, id: &str, name: &str, question: &str) {
-    sink.say(
-        format!("Asking Suno about {name}. It usually answers within a minute."),
-        Some(Sound::Done),
-    );
+    sink.say(format!("Asking Suno about {name}."), Some(Sound::Done));
     let asked = match client
         .call_tool(
             "audio-listen",

@@ -300,7 +300,8 @@ const WATCH: &str = r#"
         for (let i = 0; i < 80; i++) {
           const rs = restores();
           if (each) each();
-          if (want && rs.some(b => (rowLink(b) || {}).id === want)) return;
+          const hit = typeof want === 'function' ? want : (b => (rowLink(b) || {}).id === want);
+          if (want && rs.some(hit)) return;
           if (!rs.length) return;
           const before = key();
           rs[rs.length - 1].scrollIntoView({ block: 'end' });
@@ -326,8 +327,15 @@ const WATCH: &str = r#"
         }
         await until(() => restores().length || heard.replies || emptySaid(), 12000);
         if (t.kind === 'restore-song') {
-          await loadAll(t.id);
-          const b = restores().find(b => (rowLink(b) || {}).id === t.id);
+          // By its link to the song; a row with none, as speech's may be,
+          // by the title its Restore button names.
+          const mine = b => {
+            const l = rowLink(b);
+            return l ? l.id === t.id : !!t.title && label(b) === 'Restore ' + t.title + ' to library';
+          };
+          await loadAll(mine);
+          const b = restores().find(mine);
+          if (!b) step('restore: no row for ' + t.id + '; buttons: ' + restores().slice(0, 30).map(b => label(b) + ' ' + ((rowLink(b) || {}).id || 'no link')).join(' | '));
           if (!b) return done(false, loggedOut() ? 'signed-out' : 'not-in-trash');
           b.click();
           const gone = await until(() => !document.contains(b) || /restored/i.test(document.body.innerText), 10000);
@@ -620,6 +628,9 @@ pub enum Task {
     ListTrash,
     RestoreSong {
         id: String,
+        /// For a row with no link to the song, such as speech's (milestone
+        /// 7 test): its Restore button names it.
+        title: String,
     },
     RecoverPlaylist {
         id: String,
@@ -640,7 +651,7 @@ impl Task {
             | Task::RenameWorkspace { id, .. }
             | Task::DeleteWorkspace { id, .. }
             | Task::TrashSong { id }
-            | Task::RestoreSong { id }
+            | Task::RestoreSong { id, .. }
             | Task::RecoverPlaylist { id }
             | Task::Purge { id, .. } => id,
             Task::ListTrash => "trash",
@@ -680,7 +691,9 @@ impl Task {
             }
             Task::TrashSong { .. } => serde_json::json!({ "kind": "trash-song" }),
             Task::ListTrash => serde_json::json!({ "kind": "list-trash" }),
-            Task::RestoreSong { id } => serde_json::json!({ "kind": "restore-song", "id": id }),
+            Task::RestoreSong { id, title } => {
+                serde_json::json!({ "kind": "restore-song", "id": id, "title": title })
+            }
             Task::RecoverPlaylist { .. } => serde_json::json!({ "kind": "recover-playlist" }),
             Task::Purge { id, playlist } => {
                 serde_json::json!({ "kind": "purge", "id": id, "playlist": playlist })

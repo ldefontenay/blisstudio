@@ -61,6 +61,7 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
                     Page Down and Page Up: next or previous song in the list.\r\n\
                     Ctrl+D: download the song.\r\n\
                     Ctrl+E: extend the song from here, in the Extend window.\r\n\
+                    Ctrl+B: about the music. Ctrl+K: ask Suno about this song.\r\n\
                     L: say the line being sung. Shift+L: read along, each line said as it starts.\r\n\
                     Tab out of this help box to make sure these keys work reliably.\r\n\
                     Escape: close the player.";
@@ -81,6 +82,8 @@ const VK_T: u16 = b'T' as u16;
 const VK_D: u16 = b'D' as u16;
 const VK_E: u16 = b'E' as u16;
 const VK_L: u16 = b'L' as u16;
+const VK_B: u16 = b'B' as u16;
+const VK_K: u16 = b'K' as u16;
 
 /// How often the window checks on the player: for the end, for a sound
 /// that has come, and to keep the Where playing is box current.
@@ -185,6 +188,9 @@ pub struct Track {
     pub extend: Option<Box<dyn FnMut(HWND, f64) -> String>>,
     /// A fresh link, for when the one playing has expired.
     pub fresh: Option<Fresh>,
+    /// Ctrl+B: About the music; Ctrl+K: Ask Suno about this song, with the
+    /// Play window as the owner of its question box. What to say.
+    pub about: Option<Box<dyn FnMut(HWND, bool) -> String>>,
 }
 
 /// What to play, and what the window may do besides.
@@ -801,17 +807,33 @@ unsafe fn handle(dialog: HWND, key: u16) -> bool {
         // Not a single key, as pressing it by chance would be a nuisance
         // (log entry 14, Q2). Playing pauses, so the time stays the one
         // given; Play or pause carries on.
+        k if (k == VK_B || k == VK_K) && ctrl && !shift => {
+            let said = match s.listen.track.about.as_mut() {
+                Some(about) => about(dialog, k == VK_K),
+                None => "Not for this song.".to_string(),
+            };
+            if !said.is_empty() {
+                say(dialog, &said);
+            }
+        }
         k if k == VK_L && !ctrl && !shift => say_line(dialog, s),
         k if k == VK_L && !ctrl && shift => {
             let on = !READ_ALONG.with(|r| r.get());
             READ_ALONG.with(|r| r.set(on));
             s.last_line = None;
+            let none = LINES.with(|l| {
+                matches!(l.borrow().get(&s.listen.track.id), Some(Lines::Come(lines, _)) if lines.is_empty())
+            });
             say(
                 dialog,
-                if on {
-                    "Read-along on: each line is said as it starts. Shift+L turns it off."
-                } else {
-                    "Read-along off."
+                match (on, none) {
+                    (true, false) => {
+                        "Read-along on: each line is said as it starts. Shift+L turns it off."
+                    }
+                    (true, true) => {
+                        "Read-along on, for songs with lyrics: this one has none to follow. Shift+L turns it off."
+                    }
+                    _ => "Read-along off.",
                 },
             );
         }

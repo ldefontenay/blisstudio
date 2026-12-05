@@ -137,6 +137,12 @@ const SHOW_MS: u32 = 500;
 const PREFETCH_TIMER: usize = 42;
 const PREFETCH_MS: u32 = 400;
 
+/// Choosing with Shift and the arrows, or Ctrl+A: how many are chosen is
+/// said once the keys stop, after the screen reader has read the song
+/// (milestone 7 test: the count was not said).
+const CHOSEN_TIMER: usize = 44;
+const CHOSEN_MS: u32 = 700;
+
 /// Development only: how long BLISSTUDIO_PROBE=website waits before playing,
 /// so the browser has opened suno.com as it does for the user.
 const PROBE_TIMER: usize = 43;
@@ -477,6 +483,13 @@ unsafe extern "system" fn dialog_proc(
                 }
                 1
             }
+            WM_TIMER if wparam.0 == CHOSEN_TIMER => {
+                let _ = KillTimer(Some(hwnd), CHOSEN_TIMER);
+                if let Some(app) = app(hwnd) {
+                    say(hwnd, &chosen_words(hwnd, app));
+                }
+                0
+            }
             WM_TIMER if wparam.0 == PREFETCH_TIMER => {
                 let _ = KillTimer(Some(hwnd), PREFETCH_TIMER);
                 if let Some(app) = app(hwnd)
@@ -508,6 +521,9 @@ unsafe extern "system" fn dialog_proc(
                     (IDC_LIST, LBN_DBLCLK) => command(hwnd, app, IDM_PLAY),
                     (IDC_LIST, LBN_SELCHANGE) => {
                         SetTimer(Some(hwnd), PREFETCH_TIMER, PREFETCH_MS, None);
+                        if GetKeyState(i32::from(VK_SHIFT.0)) < 0 {
+                            SetTimer(Some(hwnd), CHOSEN_TIMER, CHOSEN_MS, None);
+                        }
                         return 0;
                     }
                     (IDC_LIST | IDC_STATUS | IDC_SHOW, _) => return 0,
@@ -1364,12 +1380,13 @@ fn move_caret(hwnd: HWND, app: &App, down: bool) {
 }
 
 /// Ctrl+A in the list: every song chosen.
-fn choose_all(hwnd: HWND, app: &App) {
+fn choose_all(hwnd: HWND) {
     let lb = list(hwnd);
     unsafe {
         SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(-1)));
+        // Said after the screen reader has had its say about the list.
+        SetTimer(Some(hwnd), CHOSEN_TIMER, CHOSEN_MS, None);
     }
-    say(hwnd, &chosen_words(hwnd, app));
 }
 
 fn chosen(hwnd: HWND, app: &App) -> Option<&Song> {
@@ -1622,7 +1639,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_WORDS => remix(hwnd, app, crate::remix::Kind::Words),
         IDM_WHOLE => whole_song(hwnd, app),
         IDM_TOGGLE_CHOSEN => toggle_chosen(hwnd, app),
-        IDM_CHOOSE_ALL => choose_all(hwnd, app),
+        IDM_CHOOSE_ALL => choose_all(hwnd),
         IDM_CARET_UP => move_caret(hwnd, app, false),
         IDM_CARET_DOWN => move_caret(hwnd, app, true),
         IDM_UPLOAD => upload(hwnd, app),
@@ -2066,7 +2083,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
                 g.name
             )
         }
-        Task::RestoreSong { id } => {
+        Task::RestoreSong { id, .. } => {
             groups = false;
             remove_row(hwnd, app, id);
             format!("Restored {} to your library.", g.name)
@@ -2345,7 +2362,10 @@ fn restore(hwnd: HWND, app: &mut App) {
                 let task = if trashed_playlist(s) {
                     Task::RecoverPlaylist { id: s.id.clone() }
                 } else {
-                    Task::RestoreSong { id: s.id.clone() }
+                    Task::RestoreSong {
+                        id: s.id.clone(),
+                        title: s.title.clone(),
+                    }
                 };
                 (
                     task,
@@ -2372,6 +2392,7 @@ fn restore(hwnd: HWND, app: &mut App) {
         (
             Task::RestoreSong {
                 id: song.id.clone(),
+                title: song.title.clone(),
             },
             format!("Restoring {title}, on suno.com."),
         )
@@ -2807,7 +2828,10 @@ fn probe_website(hwnd: HWND, app: &mut App) {
                 Task::ListTrash
             }
             "trash-song" => Task::TrashSong { id: id.clone() },
-            "restore-song" => Task::RestoreSong { id: id.clone() },
+            "restore-song" => Task::RestoreSong {
+                id: id.clone(),
+                title: old.clone(),
+            },
             "public" | "private" => Task::Visibility {
                 id: id.clone(),
                 public: kind == "public",
@@ -2952,6 +2976,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             download: None,
             extend,
             fresh: None,
+            about: None,
         },
         // Every song starts at normal speed (milestone 2c test).
         speed: 1.0,
@@ -3180,6 +3205,16 @@ fn ask_about(hwnd: HWND, app: &mut App) {
     };
     let name = song_names(&app.songs).swap_remove(i);
     let id = app.songs[i].id.clone();
+    let asked = question(hwnd, &name);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(question) => send(app, Command::Ask { id, name, question }),
+        None => say(hwnd, "Nothing asked."),
+    }
+}
+
+/// The question for Ask Suno about this song, from a box over `owner`.
+fn question(owner: HWND, name: &str) -> Option<String> {
     fn check(q: &str) -> Option<String> {
         match q.trim().chars().count() {
             0 => Some(
@@ -3192,25 +3227,14 @@ fn ask_about(hwnd: HWND, app: &mut App) {
             _ => None,
         }
     }
-    let asked = crate::namebox::ask(
-        hwnd,
+    crate::namebox::ask(
+        owner,
         &format!("Ask Suno about {name} - BlisStudio"),
         "&Question, such as: what instruments are playing, or how does the chorus build?",
         "",
         check,
-    );
-    focus(hwnd, IDC_LIST);
-    match asked {
-        Some(question) => send(
-            app,
-            Command::Ask {
-                id,
-                name,
-                question: question.trim().to_string(),
-            },
-        ),
-        None => say(hwnd, "Nothing asked."),
-    }
+    )
+    .map(|q| q.trim().to_string())
 }
 
 /// Create, Get stems: the chosen song split into its parts, each a song.
@@ -3686,6 +3710,9 @@ fn track(
     let fresh_id = song.id.clone();
     let down_worker = worker.clone();
     let down_song = song.clone();
+    let about_worker = worker.clone();
+    let about_id = song.id.clone();
+    let about_name = name.to_string();
     let folder = folder.to_path_buf();
     let title = suno::title_of(song);
     let down_name = name.to_string();
@@ -3736,6 +3763,22 @@ fn track(
             format!("Downloading {title}.")
         })),
         fresh,
+        // The song menu's About the music and Ask Suno, from the Play
+        // window, as the main window can't be reached while it is open
+        // (milestone 7 test).
+        about: Some(Box::new(move |owner, ask| {
+            let (id, name) = (about_id.clone(), about_name.clone());
+            let command = if ask {
+                match question(owner, &name) {
+                    Some(question) => Command::Ask { id, name, question },
+                    None => return "Nothing asked.".into(),
+                }
+            } else {
+                Command::Analysis { id, name }
+            };
+            about_worker.send(command, Cancel::new());
+            String::new()
+        })),
     }
 }
 
