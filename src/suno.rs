@@ -588,10 +588,15 @@ pub enum Link {
 /// A link to the song's MP3. With `spend`, a download credit is spent if one
 /// is needed; without, none ever is (CLAUDE.md, constraint 6).
 pub async fn link(client: &Client, id: &str, spend: bool) -> Result<Link> {
+    link_as(client, id, spend, "mp3").await
+}
+
+/// As `link`, as "mp3" or "wav".
+pub async fn link_as(client: &Client, id: &str, spend: bool, format: &str) -> Result<Link> {
     let v = client
         .call_tool(
             "audio-download",
-            json!({ "id": id, "format": "mp3", "confirm": spend }),
+            json!({ "id": id, "format": format, "confirm": spend }),
         )
         .await?;
     parse_link(&v)

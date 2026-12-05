@@ -81,6 +81,7 @@ const IDM_MIDI: i32 = 2037;
 const IDM_FROM_MIDI: i32 = 2038;
 const IDM_ANALYSIS: i32 = 2072;
 const IDM_ASK: i32 = 2073;
+const IDM_STEM_FILES: i32 = 2074;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 6] = [
     (IDM_COVER, "&Cover this song..."),
@@ -206,6 +207,8 @@ struct App {
     voices: Vec<Group>,
     /// The last Get stems was twelve parts.
     last_twelve: bool,
+    /// Get stems: then downloaded as WAV (true) or MP3, or left.
+    last_stem_fetch: Option<bool>,
     /// New songs to play, once WM_PLAY_NEW arrives.
     play_new: Vec<Song>,
     /// The playlists and workspaces in the menu open last, in its order, so
@@ -258,6 +261,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         last_speech: crate::extras::Speech::default(),
         voices: Vec::new(),
         last_twelve: false,
+        last_stem_fetch: Some(true),
         play_new: Vec::new(),
         menu_playlists: Vec::new(),
         menu_workspaces: Vec::new(),
@@ -414,6 +418,7 @@ unsafe extern "system" fn dialog_proc(
                             || v == "sound"
                             || v == "speech"
                             || v == "stems"
+                            || v == "stem-files"
                             || v == "list"
                             || v.starts_with("act:")
                     }) {
@@ -688,9 +693,20 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             }
         }
         UiEvent::Usage(u) => app.usage = Some(u),
-        UiEvent::Songs { list, songs, first } => {
+        UiEvent::Songs {
+            list,
+            mut songs,
+            first,
+        } => {
             if list != app.list {
                 return;
+            }
+            // Stems made here stay out of My songs (log entry 17, Q1).
+            if matches!(app.view, View::Mine | View::Search(_)) {
+                let stems = crate::stems::all_ids();
+                if !stems.is_empty() {
+                    songs.retain(|s| !stems.contains(&s.id));
+                }
             }
             if first {
                 app.keep = chosen(hwnd, app).map(|s| s.id.clone()).or(app.keep.take());
@@ -750,6 +766,48 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_show(hwnd, app);
         }
         UiEvent::Voices(v) => app.voices = v,
+        UiEvent::StemsNeedCredit {
+            set,
+            wav,
+            folder,
+            need,
+            credits,
+        } => {
+            let each = if need == 1 {
+                "1 of them needs a download credit".to_string()
+            } else {
+                format!("{need} of them need a download credit each")
+            };
+            let text = format!(
+                "Download the {} stems of {}? Suno counts stems as downloads, and {each}. You have {credits} download credits. In testing, the stems of a song already downloaded needed none.",
+                set.stems.len(),
+                set.name
+            );
+            let spend = format!(
+                "&Spend {need} download credit{}",
+                if need == 1 { "" } else { "s" }
+            );
+            let go = message::ask(
+                listen::window().unwrap_or(hwnd),
+                &text,
+                &spend,
+                "&Not now",
+                false,
+            );
+            if go {
+                send(
+                    app,
+                    Command::StemFiles {
+                        set,
+                        wav,
+                        folder,
+                        spend: true,
+                    },
+                );
+            } else {
+                say(hwnd, "Nothing downloaded, and no credits spent.");
+            }
+        }
         UiEvent::Lines { id, lines, status } => listen::lines_arrived(&id, lines, &status),
         UiEvent::Report {
             said,
@@ -1649,6 +1707,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_FROM_MIDI => from_midi(hwnd, app),
         IDM_ANALYSIS => about_music(hwnd, app),
         IDM_ASK => ask_about(hwnd, app),
+        IDM_STEM_FILES => stem_files(hwnd, app),
         IDM_SPEECH => speech(hwnd, app),
         IDM_DELETE_KEY => match app.view {
             View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
@@ -2864,7 +2923,12 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     }
     // `stems`: the Get stems window, sending nothing.
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems") {
-        let _ = crate::extras::ask_stems(hwnd, "The probe's song", false, Some(100));
+        let _ = crate::extras::ask_stems(hwnd, "The probe's song", false, Some(true), Some(100));
+        return;
+    }
+    // `stem-files`: Download the stems into a folder, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stem-files") {
+        let _ = crate::extras::ask_stem_files(hwnd, "The probe's song", 4, true);
         return;
     }
     // `sound` or `speech`: their windows, sending nothing.
@@ -3245,14 +3309,66 @@ fn stems(hwnd: HWND, app: &mut App) {
     let name = song_names(&app.songs).swap_remove(i);
     let id = app.songs[i].id.clone();
     let credits = app.usage.as_ref().map(|u| u.credits);
-    let asked = crate::extras::ask_stems(hwnd, &name, app.last_twelve, credits);
+    let asked =
+        crate::extras::ask_stems(hwnd, &name, app.last_twelve, app.last_stem_fetch, credits);
     focus(hwnd, IDC_LIST);
     match asked {
-        Some(twelve) => {
+        Some((twelve, fetch)) => {
             app.last_twelve = twelve;
-            send(app, Command::Stems { id, name, twelve });
+            app.last_stem_fetch = fetch;
+            let folder = app.cfg.download_folder.clone();
+            send(
+                app,
+                Command::Stems {
+                    id,
+                    name,
+                    twelve,
+                    fetch,
+                    folder,
+                },
+            );
         }
         None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Song, Download the stems into a folder: the stems BlisStudio made of the
+/// chosen song, together in a folder, for a music program.
+fn stem_files(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let Some(set) = crate::stems::of(&song.id) else {
+        let title = suno::title_of(&song);
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "BlisStudio has not made stems of {title}. Create, Get stems makes them. Stems made on suno.com are in My songs, as songs."
+            ),
+        );
+    };
+    let wav = app.last_stem_fetch.unwrap_or(true);
+    let asked = crate::extras::ask_stem_files(hwnd, &set.name, set.stems.len(), wav);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(wav) => {
+            app.last_stem_fetch = Some(wav);
+            let folder = app.cfg.download_folder.clone();
+            send(
+                app,
+                Command::StemFiles {
+                    set,
+                    wav,
+                    folder,
+                    spend: false,
+                },
+            );
+        }
+        None => say(hwnd, "Nothing downloaded."),
     }
 }
 
@@ -4074,6 +4190,10 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_MIDI, usable);
     enable(IDM_ANALYSIS, usable);
     enable(IDM_ASK, usable);
+    enable(
+        IDM_STEM_FILES,
+        usable && song.is_some_and(|s| crate::stems::of(&s.id).is_some()),
+    );
     enable(IDM_DETAILS, heard && signed);
     enable(IDM_NEW_PLAYLIST, usable);
     enable(IDM_NEW_WORKSPACE, usable);
@@ -4545,6 +4665,7 @@ mod tests {
             ("IDM_FROM_MIDI", IDM_FROM_MIDI),
             ("IDM_ANALYSIS", IDM_ANALYSIS),
             ("IDM_ASK", IDM_ASK),
+            ("IDM_STEM_FILES", IDM_STEM_FILES),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

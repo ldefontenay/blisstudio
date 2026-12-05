@@ -122,6 +122,17 @@ pub enum Command {
         id: String,
         name: String,
         twelve: bool,
+        /// Then downloaded into `folder`: as WAV (true) or MP3.
+        fetch: Option<bool>,
+        folder: PathBuf,
+    },
+    /// The stems downloaded into a folder of their own in `folder`. Each
+    /// may need a download credit: spent only with `spend`.
+    StemFiles {
+        set: crate::stems::Set,
+        wav: bool,
+        folder: PathBuf,
+        spend: bool,
     },
     /// The song transcribed to a MIDI file, saved in `folder`: 10 song
     /// credits, once.
@@ -234,6 +245,15 @@ pub enum UiEvent {
     },
     /// The songs downloaded once, which can be played in BlisStudio.
     Downloaded(HashSet<String>),
+    /// `need` of the stems need a download credit each; the user has
+    /// `credits`. The download, to send again with `spend` if they agree.
+    StemsNeedCredit {
+        set: crate::stems::Set,
+        wav: bool,
+        folder: PathBuf,
+        need: usize,
+        credits: i64,
+    },
     /// This song needs a download credit; the user has this many.
     NeedsCredit {
         song: Song,
@@ -459,7 +479,19 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             .await
         }
         Command::Upload { path, title } => upload(&client, &sink, &path, &title).await,
-        Command::Stems { id, name, twelve } => stems(&client, &sink, &id, &name, twelve).await,
+        Command::Stems {
+            id,
+            name,
+            twelve,
+            fetch,
+            folder,
+        } => stems(&client, &sink, &id, &name, twelve, fetch, folder).await,
+        Command::StemFiles {
+            set,
+            wav,
+            folder,
+            spend,
+        } => stem_files(&client, &sink, set, wav, folder, spend).await,
         Command::Midi { id, name, folder } => midi(&client, &sink, &id, &name, &folder).await,
         Command::FromMidi { path, description } => {
             from_midi(&client, &sink, &path, &description).await
@@ -833,7 +865,15 @@ async fn upload(client: &Client, sink: &Sink, path: &std::path::Path, title: &st
 /// Get stems: the split started, then asked after every 5 seconds until it
 /// is no longer pending (a 30-second song took under a minute, log entry
 /// 16), then the stems shown as new songs.
-async fn stems(client: &Client, sink: &Sink, id: &str, name: &str, twelve: bool) {
+async fn stems(
+    client: &Client,
+    sink: &Sink,
+    id: &str,
+    name: &str,
+    twelve: bool,
+    fetch: Option<bool>,
+    folder: PathBuf,
+) {
     let (mode, parts, cost) = if twelve {
         ("twelve", "twelve parts", 50)
     } else {
@@ -884,13 +924,96 @@ async fn stems(client: &Client, sink: &Sink, id: &str, name: &str, twelve: bool)
     if let Ok(u) = suno::usage(client).await {
         sink.send(UiEvent::Usage(u));
     }
-    match suno::wait(client, &ids).await {
-        Ok(songs) => sink.send(UiEvent::Created {
-            songs,
-            what: format!("the stems of {name}"),
-        }),
-        Err(e) => sink.error(e),
+    // Remembered, so they stay out of My songs and can be downloaded
+    // together (log entry 17, Q1).
+    let set = crate::stems::from_group(id, name, &last);
+    crate::stems::record(&set);
+    if let Err(e) = suno::wait(client, &ids).await {
+        return sink.error(e);
     }
+    let parts = crate::stems::parts_words(&set);
+    match fetch {
+        None => sink.say(
+            format!("Ready: the stems of {name}: {parts}. Song, Download the stems into a folder, saves them."),
+            Some(Sound::Finished),
+        ),
+        Some(wav) => {
+            sink.say(
+                format!("Ready: the stems of {name}: {parts}."),
+                Some(Sound::Finished),
+            );
+            stem_files(client, sink, set, wav, folder, false).await;
+        }
+    }
+}
+
+/// The stems of a song, downloaded into "<name> stems" in `folder`. Any
+/// that needs a download credit is asked about first, for them all.
+async fn stem_files(
+    client: &Client,
+    sink: &Sink,
+    set: crate::stems::Set,
+    wav: bool,
+    folder: PathBuf,
+    spend: bool,
+) {
+    let ext = if wav { "wav" } else { "mp3" };
+    let mut links = Vec::new();
+    let mut need = 0;
+    let mut credits = 0;
+    for stem in &set.stems {
+        match suno::link_as(client, &stem.id, spend, ext).await {
+            Ok(Link::Ready(url)) => links.push((stem.clone(), url)),
+            Ok(Link::NeedsCredit(c)) => {
+                need += 1;
+                credits = c;
+            }
+            Err(e) => return sink.error(e),
+        }
+    }
+    if need > 0 {
+        if spend {
+            return sink.say(
+                format!(
+                    "Suno would not let the stems of {} be downloaded. You have {credits} download credits left.",
+                    set.name
+                ),
+                Some(Sound::Refused),
+            );
+        }
+        return sink.send(UiEvent::StemsNeedCredit {
+            set,
+            wav,
+            folder,
+            need,
+            credits,
+        });
+    }
+    let dir_name = file_name_with(&format!("{} stems", set.name), "x");
+    let dir = folder.join(dir_name.trim_end_matches(".x"));
+    let kind = if wav { "WAV" } else { "MP3" };
+    sink.send(UiEvent::Note(format!(
+        "Downloading the {} stems of {}, as {kind} files.",
+        links.len(),
+        set.name
+    )));
+    let takes = set.stems.iter().any(|s| s.take > 1);
+    for (stem, url) in &links {
+        let title = crate::stems::file_title(&set.name, stem, takes);
+        match save_as(url, &dir, &title, ext).await {
+            Ok(path) => crate::copies::record(&stem.id, &path),
+            Err(e) => return sink.error(e),
+        }
+    }
+    sink.say(
+        format!(
+            "Saved the {} stems of {}, as {kind} files, in the folder {}.",
+            links.len(),
+            set.name,
+            dir.display()
+        ),
+        Some(Sound::Finished),
+    );
 }
 
 /// The finished stems of a stem group, by their song IDs.

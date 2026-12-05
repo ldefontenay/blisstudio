@@ -33,6 +33,9 @@ const IDD_STEMS: u16 = 133;
 const IDC_T_ABOUT: i32 = 1340;
 const IDC_T_TWO: i32 = 1341;
 const IDC_T_TWELVE: i32 = 1342;
+const IDC_T_WAV: i32 = 1343;
+const IDC_T_MP3: i32 = 1344;
+const IDC_T_LEAVE: i32 = 1345;
 
 const IDD_SPEECH: u16 = 132;
 const IDC_P_ABOUT: i32 = 1320;
@@ -562,29 +565,59 @@ unsafe extern "system" fn speech_proc(
 struct AskedStems {
     about: String,
     twelve: bool,
+    /// Downloaded when ready: as WAV (true) or MP3; None to leave them.
+    fetch: Option<bool>,
+    /// Download the stems already made: the parts and Leave are hidden.
+    files_only: bool,
 }
 
 /// The Stems window for `name`: true for twelve parts, false for vocals and
 /// instrumental, None if cancelled.
-pub fn ask_stems(owner: HWND, name: &str, twelve: bool, credits: Option<i64>) -> Option<bool> {
+pub fn ask_stems(
+    owner: HWND,
+    name: &str,
+    twelve: bool,
+    fetch: Option<bool>,
+    credits: Option<i64>,
+) -> Option<(bool, Option<bool>)> {
     let mut asked = AskedStems {
         about: format!(
-            "Separate {name} into stems: its parts, each a song of its own in your library. Suno makes two takes of each part.{}",
+            "Separate {name} into stems: its parts, each a song in your suno.com library, which BlisStudio leaves out of My songs. Suno makes two takes of each part.{}",
             credits_line(credits)
         ),
         twelve,
+        fetch,
+        files_only: false,
     };
-    let ok = unsafe {
-        let instance = GetModuleHandleW(None).ok()?;
+    show_stems(owner, &mut asked).then_some((asked.twelve, asked.fetch))
+}
+
+/// Song, Download the stems into a folder: true for WAV, false for MP3.
+pub fn ask_stem_files(owner: HWND, name: &str, count: usize, wav: bool) -> Option<bool> {
+    let mut asked = AskedStems {
+        about: format!(
+            "Download the {count} stems of {name} into the folder \"{name} stems\", in your download folder."
+        ),
+        twelve: false,
+        fetch: Some(wav),
+        files_only: true,
+    };
+    show_stems(owner, &mut asked).then(|| asked.fetch.unwrap_or(true))
+}
+
+fn show_stems(owner: HWND, asked: &mut AskedStems) -> bool {
+    unsafe {
+        let Ok(instance) = GetModuleHandleW(None) else {
+            return false;
+        };
         DialogBoxParamW(
             Some(instance.into()),
             PCWSTR(IDD_STEMS as usize as *const u16),
             Some(owner),
             Some(stems_proc),
-            LPARAM(&mut asked as *mut AskedStems as isize),
+            LPARAM(asked as *mut AskedStems as isize),
         ) == IDOK.0 as isize
-    };
-    ok.then_some(asked.twelve)
+    }
 }
 
 unsafe extern "system" fn stems_proc(
@@ -600,7 +633,29 @@ unsafe extern "system" fn stems_proc(
             set_text(hwnd, IDC_T_ABOUT, &a.about);
             check(hwnd, IDC_T_TWO, !a.twelve);
             check(hwnd, IDC_T_TWELVE, a.twelve);
-            focus(hwnd, if a.twelve { IDC_T_TWELVE } else { IDC_T_TWO });
+            let fetch = match a.fetch {
+                Some(true) => IDC_T_WAV,
+                Some(false) => IDC_T_MP3,
+                None => IDC_T_LEAVE,
+            };
+            for id in [IDC_T_WAV, IDC_T_MP3, IDC_T_LEAVE] {
+                check(hwnd, id, id == fetch);
+            }
+            if a.files_only {
+                for id in [IDC_T_TWO, IDC_T_TWELVE, IDC_T_LEAVE] {
+                    if let Ok(c) = GetDlgItem(Some(hwnd), id) {
+                        let _ = ShowWindow(c, SW_HIDE);
+                    }
+                }
+                set_text(hwnd, IDC_T_WAV, "&WAV files, best for a music program");
+                set_text(hwnd, IDC_T_MP3, "&MP3 files, which are smaller");
+                set_text(hwnd, IDOK.0, "&Download");
+                let caption = crate::wide("Download the stems - BlisStudio");
+                let _ = SetWindowTextW(hwnd, PCWSTR(caption.as_ptr()));
+                focus(hwnd, fetch);
+            } else {
+                focus(hwnd, if a.twelve { IDC_T_TWELVE } else { IDC_T_TWO });
+            }
             0
         }
         WM_COMMAND => {
@@ -609,6 +664,13 @@ unsafe extern "system" fn stems_proc(
             match id {
                 x if x == IDOK.0 => {
                     a.twelve = checked(hwnd, IDC_T_TWELVE);
+                    a.fetch = if checked(hwnd, IDC_T_WAV) {
+                        Some(true)
+                    } else if checked(hwnd, IDC_T_MP3) {
+                        Some(false)
+                    } else {
+                        None
+                    };
                     let _ = EndDialog(hwnd, IDOK.0 as isize);
                     1
                 }
@@ -748,6 +810,9 @@ mod tests {
             ("IDC_T_ABOUT", IDC_T_ABOUT),
             ("IDC_T_TWO", IDC_T_TWO),
             ("IDC_T_TWELVE", IDC_T_TWELVE),
+            ("IDC_T_WAV", IDC_T_WAV),
+            ("IDC_T_MP3", IDC_T_MP3),
+            ("IDC_T_LEAVE", IDC_T_LEAVE),
         ] {
             assert_eq!(id(name), value, "{name}");
         }

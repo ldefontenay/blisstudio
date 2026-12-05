@@ -152,6 +152,9 @@ END
 #define IDC_P_TITLE         1330
 #define IDC_T_ABOUT         1340
 #define IDC_T_TWO           1341
+#define IDC_T_WAV           1343
+#define IDC_T_MP3           1344
+#define IDC_T_LEAVE         1345
 #define IDC_T_TWELVE        1342
 #define IDC_R_MAX           1227
 
@@ -183,6 +186,7 @@ END
 #define IDM_FROM_MIDI       2038
 #define IDM_ANALYSIS        2072
 #define IDM_ASK             2073
+#define IDM_STEM_FILES      2074
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -249,6 +253,7 @@ BEGIN
     BEGIN
         MENUITEM "&Play\tEnter", IDM_PLAY
         MENUITEM "&Download...\tCtrl+D", IDM_DOWNLOAD
+        MENUITEM "Download the stems into a &folder...", IDM_STEM_FILES
         MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
         MENUITEM "A&bout the music: tempo, key and sections", IDM_ANALYSIS
         MENUITEM "As&k Suno about this song...", IDM_ASK
@@ -510,7 +515,7 @@ BEGIN
 END
 
 // Create, Get stems: which split, as two radio buttons.
-IDD_STEMS DIALOGEX 0, 0, 260, 98
+IDD_STEMS DIALOGEX 0, 0, 260, 136
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Get stems - BlisStudio"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -518,8 +523,11 @@ BEGIN
     LTEXT      "What will be made.", IDC_T_ABOUT, 7, 7, 246, 32
     AUTORADIOBUTTON "&Vocals and instrumental, 4 stems, 10 song credits", IDC_T_TWO, 7, 44, 246, 10, WS_GROUP | WS_TABSTOP
     AUTORADIOBUTTON "&Twelve parts, such as drums, bass and strings, 24 stems, 50 song credits", IDC_T_TWELVE, 7, 56, 246, 10
-    DEFPUSHBUTTON "&Get stems", IDOK, 149, 78, 50, 14, WS_GROUP | WS_TABSTOP
-    PUSHBUTTON "Cancel", IDCANCEL, 203, 78, 50, 14, WS_TABSTOP
+    AUTORADIOBUTTON "Then &download them into a folder as WAV files, best for a music program", IDC_T_WAV, 7, 74, 246, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Then download them into a folder as &MP3 files, which are smaller", IDC_T_MP3, 7, 86, 246, 10
+    AUTORADIOBUTTON "&Leave them on suno.com for now", IDC_T_LEAVE, 7, 98, 246, 10
+    DEFPUSHBUTTON "&Get stems", IDOK, 149, 116, 50, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 116, 50, 14, WS_TABSTOP
 END
 
 IDD_NAME DIALOGEX 0, 0, 260, 62

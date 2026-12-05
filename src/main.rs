@@ -19,6 +19,7 @@ mod namebox;
 mod player;
 mod remix;
 mod sound;
+mod stems;
 mod stretch;
 mod suno;
 mod ui;
