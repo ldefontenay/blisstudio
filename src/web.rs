@@ -120,7 +120,7 @@ const WATCH: &str = r#"
   // without waiting for its rows to show (log entry 12, Q1). Nothing is
   // asked of Suno that the page does not ask itself, and its sign-in stays
   // in the page.
-  const heard = { clips: new Map(), end: false, replies: 0, playlists: null };
+  const heard = { clips: new Map(), end: false, replies: 0, playlists: null, feeds: [] };
   const pageFetch = window.fetch;
   window.fetch = function (input) {
     const p = pageFetch.apply(this, arguments);
@@ -134,6 +134,9 @@ const WATCH: &str = r#"
           if (j && Array.isArray(j.clips) && (!j.next_cursor || !j.clips.length)) heard.end = true;
           heard.replies++;
         }).catch(() => {});
+      } else if (/\/api\/unified\//.test(url)) {
+        // Discover: search, Explore, and songs scrolled into a page.
+        p.then(r => r.clone().json()).then(j => { if (j) heard.feeds.push(j); }).catch(() => {});
       } else if (/\/api\/playlist\/me/.test(url) && /show_trashed=true/.test(url)) {
         p.then(r => r.clone().json()).then(j => {
           heard.playlists = ((j && j.playlists) || []).filter(x => x && x.is_trashed);
@@ -457,8 +460,138 @@ const WATCH: &str = r#"
         // Heard from suno.com, but never its end: some may be missing.
         return done(true, heard.replies && !heard.end ? 'partial' : '', items);
       };
+      // Discover (log entry 18): a page listing songs, creators or
+      // playlists, read from what suno.com sends it (/api/unified/: search,
+      // Explore, a creator's songs as they scroll in) and from its rows,
+      // for the pages built on the server (For you, playlists, creators).
+      const read = feeds => {
+        const songs = new Map(), creators = new Map(), lists = new Map();
+        const num = v => (typeof v === 'number' ? v : 0);
+        const tidy = s => String(s || '').replace(/\s+/g, ' ').trim();
+        const song = (c, section) => {
+          if (!c || !c.id || songs.has(c.id)) return;
+          const m = c.metadata || {};
+          songs.set(c.id, {
+            kind: 'song', id: c.id, title: tidy(c.title), handle: c.handle || '', creator: tidy(c.display_name),
+            style: tidy(c.display_tags || m.tags), plays: num(c.play_count), likes: num(c.upvote_count),
+            seconds: num(m.duration), liked: !!c.is_liked, lyrics: typeof m.prompt === 'string' ? m.prompt : '',
+            created: c.created_at || '', section: section || '',
+          });
+        };
+        const walk = (v, section) => {
+          if (Array.isArray(v)) { for (const x of v) walk(x, section); return; }
+          if (!v || typeof v !== 'object') return;
+          if (v.content_type === 'generic_feed' && v.content_item) { walk(v.content_item.items, v.content_item.feed_title || section); return; }
+          if (v.feed_title && Array.isArray(v.items) && v.feed_id !== 'omnisearch') { walk(v.items, v.feed_title); return; }
+          const c = v.content_item;
+          if (v.content_type === 'clip' && c) return song(c, section);
+          if (v.content_type === 'creator_profile' && c && c.handle) {
+            if (!creators.has(c.handle)) {
+              const s = c.stats || {};
+              creators.set(c.handle, { kind: 'creator', id: c.handle, handle: c.handle, title: tidy(c.display_name) || c.handle,
+                followers: num(s.followers_count), count: num(s.clips_count), following: !!c.is_following });
+            }
+            return;
+          }
+          if (v.content_type === 'playlist_shortcut' && c && c.playlist_id) {
+            if (!lists.has(c.playlist_id))
+              lists.set(c.playlist_id, { kind: 'playlist', id: c.playlist_id, title: tidy(c.playlist_name), handle: c.playlist_user_handle || '',
+                creator: tidy(c.playlist_user_display_name), count: num(c.playlist_song_count) });
+            return;
+          }
+          if (v.entity_type === 'song_schema') return song(v, section);
+          for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, section);
+        };
+        for (const f of feeds) walk(f, '');
+        const out = [], seen = new Set();
+        const idOf = a => ((a.getAttribute('href') || '').match(/^\/song\/([0-9a-f-]{36})$/) || [])[1];
+        for (const a of document.querySelectorAll('a[href^="/song/"]')) {
+          const id = idOf(a);
+          // Not the player bar's own song, the last one the user played.
+          if (!id || seen.has(id) || /^Playbar/.test(a.getAttribute('aria-label') || '')) continue;
+          const title = tidy(a.textContent);
+          if (!title && !songs.has(id)) continue;
+          seen.add(id);
+          if (songs.has(id)) { out.push(songs.get(id)); continue; }
+          let handle = '', creator = '';
+          for (let r = a.parentElement, i = 0; r && i < 8; r = r.parentElement, i++) {
+            const ids = new Set([...r.querySelectorAll('a[href^="/song/"]')].map(idOf).filter(Boolean));
+            if (ids.size > 1) break;
+            const u = r.querySelector('a[href^="/@"]');
+            if (u) { handle = decodeURIComponent(u.getAttribute('href').slice(2).split(/[/?]/)[0]); creator = tidy(u.textContent); break; }
+          }
+          out.push({ kind: 'song', id, title, handle, creator });
+        }
+        for (const [id, s] of songs) if (!seen.has(id)) out.push(s);
+        // "See all Staff Picks" and the like: suno.com's own playlists.
+        for (const a of document.querySelectorAll('a[href^="/playlist/"]')) {
+          const id = ((a.getAttribute('href') || '').match(/^\/playlist\/([0-9a-f-]{36})$/) || [])[1];
+          const title = tidy(a.textContent).replace(/^See all /, '');
+          if (id && title && !lists.has(id)) lists.set(id, { kind: 'playlist', id, title, handle: '', creator: '', count: 0 });
+        }
+        return out.concat([...creators.values()], [...lists.values()]);
+      };
+      const scrollDown = () => {
+        window.scrollTo(0, document.body.scrollHeight);
+        for (const e of document.querySelectorAll('body *'))
+          if (e.scrollHeight > e.clientHeight + 50 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight;
+      };
+      const browse = async t => {
+        if (/^\/sign-in/.test(location.pathname)) return done(false, 'signed-out');
+        const songLinks = () => document.querySelectorAll('a[href^="/song/"]').length;
+        await until(() => songLinks() || heard.feeds.length, 15000);
+        // The creators the user follows: in the "circle" on their profile.
+        if (t.following) {
+          const b = await until(() => buttons().find(b => /^\d[\d.,KkM]*\s+following$/i.test(text(b))), 8000);
+          if (!b) return done(false, loggedOut() ? 'signed-out' : 'no-item');
+          b.click();
+          const d = await until(() => [...document.querySelectorAll('[role=dialog]')].filter(d => /circle/i.test(d.textContent || '')).pop(), 8000);
+          if (!d) return done(false, 'no-item');
+          const handles = () => [...d.querySelectorAll('*')].filter(e => !e.children.length && /^@[\w.\-]+$/.test(text(e)));
+          await until(() => handles().length || /no one|not following/i.test(d.textContent || ''), 5000);
+          for (let i = 0; i < 20; i++) {
+            const n = handles().length;
+            scrollDown();
+            if (!await until(() => handles().length > n, 1500)) break;
+          }
+          const items = [], seen = new Set();
+          for (const e of handles()) {
+            const handle = text(e).slice(1);
+            if (seen.has(handle)) continue;
+            seen.add(handle);
+            const first = e.parentElement && e.parentElement.firstElementChild;
+            const name = first && first !== e ? text(first) : handle;
+            items.push({ kind: 'creator', id: handle, handle, title: name || handle, followers: 0, count: 0, following: true });
+          }
+          return done(true, '', items);
+        }
+        // More songs come as the page is scrolled: a few rounds of them.
+        for (let i = 0; i < (t.more || 0); i++) {
+          const n = songLinks();
+          scrollDown();
+          if (!await until(() => songLinks() > n, 3500)) break;
+        }
+        await wait(300);
+        return done(true, '', read(heard.feeds));
+      };
+      // Follows the creator whose page this is: the first Follow button
+      // shown, in their page's heading.
+      const follow = async () => {
+        if (/^\/sign-in/.test(location.pathname)) return done(false, 'signed-out');
+        await until(() => document.querySelector('h1'), 15000);
+        const header = () => buttons().filter(b => b.offsetParent !== null).find(b => /^(Follow|Following|Unfollow)$/.test(text(b)));
+        const b = await until(header, 10000);
+        if (!b) return done(false, loggedOut() ? 'signed-out' : 'no-item');
+        if (text(b) !== 'Follow') return done(false, 'already');
+        b.click();
+        step('pressed Follow');
+        const ok = await until(() => { const x = header(); return x && text(x) !== 'Follow'; }, 8000);
+        return done(!!ok, ok ? '' : 'unconfirmed');
+      };
       try {
         await until(() => document.readyState === 'complete', 15000);
+        if (t.kind === 'browse') return await browse(t);
+        if (t.kind === 'follow') return await follow();
         // The trash page: what is in it, or one song put back.
         if (t.kind === 'list-trash' || t.kind === 'restore-song' || t.kind === 'purge') return await trash(t);
         const workspace = t.kind === 'rename-workspace' || t.kind === 'delete-workspace';
@@ -635,6 +768,18 @@ pub enum Task {
     RecoverPlaylist {
         id: String,
     },
+    /// Reads a page of suno.com listing songs, creators or playlists, for
+    /// Discover: `found` then holds them. `path` is the page's, from "/";
+    /// with `following`, the user's profile, whose "following" is read.
+    Browse {
+        path: String,
+        more: u32,
+        following: bool,
+    },
+    /// Follows a creator, on their page.
+    Follow {
+        handle: String,
+    },
     /// Deletes a song, or a playlist, in the trash for good.
     Purge {
         id: String,
@@ -655,6 +800,8 @@ impl Task {
             | Task::RecoverPlaylist { id }
             | Task::Purge { id, .. } => id,
             Task::ListTrash => "trash",
+            Task::Browse { .. } => "browse",
+            Task::Follow { handle } => handle,
         }
     }
 
@@ -665,6 +812,8 @@ impl Task {
                 format!("https://suno.com/create?wid={id}")
             }
             Task::TrashSong { id } => format!("https://suno.com/song/{id}"),
+            Task::Browse { path, .. } => format!("https://suno.com{path}"),
+            Task::Follow { handle } => format!("https://suno.com/@{handle}"),
             Task::ListTrash | Task::RestoreSong { .. } | Task::Purge { .. } => {
                 "https://suno.com/me/trash".into()
             }
@@ -698,6 +847,10 @@ impl Task {
             Task::Purge { id, playlist } => {
                 serde_json::json!({ "kind": "purge", "id": id, "playlist": playlist })
             }
+            Task::Browse {
+                more, following, ..
+            } => serde_json::json!({ "kind": "browse", "more": more, "following": following }),
+            Task::Follow { .. } => serde_json::json!({ "kind": "follow" }),
         };
         format!("window.__blisstudio && window.__blisstudio.act({spec})")
     }
@@ -996,6 +1149,9 @@ fn ensure(owner: HWND) -> Result<(), String> {
                 if !ok.as_bool() && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
                     log("navigation cancelled, for another");
                     return Ok(());
+                }
+                if !ok.as_bool() {
+                    log(&format!("navigation failed, status {}", status.0));
                 }
                 navigated(ok.as_bool());
                 Ok(())
@@ -1331,7 +1487,11 @@ pub fn check(owner: HWND) -> Result<(), String> {
 pub fn act(owner: HWND, task: Task) -> Result<(), String> {
     // Only an ID goes into the page's address.
     let id = task.id();
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
         return Err("Suno gave this an ID BlisStudio does not understand.".into());
     }
     ensure(owner)?;

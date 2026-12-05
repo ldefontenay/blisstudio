@@ -58,6 +58,11 @@ pub struct Song {
     pub like_count: i64,
     /// The song's page on suno.com, for when it cannot be streamed.
     pub song_url: String,
+    /// Someone else's song, in Discover: its creator's handle and name.
+    /// Empty for the user's own. A creator in Discover is a row whose
+    /// status is "creator", and a playlist of anyone's "public-playlist".
+    pub handle: String,
+    pub creator: String,
 }
 
 /// One page of songs, and where the next begins.
@@ -101,6 +106,9 @@ pub enum View {
     /// as songs whose status is "playlist". Read from suno.com's own page,
     /// as Suno gives apps no way to list it (log entry 9, Q2).
     Trash,
+    /// A page of suno.com, for Discover: its path from "/", and its name.
+    /// "following" is the creators the user follows.
+    Web(String, String),
 }
 
 impl View {
@@ -114,6 +122,7 @@ impl View {
             View::Workspace(_, n) => format!("{n} (workspace)"),
             View::Search(q) => format!("Songs found for {q}"),
             View::Trash => "Trash".into(),
+            View::Web(_, n) => n.clone(),
         }
     }
 }
@@ -140,7 +149,7 @@ pub async fn songs(client: &Client, view: &View, cursor: Option<&str>) -> Result
             args["query"] = json!(q);
             "library-search"
         }
-        View::Trash => return Ok(Page::default()),
+        View::Trash | View::Web(..) => return Ok(Page::default()),
     };
     if let Some(c) = cursor {
         args["cursor"] = json!(c);
@@ -698,6 +707,9 @@ pub fn parse_song(v: &Value) -> Song {
         play_count: num(&v["play_count"]),
         like_count: num(&v["like_count"]),
         song_url: text(&v["song_url"]),
+        // The user's own, or liked: only Discover fills these.
+        handle: String::new(),
+        creator: String::new(),
     }
 }
 
@@ -727,6 +739,9 @@ impl Song {
     /// `version` is the song's number among its neighbours of the same
     /// title, as [`list_texts`] works it out.
     pub fn list_text(&self, version: Option<usize>, downloaded: bool) -> String {
+        if let Some(t) = self.discover_text() {
+            return t;
+        }
         let mut title = match self.title.trim() {
             "" => "Untitled".to_string(),
             t => t.to_string(),
@@ -767,6 +782,63 @@ impl Song {
 }
 
 impl Song {
+    /// How a row of Discover reads: a song by someone else, "Rain, by Ana,
+    /// jazz, 3 minutes, 1,204 plays"; a creator; a playlist. None for the
+    /// user's own songs.
+    fn discover_text(&self) -> Option<String> {
+        let title = match self.title.trim() {
+            "" => "Untitled".to_string(),
+            t => t.to_string(),
+        };
+        match self.status.as_str() {
+            "creator" => {
+                let mut parts = vec![title, "creator".to_string()];
+                if self.play_count > 0 {
+                    parts.push(plural(self.play_count, "follower"));
+                }
+                if self.like_count > 0 {
+                    parts.push(plural(self.like_count, "song"));
+                }
+                if self.liked {
+                    parts.push("you follow them".into());
+                }
+                Some(parts.join(", "))
+            }
+            "public-playlist" => {
+                let mut parts = vec![title, "playlist".to_string()];
+                if !self.creator.is_empty() {
+                    parts.push(format!("by {}", self.creator));
+                }
+                if self.like_count > 0 {
+                    parts.push(plural(self.like_count, "song"));
+                }
+                Some(parts.join(", "))
+            }
+            _ if !self.handle.is_empty() => {
+                let by = if self.creator.is_empty() {
+                    &self.handle
+                } else {
+                    &self.creator
+                };
+                let mut parts = vec![title, format!("by {by}")];
+                if !self.style.is_empty() {
+                    parts.push(first_words(&self.style, 8));
+                }
+                if self.duration > 0.0 {
+                    parts.push(minutes(self.duration));
+                }
+                if self.play_count > 0 {
+                    parts.push(plural(self.play_count, "play"));
+                }
+                if self.liked {
+                    parts.push("liked".into());
+                }
+                Some(parts.join(", "))
+            }
+            _ => None,
+        }
+    }
+
     /// Everything known about the song, one thing to a line, for the Song
     /// details window, where the arrow keys read it.
     pub fn details(&self) -> String {
@@ -780,7 +852,13 @@ impl Song {
         } else {
             String::new()
         };
+        let by = match (self.creator.is_empty(), self.handle.is_empty()) {
+            (_, true) => String::new(),
+            (true, false) => format!("@{}", self.handle),
+            (false, false) => format!("{} (@{})", self.creator, self.handle),
+        };
         let fields = [
+            ("By", by),
             ("Style", self.style.clone()),
             ("Length", length),
             ("Made on", date(&self.created_at)),
@@ -1030,6 +1108,47 @@ mod tests {
         assert!(!t.contains("sad"));
         assert!(t.contains("0:00 to 0:13, part B"));
         assert!(!t.contains("part A"));
+    }
+
+    #[test]
+    fn discover_rows_say_whose_they_are() {
+        let song = Song {
+            title: "Rain".into(),
+            handle: "ana".into(),
+            creator: "Ana".into(),
+            style: "jazz".into(),
+            duration: 185.0,
+            play_count: 1204,
+            ..Song::default()
+        };
+        assert_eq!(
+            song.list_text(Some(2), false),
+            "Rain, by Ana, jazz, 3 minutes 5 seconds, 1204 plays"
+        );
+        let creator = Song {
+            title: "Ana".into(),
+            status: "creator".into(),
+            play_count: 411,
+            like_count: 1,
+            liked: true,
+            ..Song::default()
+        };
+        assert_eq!(
+            creator.list_text(None, false),
+            "Ana, creator, 411 followers, 1 song, you follow them"
+        );
+        let list = Song {
+            title: "Best of Jazz".into(),
+            status: "public-playlist".into(),
+            creator: "Suno".into(),
+            like_count: 20,
+            ..Song::default()
+        };
+        assert_eq!(
+            list.list_text(None, false),
+            "Best of Jazz, playlist, by Suno, 20 songs"
+        );
+        assert!(song.details().contains("By: Ana (@ana)"));
     }
 
     #[test]

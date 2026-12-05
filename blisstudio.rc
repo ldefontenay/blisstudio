@@ -187,6 +187,9 @@ END
 #define IDM_ANALYSIS        2072
 #define IDM_ASK             2073
 #define IDM_STEM_FILES      2074
+#define IDM_CREATOR         2075
+#define IDM_FOLLOW          2076
+#define IDM_FIND_ALL        2077
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -257,6 +260,8 @@ BEGIN
         MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
         MENUITEM "A&bout the music: tempo, key and sections", IDM_ANALYSIS
         MENUITEM "As&k Suno about this song...", IDM_ASK
+        MENUITEM "Songs b&y this creator", IDM_CREATOR
+        MENUITEM "Follow th&is creator", IDM_FOLLOW
         MENUITEM "&Like\tCtrl+L", IDM_LIKE
         MENUITEM "Make p&ublic...", IDM_SONG_PUBLIC
         MENUITEM SEPARATOR
@@ -313,6 +318,7 @@ BEGIN
     POPUP "&View"
     BEGIN
         MENUITEM "&Find songs...\tCtrl+F", IDM_FIND
+        MENUITEM "Find on &suno.com: songs, creators and playlists...\tCtrl+Shift+F", IDM_FIND_ALL
         MENUITEM "&Refresh\tF5", IDM_REFRESH
     END
 

@@ -187,6 +187,29 @@ function mask(u) {
 /// that plays, even one never put in the page.
 const HOOK: &str = r#"
 window.__media = [];
+// What the page is sent: each reply's address, masked, and the shape of its
+// JSON (keys, and the keys of the first item of each list), never tokens.
+window.__heard = [];
+const _fetch = window.fetch;
+window.fetch = async function (input, init) {
+  const r = await _fetch.apply(this, arguments);
+  try {
+    const u = typeof input === 'string' ? input : (input && input.url) || '';
+    const c = r.clone();
+    const ct = c.headers.get('content-type') || '';
+    if (ct.includes('json')) {
+      c.json().then(j => {
+        const shape = (v, d) => {
+          if (Array.isArray(v)) return '[' + v.length + (v.length ? ' of ' + shape(v[0], d + 1) : '') + ']';
+          if (v && typeof v === 'object') return d > 2 ? '{..}' : '{' + Object.keys(v).slice(0, 40).map(k => k + (Array.isArray(v[k]) || (v[k] && typeof v[k] === 'object') ? ':' + shape(v[k], d + 1) : '')).join(',') + '}';
+          return typeof v;
+        };
+        window.__heard.push({ u, m: (init && init.method) || 'GET', s: r.status, shape: shape(j, 0), j });
+      }).catch(() => {});
+    }
+  } catch (e) {}
+  return r;
+};
 const _play = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function () {
   if (!window.__media.includes(this)) window.__media.push(this);
