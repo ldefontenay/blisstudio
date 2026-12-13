@@ -153,8 +153,7 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 - Public on GitHub, github.com/ldefontenay/blisstudio (log entry 22), with `phase-2` merged into
   `main`. `.github/workflows/build.yml` builds and tests each push; a tag `vX.Y.Z` makes a draft
   release (blisstudio.exe, blisstudio.zip). `guide.yml` puts `src\help.html` on GitHub Pages.
-  Help, Check for a newer version (`src
-ewer.rs`, from VidFetch, reqwest) installs a release;
+  Help, Check for a newer version (`src\newer.rs`, from VidFetch, reqwest) installs a release;
   started with `--updated`, the new copy waits for the old one to close. Ask before pushing, and
   before any release. Never put private details in anything committed; the user's name in LICENSE
   and the exe's version information is agreed (log entry 2, Q4).
