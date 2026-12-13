@@ -20,6 +20,7 @@ mod namebox;
 mod newer;
 mod player;
 mod remix;
+mod songedit;
 mod sound;
 mod stems;
 mod stretch;

@@ -111,6 +111,15 @@ pub enum Command {
     Details {
         id: String,
     },
+    /// A song, fetched to edit its text.
+    EditSong {
+        id: String,
+    },
+    /// The song's text changed: only what is given.
+    SaveSong {
+        id: String,
+        changes: crate::songedit::Changes,
+    },
     /// Make two new songs, spending song credits: the user pressed Create.
     Create {
         request: Box<crate::create::Request>,
@@ -300,6 +309,14 @@ pub enum UiEvent {
         id: String,
     },
     Details(Song),
+    /// A song to edit the text of, as Suno has it.
+    EditSong(Song),
+    /// A song's text is changed.
+    Edited {
+        id: String,
+        title: Option<String>,
+        lyrics: Option<String>,
+    },
     Liked {
         id: String,
         on: bool,
@@ -492,6 +509,29 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             folder,
             spend,
         } => download(&client, &sink, *song, name, &folder, spend).await,
+        Command::EditSong { id } => match suno::song(&client, &id).await {
+            Ok(s) => sink.send(UiEvent::EditSong(s)),
+            Err(e) => sink.error(e),
+        },
+        Command::SaveSong { id, changes } => {
+            let c = &changes;
+            match suno::edit(
+                &client,
+                &id,
+                c.title.as_deref(),
+                c.lyrics.as_deref(),
+                c.caption.as_deref(),
+            )
+            .await
+            {
+                Ok(()) => sink.send(UiEvent::Edited {
+                    id,
+                    title: changes.title,
+                    lyrics: changes.lyrics,
+                }),
+                Err(e) => sink.error(e),
+            }
+        }
         Command::Details { id } => match suno::song(&client, &id).await {
             Ok(s) => sink.send(UiEvent::Details(s)),
             Err(e) => sink.error(e),

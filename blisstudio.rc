@@ -65,6 +65,7 @@ END
 #define IDD_SPEECH          132
 #define IDD_STEMS           133
 #define IDD_COMMENTS        134
+#define IDD_EDIT_SONG       135
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -160,6 +161,9 @@ END
 #define IDC_T_LEAVE         1345
 #define IDC_C_TEXT          1350
 #define IDC_C_WRITE         1351
+#define IDC_E_TITLE         1360
+#define IDC_E_LYRICS        1361
+#define IDC_E_CAPTION       1362
 #define IDC_T_TWELVE        1342
 #define IDC_R_MAX           1227
 
@@ -202,6 +206,7 @@ END
 #define IDM_WRITE_COMMENT   2082
 #define IDM_NOTIFICATIONS   2083
 #define IDM_NEWER           2084
+#define IDM_EDIT_SONG       2085
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -270,6 +275,7 @@ BEGIN
         MENUITEM "&Download...\tCtrl+D", IDM_DOWNLOAD
         MENUITEM "Download the stems into a &folder...", IDM_STEM_FILES
         MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
+        MENUITEM "Edit the song's te&xt: title, lyrics, description...\tF2", IDM_EDIT_SONG
         MENUITEM "A&bout the music: tempo, key and sections", IDM_ANALYSIS
         MENUITEM "As&k Suno about this song...", IDM_ASK
         MENUITEM "Songs b&y this creator", IDM_CREATOR
@@ -392,6 +398,25 @@ BEGIN
                ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     DEFPUSHBUTTON "&Post", IDOK, 191, 239, 50, 14, WS_GROUP | WS_TABSTOP
     PUSHBUTTON "Close", IDCANCEL, 247, 239, 50, 14, WS_TABSTOP
+END
+
+// Song, Edit the song's text (songedit.rs). Enter in the lyrics starts a
+// new line; Enter elsewhere saves.
+IDD_EDIT_SONG DIALOGEX 0, 0, 304, 268
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Edit the song's text - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Title:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_E_TITLE, 7, 19, 290, 14, ES_AUTOHSCROLL | WS_GROUP | WS_TABSTOP
+    LTEXT      "&Lyrics; Enter starts a new line:", -1, 7, 39, 290, 8
+    EDITTEXT   IDC_E_LYRICS, 7, 51, 290, 130,
+               ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    LTEXT      "&Description on its suno.com page, up to 500 characters; left empty, it stays as it is:", -1, 7, 187, 290, 16
+    EDITTEXT   IDC_E_CAPTION, 7, 205, 290, 36,
+               ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    DEFPUSHBUTTON "&Save", IDOK, 191, 247, 50, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 247, 247, 50, 14, WS_TABSTOP
 END
 
 // A question with two answers. The answers' wording, and which is the default

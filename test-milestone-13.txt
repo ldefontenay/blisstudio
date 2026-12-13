@@ -1,0 +1,93 @@
+BlisStudio milestone 13 test: updating, posting a comment, editing a song
+
+A test of what is new since test-milestone-12.txt. See log entry 23.
+
+SPENDING: nothing here spends credits.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE RELEASES AND UPDATING
+
+1. On github.com/ldefontenay/blisstudio/releases, open the draft
+   v0.1.0-beta.1, choose Edit, leave "Set as a pre-release" unticked,
+   and Publish release. Download blisstudio.exe from it into a new
+   folder of its own, such as Documents\BlisStudio, and start it there.
+   Expected: it starts as usual, with your sign-in and settings.
+
+ANSWER:
+
+2. Publish the draft v0.1.0-beta.2 the same way. In the BlisStudio from
+   step 1, use Help, Check for a newer version. Expected: "BlisStudio
+   v0.1.0-beta.2 is available; you have 0.1.0-beta.1. Install it now?"
+   Choose Install now. Expected: after a few seconds, BlisStudio closes,
+   starts again by itself and says "BlisStudio is updated to version
+   0.1.0-beta.2."
+
+ANSWER:
+
+3. Use Help, Check for a newer version again. Expected: "This is the
+   latest version of BlisStudio."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: COMMENTS
+
+4. Start the BlisStudio you usually use:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Press Ctrl+Shift+C on a song with comments. Expected: focus on the
+   comments, at the top, not in the box below.
+
+ANSWER:
+
+5. Only if you are happy to post a real comment: on a song of yours,
+   press Ctrl+Shift+C, Alt+Y, type a few words and press Enter.
+   Expected: "Posted your comment on ...", then the window again, with
+   your comment in it. If it says something went wrong, please copy
+   what it says here. Untested: the first time Enter reaches suno.com.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: EDITING A SONG
+
+6. In My songs, choose one of your songs and press F2. Expected: "Edit
+   the song's text", with its title, chosen, then its lyrics, then an
+   empty Description box. Change the title a little and press Enter.
+   Expected: "Saved the changes to ...", and the list shows the new
+   title.
+
+ANSWER:
+
+7. Press F2 on it again and put the old title back, if you like. Try
+   the lyrics box: Enter makes a new line there; Tab goes on to the
+   description, then Save. Press Escape to leave without changing.
+   Expected: "Not changed."
+
+ANSWER:
+
+8. Press F2 in Explore, on someone else's song. Expected: a message
+   saying it works only on your own songs.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: THE GUIDE
+
+9. Press F1. New: Edit the song's text, under More about a song, and F2
+   in the keys table. Do they read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:
