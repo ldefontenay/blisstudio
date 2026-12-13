@@ -7,10 +7,22 @@ real Windows controls.
 A single Windows program. No installer and no runtime to install. It talks to Suno through Suno's
 own MCP server, and plays songs through suno.com's own player when you choose to.
 
-**This is an early version, and is still being built and tested.** There is no release to
-download yet. When there is, it will be on [this repository's releases page][releases], and
-BlisStudio's Help menu will be able to check for newer versions.
+## Download
 
+**[Download blisstudio.exe][exe]** or **[blisstudio.zip][zip]** (the same, zipped, which Microsoft
+Edge objects to less). Windows 10 or 11, 64-bit. **This is an early beta.**
+
+Nothing to install: put it in a folder of its own and run it. It needs a Suno account, and uses
+Microsoft Edge WebView2, which comes with Windows. Help, Check for a newer version keeps it up to
+date. **The [BlisStudio guide](https://ldefontenay.github.io/blisstudio/userguide/) walks you
+through it.**
+
+BlisStudio is not signed with a code-signing certificate, so Windows SmartScreen may show "Windows
+protected your PC" the first time; More info, then Run anyway, gets past it, once. Download it only
+from [this repository's releases page][releases].
+
+[exe]: https://github.com/ldefontenay/blisstudio/releases/latest/download/blisstudio.exe
+[zip]: https://github.com/ldefontenay/blisstudio/releases/latest/download/blisstudio.zip
 [releases]: https://github.com/ldefontenay/blisstudio/releases
 
 Tested with JAWS. BlisStudio is not made or endorsed by Suno. Suno is a trademark of Suno, Inc.
