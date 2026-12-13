@@ -278,15 +278,24 @@ const WATCH: &str = r#"
       };
       const shown = b => !b.closest('[role=menu]');
       // The trash page's song rows: each Restore button, with the song's ID
-      // from the link in its row.
+      // from the link in its row. The climb stops at the row's edge, where
+      // the next Restore button is: a row with no link of its own, as a
+      // sound effect's may have, would otherwise take its neighbour's
+      // (milestone 8 test: restoring several failed on the first).
+      const isRestore = b => /^Restore .* to library$/.test(label(b));
       const rowLink = (b, path) => {
         const sel = 'a[href*="' + (path || '/song/') + '"]';
         let r = b;
-        for (let i = 0; i < 8 && r && !r.querySelector(sel); i++) r = r.parentElement;
+        for (let i = 0; i < 8 && r && !r.querySelector(sel); i++) {
+          const up = r.parentElement;
+          if (!up || [...up.querySelectorAll('button, [role=button]')].filter(isRestore).length > 1) return null;
+          r = up;
+        }
         const a = r && r.querySelector(sel);
         return a ? { row: r, id: (a.getAttribute('href').match(/[0-9a-f-]{36}/) || [''])[0] } : null;
       };
-      const restores = () => buttons().filter(b => /^Restore .* to library$/.test(label(b)));
+      const restores = () => buttons().filter(isRestore);
+      const same = (a, b) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
       // More rows come as the list is scrolled to its end. The page may
       // drop rows scrolled past, so `each` reads them as they go by
       // (milestone 4c test: the songs moved there last were missing). The
@@ -329,13 +338,18 @@ const WATCH: &str = r#"
           return done(false, 'no-page');
         }
         await until(() => restores().length || heard.replies || emptySaid(), 12000);
+        // A change needs the rows themselves, which come a moment after
+        // suno.com's reply (milestone 8 test: restoring failed at once,
+        // with no rows yet, when the reply came first).
+        if (t.kind !== 'list-trash') await until(() => restores().length || emptySaid(), 12000);
         if (t.kind === 'restore-song') {
           // By its link to the song; a row with none, as speech's may be,
           // by the title its Restore button names.
           const mine = b => {
             const l = rowLink(b);
-            return l ? l.id === t.id : !!t.title && label(b) === 'Restore ' + t.title + ' to library';
+            return l ? l.id === t.id : !!t.title && same(label(b), 'Restore ' + t.title + ' to library');
           };
+          step('restore: rows at first: ' + restores().slice(0, 6).map(b => label(b) + ' ' + ((rowLink(b) || {}).id || 'no link')).join(' | '));
           await loadAll(mine);
           const b = restores().find(mine);
           if (!b) step('restore: no row for ' + t.id + '; buttons: ' + restores().slice(0, 30).map(b => label(b) + ' ' + ((rowLink(b) || {}).id || 'no link')).join(' | '));
@@ -443,6 +457,7 @@ const WATCH: &str = r#"
           step('no list, and no word of an empty trash');
           return done(false, loggedOut() ? 'signed-out' : 'no-page');
         }
+        step('rows without a link of their own: ' + restores().filter(b => !rowLink(b)).map(label).join(' | ') + '; of ' + restores().length);
         const tab = await playlistsTab();
         if (tab && heard.playlists) {
           for (const p of heard.playlists) {
@@ -542,10 +557,21 @@ const WATCH: &str = r#"
         await until(() => songLinks() || heard.feeds.length, 15000);
         // The creators the user follows: in the "circle" on their profile.
         if (t.following) {
-          const b = await until(() => buttons().find(b => /^\d[\d.,KkM]*\s+following$/i.test(text(b))), 8000);
-          if (!b) return done(false, loggedOut() ? 'signed-out' : 'no-item');
-          b.click();
-          const d = await until(() => [...document.querySelectorAll('[role=dialog]')].filter(d => /circle/i.test(d.textContent || '')).pop(), 8000);
+          // The "N following" button, or its circle already open. A page
+          // slow to settle gets longer, and a second press (milestone 8
+          // test: it worked, then later said there was no list).
+          const circle = () => [...document.querySelectorAll('[role=dialog]')].filter(d => /circle/i.test(d.textContent || '')).pop();
+          const opener = () => buttons().find(b => /^\d[\d.,KkM]*\s*following$/i.test(text(b) || label(b)));
+          let d = circle();
+          for (let i = 0; i < 2 && !d; i++) {
+            const b = await until(opener, 15000);
+            if (!b) {
+              step('following: no button; ' + buttons().map(b => text(b) || label(b)).filter(x => /follow/i.test(x)).slice(0, 8).join(' | '));
+              return done(false, loggedOut() ? 'signed-out' : 'no-item');
+            }
+            b.click();
+            d = await until(circle, 8000);
+          }
           if (!d) return done(false, 'no-item');
           const handles = () => [...d.querySelectorAll('*')].filter(e => !e.children.length && /^@[\w.\-]+$/.test(text(e)));
           await until(() => handles().length || /no one|not following/i.test(d.textContent || ''), 5000);

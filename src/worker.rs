@@ -958,11 +958,44 @@ async fn stem_files(
     spend: bool,
 ) {
     let ext = if wav { "wav" } else { "mp3" };
+    // Yes to spending: one credit, on the song itself, which makes all its
+    // stems free (log entry 19: proven). It is saved like any download. No
+    // credit is ever spent on a stem.
+    if spend {
+        let url = match suno::link(client, &set.parent, true).await {
+            Ok(Link::Ready(url)) => url,
+            Ok(Link::NeedsCredit(credits)) => {
+                return sink.say(
+                    format!(
+                        "Suno would not let {} be downloaded. You have {credits} download credits left.",
+                        set.name
+                    ),
+                    Some(Sound::Refused),
+                );
+            }
+            Err(e) => return sink.error(e),
+        };
+        sink.send(UiEvent::Note(format!("Downloading {}.", set.name)));
+        let file = file_name_with(&set.name, "x");
+        match save(&url, &folder, file.trim_end_matches(".x")).await {
+            Ok(path) => {
+                crate::copies::record(&set.parent, &path);
+                sink.send(UiEvent::Saved {
+                    id: set.parent.clone(),
+                });
+            }
+            Err(e) => return sink.error(e),
+        }
+        tokio::time::sleep(STEM_PACE).await;
+    }
     let mut links = Vec::new();
     let mut need = 0;
     let mut credits = 0;
-    for stem in &set.stems {
-        match suno::link_as(client, &stem.id, spend, ext).await {
+    for (i, stem) in set.stems.iter().enumerate() {
+        if i > 0 {
+            tokio::time::sleep(STEM_PACE).await;
+        }
+        match paced_link(client, &stem.id, false, ext).await {
             Ok(Link::Ready(url)) => links.push((stem.clone(), url)),
             Ok(Link::NeedsCredit(c)) => {
                 need += 1;
@@ -975,7 +1008,7 @@ async fn stem_files(
         if spend {
             return sink.say(
                 format!(
-                    "Suno would not let the stems of {} be downloaded. You have {credits} download credits left.",
+                    "{} is downloaded, but Suno still wants a download credit for {need} of its stems, so nothing more was spent. You have {credits} download credits left.",
                     set.name
                 ),
                 Some(Sound::Refused),
@@ -998,11 +1031,28 @@ async fn stem_files(
         set.name
     )));
     let takes = set.stems.iter().any(|s| s.take > 1);
-    for (stem, url) in &links {
+    for (i, (stem, url)) in links.iter().enumerate() {
+        if i > 0 {
+            tokio::time::sleep(STEM_PACE).await;
+        }
         let title = crate::stems::file_title(&set.name, stem, takes);
         match save_as(url, &dir, &title, ext).await {
             Ok(path) => crate::copies::record(&stem.id, &path),
-            Err(e) => return sink.error(e),
+            Err(e) => {
+                let saved = if i == 0 {
+                    String::new()
+                } else {
+                    format!(
+                        " {i} of the {} stems were saved first, in the folder {}.",
+                        links.len(),
+                        dir.display()
+                    )
+                };
+                return sink.say(
+                    format!("{e}{saved} Song, Download the stems into a folder, tries again."),
+                    Some(Sound::Refused),
+                );
+            }
         }
     }
     sink.say(
@@ -1014,6 +1064,38 @@ async fn stem_files(
         ),
         Some(Sound::Finished),
     );
+}
+
+/// The pause between one stem's download link and the next: Suno refuses
+/// several at once (milestone 8 test: "Woah, too many downloads at once.
+/// Take a beat and try again.").
+const STEM_PACE: std::time::Duration = std::time::Duration::from_millis(2500);
+
+/// A download link, asked again after a pause, longer each time, while Suno
+/// says there are too many downloads at once: up to about a minute and a
+/// half in all.
+async fn paced_link(
+    client: &Client,
+    id: &str,
+    spend: bool,
+    ext: &str,
+) -> crate::error::Result<Link> {
+    let mut wait = 4;
+    loop {
+        match suno::link_as(client, id, spend, ext).await {
+            Err(crate::error::Error::Suno(why)) if too_many(&why) && wait <= 32 => {
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+                wait *= 2;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Suno's words for "slow down".
+fn too_many(why: &str) -> bool {
+    let w = why.to_lowercase();
+    w.contains("too many") || w.contains("take a beat") || w.contains("rate limit")
 }
 
 /// The finished stems of a stem group, by their song IDs.

@@ -110,6 +110,16 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   delay. **Launch the app from Bash, not PowerShell's Start-Process: from PowerShell its
   browser has no network here** (status 13, host not resolved). Follow, likes and playlist adds
   of others' songs are untested (they reach real people).
+- Then (log entry 19, `test-milestone-9.txt`): the Show tree fetches only on Enter or when focus
+  leaves it within the window (NM_KILLFOCUS, then SHOW_TIMER checks GetFocus), never on arrows;
+  Discover lists are kept in `web_cache` (by page; F5 drops one) and a list of several kinds gets
+  tree branches (depth 2) for Songs, Creators, Playlists (`View::Web` path with `#songs` etc.);
+  a queued list read replaces older ones. Trash changes wait for the rows, not just the reply;
+  `rowLink` stops at the next row. MCP songs keep their `handle` unless it is the user's, so
+  others' songs in the user's playlists work like Discover's. Stem links are paced (2.5 s) and
+  retried on "too many downloads"; downloading the parent frees all its stems (proven), so the
+  credit question offers that, and no credit is ever spent on a stem. Probe `browse:following:/@h`
+  reads a following list; `tree.txt` in the data folder holds the tree's lines under a probe.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

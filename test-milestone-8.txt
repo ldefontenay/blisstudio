@@ -17,12 +17,12 @@ SECTION 1: FIXES FROM YOUR LAST TEST
    In My songs, press Shift+Down twice, then wait. Expected: JAWS reads
    each song, then, after a moment, "3 songs chosen."
 
-ANSWER:
+ANSWER: Ok
 
 2. Press Ctrl+A, and wait. Expected: after JAWS has read the list, how
    many songs are chosen. Press Down to choose one again.
 
-ANSWER:
+ANSWER: Expected behaviour -- the whole list reads, but I didn't listen to it all. Its fine as is.
 
 3. Go to the Trash. Choose two or three songs, including one of my
    "BlisStudio speech length probe" songs if they are still there, and
@@ -30,19 +30,19 @@ ANSWER:
    back, and is said as it does. (Delete them again afterwards if you
    like.)
 
-ANSWER:
+ANSWER: The following message appears: "Could not restore 18th-century Ship Firing A 3-cannon Broadside. suno.com's trash no longer holds it. F5 fetches the trash again.". Pressing f5 then allows songs to be moved out of the trash one by one, but selecting multiple songs generates the error again when trying to resore them.
 
 4. Play a song. In the Play window, press Ctrl+B. Expected: "Asking Suno
    about the music...", then a box over the Play window. Close it, press
    Ctrl+K, type a question, press Enter. Expected: Suno's answer, in a
    box over the Play window. Close it: you are back in the Play window.
 
-ANSWER:
+ANSWER: Ok
 
 5. Play an instrumental, and press Shift+L. Expected: read-along is on,
    but this song has no lyrics to follow. Press Shift+L again.
-
-ANYTHING ODD:
+Ok.
+ANYTHING ODD: No.
 
 
 SECTION 2: DISCOVER (FREE)
@@ -50,56 +50,59 @@ SECTION 2: DISCOVER (FREE)
 6. In the Show tree, find the new Discover branch, and open it with the
    right arrow. Expected: For you, Explore, Creators you follow.
 
-ANSWER:
+ANSWER: Ok
 
 7. Arrow to For you, and wait a few seconds. Expected: "For you: N
    songs." Tab to the list. Do the songs read well, such as "Title, by
    Creator"?
 
-ANSWER:
+ANSWER: Ok
 
 8. Make sure streaming through the internal browser is on (Options
    menu). Press Enter on a song. Expected: it plays in the Play window.
    Page Down plays the next one. Press Escape.
 
-ANSWER:
+ANSWER: Ok
 
 9. Back in the tree, choose Explore. Expected: songs first, then
    suno.com's playlists, such as "Best of Jazz, playlist, by Suno, 20
    songs". Press Enter on a playlist. Expected: its songs, and the
    playlist added under Discover in the tree.
 
-ANSWER:
+ANSWER: Ok.
 
 10. Press Ctrl+Shift+F, type something you like, such as "jazz piano",
     and press Enter. Expected: "Found on suno.com: jazz piano: N songs, N
     creators, N playlists." Are the results useful?
 
-ANSWER:
+ANSWER: Yes
 
 11. In the results, go to a creator and press Enter. Expected: about the
     first hundred of their songs, and the creator added under Discover.
 
-ANSWER:
+ANSWER: Ok
 
 12. On one of their songs, use Song, Songs by this creator (Alt+S, then
     Y). Expected: the same list.
     Then press Alt+Enter. Expected: the song's details, with "By: Name
     (@handle)", its style, plays, and lyrics when the page gave them.
 
-ANSWER:
+ANSWER: Ok, no lyrics.
 
 13. On someone else's song, press Delete. Expected: a message saying
     that works only on your own songs, and what does work here.
 
-ANSWER:
+ANSWER:Ok
 
 14. Choose Creators you follow. Expected: the creators you follow on
     suno.com, by name.
 
-ANSWER:
+ANSWER: This worked earlier today, but now the following message appears: "Could not fetch Creators you follow. Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one."
 
-ANYTHING ODD:
+ANYTHING ODD: Yes. There is a design issue here where, when using a screenreader, each press of the arrow key in the tree view triggers a refresh of the list with relevant material. This is not good for a few reasons: It means that exploring the menu is slowed down, and unnecessary messages are spoken and the browser is probably doing a lot of hard work for nothing. Navigating between playlists in explore becomes very awkward. Please help me think this through. A few suggestions:
+1. Maybe the list could only refresh when tab or enter is pressed in the tree view.
+2. In explore, and search results, maybe make the tree view a level deeper to distinguish between playlists, songs and creators, making the list easier to navigate.
+Come up with some ideas of your own if needed on efficient screenreader navigation for this scenario.
 
 
 SECTION 3: CHANGES THAT REACH OTHER PEOPLE (FREE, YOUR CHOICE)
@@ -110,21 +113,21 @@ Do them only if you want to.
 15. On a song you like in Discover, press Ctrl+L. Expected: it is liked.
     Press Ctrl+L again to take the like away.
 
-ANSWER:
+ANSWER: Ok.
 
 16. Add someone else's song to one of your playlists (Song, Add to
     playlist). Expected: it is added. Is it in that playlist in My songs'
     tree?
 
-ANSWER:
+ANSWER: Ok
 
 17. On a creator you would like to follow, use Song, Follow this creator
     (Alt+S, then I). Expected: "You now follow ...". Then choose Creators
     you follow: are they listed?
 
-ANSWER:
+ANSWER: Interestingly, I can follow creators from search results, but could not folow the one from the song I'd just added to a playlist. I couldn't access song details with alt+enter either. Its the last song in the "test" playlist.
 
-ANYTHING ODD:
+ANYTHING ODD: Only what I mentioned above.
 
 
 SECTION 4: STEMS INTO A FOLDER (OPTIONAL, 10 SONG CREDITS)
@@ -138,22 +141,22 @@ SECTION 4: STEMS INTO A FOLDER (OPTIONAL, 10 SONG CREDITS)
     as WAV files, in the folder ...". If Suno wants download credits, a
     question first, saying how many.
 
-ANSWER:
+ANSWER: I selected to download the fewer stems for 10 credits and then wav. No message re download credits being used, but the following error message appeared: Suno reported a problem: "Woah, too many downloads at once. Take a beat and try again."
 
 19. Open the download folder (File menu). Is there a folder named
     "<song> stems", with files such as "<song> - Vocals, take 1.wav"? Do
     they load in your music program?
 
-ANSWER:
+ANSWER: The wav files were not there, only some previous stems.
 
 20. Look at My songs. Expected: the new stems are not in it.
     Choose the song itself, then Song, Download the stems into a folder
     (Alt+S, then F). Expected: a small window with WAV and MP3, then the
     stems downloaded again.
 
-ANSWER:
+ANSWER: All as expected, except for the error message again: "Suno reported a problem: Woah, too many downloads at once. Take a beat and try again."
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: THE GUIDE
@@ -161,9 +164,9 @@ SECTION 5: THE GUIDE
 21. Press F1. New: "Discover: other people's music", and stems into a
     folder under "Stems and MIDI". Do they read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: Very promissing.

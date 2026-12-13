@@ -707,8 +707,11 @@ pub fn parse_song(v: &Value) -> Song {
         play_count: num(&v["play_count"]),
         like_count: num(&v["like_count"]),
         song_url: text(&v["song_url"]),
-        // The user's own, or liked: only Discover fills these.
-        handle: String::new(),
+        // Whose it is. The user's own handle is cleared by the window, so
+        // that only someone else's song keeps one (milestone 8 test: a song
+        // by someone else, added to the user's playlist, could not be
+        // followed). Suno gives no display name here.
+        handle: text(&v["handle"]),
         creator: String::new(),
     }
 }

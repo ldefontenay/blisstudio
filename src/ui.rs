@@ -16,7 +16,7 @@ use windows::Win32::UI::Controls::{
     HTREEITEM, NMHDR, TVE_EXPAND, TVE_TOGGLE, TVGN_CARET, TVGN_CHILD, TVGN_NEXT, TVGN_ROOT,
     TVHITTESTINFO, TVI_LAST, TVI_ROOT, TVIF_PARAM, TVIF_TEXT, TVINSERTSTRUCTW, TVINSERTSTRUCTW_0,
     TVIS_EXPANDED, TVITEMW, TVM_DELETEITEM, TVM_EXPAND, TVM_GETITEMRECT, TVM_GETITEMSTATE,
-    TVM_GETITEMW, TVM_GETNEXTITEM, TVM_HITTEST, TVM_INSERTITEMW, TVM_SELECTITEM, TVN_SELCHANGEDW,
+    TVM_GETITEMW, TVM_GETNEXTITEM, TVM_HITTEST, TVM_INSERTITEMW, TVM_SELECTITEM,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2, VK_F5, VK_MENU,
@@ -134,7 +134,8 @@ const WM_START: u32 = WM_APP + 13;
 /// Arrowing through the Show tree chooses each list in turn; the list is
 /// fetched only once the user has stayed on one this long.
 const SHOW_TIMER: usize = 41;
-const SHOW_MS: u32 = 500;
+/// NM_KILLFOCUS, from the Show tree: focus has left it.
+const NM_KILLFOCUS_CODE: u32 = (-8i32) as u32;
 
 /// Resting on a song that plays here fetches its link to play, so that Enter
 /// plays at once; arrowing past songs fetches nothing.
@@ -229,6 +230,9 @@ struct App {
     /// Searches, creators and playlists opened in Discover this session,
     /// newest last, shown under Discover in the tree.
     discovered: Vec<View>,
+    /// Discover lists already read, by their page: shown again at once,
+    /// until F5 (milestone 8 test).
+    web_cache: std::collections::HashMap<String, Vec<Song>>,
     usage: Option<Usage>,
     signed_in: bool,
     fetching: bool,
@@ -273,6 +277,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         menu_workspaces: Vec::new(),
         offered: Vec::new(),
         discovered: Vec::new(),
+        web_cache: std::collections::HashMap::new(),
         tree_lines: Vec::new(),
         last_find: String::new(),
         me: None,
@@ -520,7 +525,14 @@ unsafe extern "system" fn dialog_proc(
             }
             WM_TIMER if wparam.0 == SHOW_TIMER => {
                 let _ = KillTimer(Some(hwnd), SHOW_TIMER);
-                if let Some(app) = app(hwnd) {
+                // Only when focus went elsewhere in this window, as with
+                // Tab: not when another window came to the front.
+                let now = GetFocus();
+                if !now.is_invalid()
+                    && now != tree(hwnd)
+                    && IsChild(hwnd, now).as_bool()
+                    && let Some(app) = app(hwnd)
+                {
                     show_chosen(hwnd, app);
                 }
                 0
@@ -568,10 +580,12 @@ unsafe extern "system" fn dialog_proc(
             }
             WM_NOTIFY => {
                 let hdr = &*(lparam.0 as *const NMHDR);
-                // A list chosen in the Show tree is fetched once the
-                // arrows have rested on it.
-                if hdr.idFrom == IDC_SHOW as usize && hdr.code == TVN_SELCHANGEDW {
-                    SetTimer(Some(hwnd), SHOW_TIMER, SHOW_MS, None);
+                // A list chosen in the Show tree is fetched on Enter, or
+                // when focus leaves the tree, as with Tab: never as the
+                // arrows go by (milestone 8 test: "each press of the arrow
+                // key in the tree view triggers a refresh").
+                if hdr.idFrom == IDC_SHOW as usize && hdr.code == NM_KILLFOCUS_CODE {
+                    SetTimer(Some(hwnd), SHOW_TIMER, 1, None);
                 }
                 0
             }
@@ -709,6 +723,18 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             if list != app.list {
                 return;
             }
+            // Only someone else's song keeps its creator's handle. Not yet
+            // knowing who the user is, all are taken as theirs, as before.
+            let me = app
+                .me
+                .as_ref()
+                .map(|m| m.handle.clone())
+                .unwrap_or_default();
+            for s in songs.iter_mut() {
+                if me.is_empty() || s.handle.eq_ignore_ascii_case(&me) {
+                    s.handle.clear();
+                }
+            }
             // Stems made here stay out of My songs (log entry 17, Q1).
             if matches!(app.view, View::Mine | View::Search(_)) {
                 let stems = crate::stems::all_ids();
@@ -787,14 +813,12 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
                 format!("{need} of them need a download credit each")
             };
             let text = format!(
-                "Download the {} stems of {}? Suno counts stems as downloads, and {each}. You have {credits} download credits. In testing, the stems of a song already downloaded needed none.",
+                "Download the {} stems of {}? Suno counts stems as downloads, and {each}. But once {} itself is downloaded, all its stems are free. So BlisStudio downloads the song first, for 1 download credit, into your download folder, then its stems. You have {credits} download credits.",
                 set.stems.len(),
+                set.name,
                 set.name
             );
-            let spend = format!(
-                "&Spend {need} download credit{}",
-                if need == 1 { "" } else { "s" }
-            );
+            let spend = "&Download the song too, for 1 credit".to_string();
             let go = message::ask(
                 listen::window().unwrap_or(hwnd),
                 &text,
@@ -885,6 +909,9 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         }
         UiEvent::Liked { id, on } => {
             for s in app.songs.iter_mut().filter(|s| s.id == id) {
+                s.liked = on;
+            }
+            for s in app.web_cache.values_mut().flatten().filter(|s| s.id == id) {
                 s.liked = on;
             }
             fill_list(hwnd, app, false);
@@ -1002,7 +1029,33 @@ fn tree_lines(app: &App) -> (Vec<TreeLine>, Vec<View>) {
             depth: 1,
             view: Some(offered.len()),
         });
-        offered.push(v);
+        offered.push(v.clone());
+        // Once read, a list of several kinds has a branch for each, so
+        // that songs, creators and playlists are each one step away.
+        if let View::Web(path, name) = &v
+            && let Some(all) = app.web_cache.get(path)
+        {
+            let parts: Vec<(&str, &str, usize)> = WEB_PARTS
+                .iter()
+                .map(|&(part, words)| {
+                    (part, words, all.iter().filter(|s| in_part(s, part)).count())
+                })
+                .filter(|p| p.2 > 0)
+                .collect();
+            if parts.len() > 1 {
+                for (part, words, n) in parts {
+                    lines.push(TreeLine {
+                        words: format!("{words}, {n}"),
+                        depth: 2,
+                        view: Some(offered.len()),
+                    });
+                    offered.push(View::Web(
+                        format!("{path}#{part}"),
+                        format!("{name}, {}", words.to_lowercase()),
+                    ));
+                }
+            }
+        }
     }
     lines.push(TreeLine {
         words: branch("Playlists", app.playlists.len()),
@@ -1080,11 +1133,13 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                 .map(|(_, w)| w)
                 .collect();
             SendMessageW(tv, TVM_DELETEITEM, None, Some(LPARAM(TVI_ROOT.0)));
-            let mut parent = TVI_ROOT;
+            // The last item at each depth: the parent of the next one down.
+            let mut parents = [TVI_ROOT; 3];
             for l in &lines {
                 let mut t = wide(&l.words);
+                let d = l.depth as usize;
                 let insert = TVINSERTSTRUCTW {
-                    hParent: if l.depth == 0 { TVI_ROOT } else { parent },
+                    hParent: if d == 0 { TVI_ROOT } else { parents[d - 1] },
                     hInsertAfter: TVI_LAST,
                     Anonymous: TVINSERTSTRUCTW_0 {
                         item: TVITEMW {
@@ -1104,11 +1159,11 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                     )
                     .0,
                 );
-                if l.depth == 0 {
-                    parent = h;
+                if d < parents.len() {
+                    parents[d] = h;
                 }
                 if l.view == Some(at) {
-                    chosen = Some((h, parent, l.depth));
+                    chosen = Some((h, parents[..d].to_vec()));
                 }
             }
             for (h, w) in tree_items(tv) {
@@ -1121,15 +1176,29 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                     );
                 }
             }
+            // Development only: the tree's lines, for the probe to read.
+            if std::env::var_os("BLISSTUDIO_PROBE").is_some() {
+                let _ = std::fs::write(
+                    crate::config::local_dir().join("tree.txt"),
+                    lines
+                        .iter()
+                        .map(|l| format!("{}{}", "  ".repeat(l.depth as usize), l.words))
+                        .collect::<Vec<_>>()
+                        .join(
+                            "
+",
+                        ),
+                );
+            }
             app.tree_lines = words;
         } else {
             chosen = tree_items(tv)
                 .into_iter()
                 .find(|&(h, _)| item_view(tv, h) == Some(at))
-                .map(|(h, _)| (h, HTREEITEM::default(), 0));
+                .map(|(h, _)| (h, Vec::new()));
         }
-        if let Some((h, parent, depth)) = chosen {
-            if depth == 1 {
+        if let Some((h, above)) = chosen {
+            for parent in above {
                 SendMessageW(
                     tv,
                     TVM_EXPAND,
@@ -1167,15 +1236,15 @@ fn tree_items(tv: HWND) -> Vec<(HTREEITEM, String)> {
                 .0,
             )
         };
-        let mut top = next(HTREEITEM::default(), TVGN_ROOT);
-        while top.0 != 0 {
-            out.push((top, item_words(tv, top)));
-            let mut child = next(top, TVGN_CHILD);
-            while child.0 != 0 {
-                out.push((child, item_words(tv, child)));
-                child = next(child, TVGN_NEXT);
+        // Depth first, as the tree reads top to bottom.
+        let mut stack = vec![next(HTREEITEM::default(), TVGN_ROOT)];
+        while let Some(h) = stack.pop() {
+            if h.0 == 0 {
+                continue;
             }
-            top = next(top, TVGN_NEXT);
+            out.push((h, item_words(tv, h)));
+            stack.push(next(h, TVGN_NEXT));
+            stack.push(next(h, TVGN_CHILD));
         }
     }
     out
@@ -1246,7 +1315,9 @@ fn show_chosen(hwnd: HWND, app: &mut App) {
 
 /// Fetch and show the songs in `view`.
 fn show_view(hwnd: HWND, app: &mut App, view: View, asked: bool) {
-    if needs_sign_in(hwnd, app) {
+    // Discover is read in the internal browser, which has a sign-in of
+    // its own, and says if it is not signed in.
+    if !matches!(view, View::Web(..)) && needs_sign_in(hwnd, app) {
         return;
     }
     let changed = view != app.view;
@@ -1265,8 +1336,16 @@ fn show_view(hwnd: HWND, app: &mut App, view: View, asked: bool) {
         &format!("Fetching {} from Suno.", view.name().to_lowercase_first()),
     );
     // Discover: read from suno.com's own pages, as Suno gives apps no way
-    // to list other people's music.
+    // to list other people's music. A list already read is shown again at
+    // once; F5 reads it afresh.
     if let View::Web(path, name) = &view {
+        let base = web_base(path).to_string();
+        let name = web_name(&app.offered, &base).unwrap_or_else(|| name.clone());
+        if app.web_cache.contains_key(&base) {
+            show_web(hwnd, app, &base, false);
+            return;
+        }
+        let path = &base;
         let (path, following) = if path == "following" {
             match app.me.as_ref().filter(|m| !m.handle.is_empty()) {
                 Some(me) => (format!("/@{}", me.handle), true),
@@ -1283,6 +1362,7 @@ fn show_view(hwnd: HWND, app: &mut App, view: View, asked: bool) {
             (path.clone(), false)
         };
         let g = Group {
+            id: base.clone(),
             name: name.clone(),
             ..Group::default()
         };
@@ -1569,6 +1649,34 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             "That works only on your own songs, and this is Discover: other people's music. Like, Add to playlist, Cover, Extend, Mash up, Songs by this creator and Follow this creator work here.",
         );
     }
+    // Someone else's song among the user's own, as in a playlist of theirs.
+    if !matches!(app.view, View::Web(..))
+        && let Some(song) = chosen(hwnd, app).filter(|s| others(s)).cloned()
+        && ([
+            IDM_DOWNLOAD,
+            IDM_SONG_PUBLIC,
+            IDM_TRASH_SONG,
+            IDM_WHOLE,
+            IDM_STEMS,
+            IDM_MIDI,
+            IDM_ANALYSIS,
+            IDM_ASK,
+            IDM_STEM_FILES,
+            IDM_WORDS,
+        ]
+        .contains(&id)
+            || (id == IDM_DELETE_KEY && !matches!(app.view, View::Playlist(..))))
+    {
+        let by = creator_of(&song).map(|(_, name)| name).unwrap_or_default();
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "That works only on your own songs, and {} is by {by}. Like, Add to playlist, Remove from this playlist, Cover, Extend, Mash up, Songs by this creator and Follow this creator work on it.",
+                suno::title_of(&song)
+            ),
+        );
+    }
     match id {
         IDM_SIGN_IN => sign_in(hwnd, app),
         IDM_SIGN_OUT => {
@@ -1724,6 +1832,10 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                     hwnd,
                     "Already fetching from Suno. It will be said when the list has arrived.",
                 );
+            }
+            if let View::Web(path, _) = &app.view {
+                let base = web_base(path).to_string();
+                app.web_cache.remove(&base);
             }
             show_view(hwnd, app, app.view.clone(), true);
             send(app, Command::Groups);
@@ -2101,6 +2213,12 @@ fn publish_group(hwnd: HWND, app: &mut App) {
 /// one after another.
 fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
     if app.acting.is_some() {
+        // A list to read replaces any other still waiting: only the one
+        // last chosen is wanted.
+        let reading = |t: &Task| matches!(t, Task::ListTrash | Task::Browse { .. });
+        if reading(&task) {
+            app.queue.retain(|(t, _, _)| !reading(t));
+        }
         app.queue.push_back((task, g, doing.to_string()));
         return say(
             hwnd,
@@ -2273,11 +2391,18 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             return next_task(hwnd, app);
         }
         Task::Browse { .. } => {
-            browse_arrived(hwnd, app, &found, &g.name);
+            browse_arrived(hwnd, app, &found, &g.id);
             return next_task(hwnd, app);
         }
-        Task::Follow { .. } => {
+        Task::Follow { handle } => {
             groups = false;
+            // Read afresh next time, and marked as followed where kept.
+            app.web_cache.remove("following");
+            for s in app.web_cache.values_mut().flatten() {
+                if s.status == "creator" && s.id == *handle {
+                    s.liked = true;
+                }
+            }
             format!(
                 "You now follow {}. Creators you follow, under Discover, lists them.",
                 g.name
@@ -2313,14 +2438,10 @@ fn next_task(hwnd: HWND, app: &mut App) {
 }
 
 /// A Discover page has been read: shown, if it is still the list wanted.
-fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, name: &str) {
-    if !matches!(&app.view, View::Web(..)) || app.view.name() != name {
-        return;
-    }
-    app.fetching = false;
+fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, base: &str) {
     let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
     let num = |v: &serde_json::Value| v.as_f64().unwrap_or(0.0);
-    app.songs = found
+    let all: Vec<Song> = found
         .as_array()
         .into_iter()
         .flatten()
@@ -2378,6 +2499,63 @@ fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, name: &s
             })
         })
         .collect();
+    app.web_cache.insert(base.to_string(), all);
+    let wanted = matches!(&app.view, View::Web(p, _) if web_base(p) == base);
+    if wanted {
+        show_web(hwnd, app, base, true);
+    } else {
+        // Read for a list since left: kept, for when it is chosen.
+        fill_show(hwnd, app);
+    }
+}
+
+/// The parts of a Discover list, as branches under it in the tree: the
+/// part's name in the view's path, after "#", and its words.
+const WEB_PARTS: [(&str, &str); 3] = [
+    ("songs", "Songs"),
+    ("creators", "Creators"),
+    ("playlists", "Playlists"),
+];
+
+/// Whether a row of Discover belongs in a part.
+fn in_part(song: &Song, part: &str) -> bool {
+    match part {
+        "creators" => song.status == "creator",
+        "playlists" => song.status == "public-playlist",
+        _ => !not_a_song(song),
+    }
+}
+
+/// A Discover view's page, without the part after "#".
+fn web_base(path: &str) -> &str {
+    path.split('#').next().unwrap_or(path)
+}
+
+/// The name of the Discover list whose page is `base`.
+fn web_name(offered: &[View], base: &str) -> Option<String> {
+    offered.iter().find_map(|v| match v {
+        View::Web(p, n) if p == base => Some(n.clone()),
+        _ => None,
+    })
+}
+
+/// The Discover list shown, from what has been read: all of it, or the
+/// part its tree item names. Said in a few words; `arrived` when it has
+/// just come from suno.com, with the earcon.
+fn show_web(hwnd: HWND, app: &mut App, base: &str, arrived: bool) {
+    let Some(all) = app.web_cache.get(base) else {
+        return;
+    };
+    let part = match &app.view {
+        View::Web(p, _) => p.split_once('#').map(|(_, part)| part.to_string()),
+        _ => None,
+    };
+    app.fetching = false;
+    app.songs = match &part {
+        Some(part) => all.iter().filter(|s| in_part(s, part)).cloned().collect(),
+        None => all.clone(),
+    };
+    fill_show(hwnd, app);
     fill_list(hwnd, app, true);
     let count = |n: usize, one: &str, many: &str| match n {
         1 => format!("1 {one}"),
@@ -2396,12 +2574,15 @@ fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, name: &s
     if lists > 0 {
         parts.push(count(lists, "playlist", "playlists"));
     }
+    let name = web_name(&app.offered, base).unwrap_or_else(|| app.view.name());
     let said = if parts.is_empty() {
         format!("{name}: nothing found.")
     } else {
         format!("{name}: {}.", parts.join(", "))
     };
-    play(app, Sound::Finished);
+    if arrived {
+        play(app, Sound::Finished);
+    }
     say(hwnd, &said);
 }
 
@@ -3217,6 +3398,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         app.fetching = true;
         fill_show(hwnd, app);
         let g = Group {
+            id: path.to_string(),
             name: "Probe page".into(),
             ..Group::default()
         };
@@ -3224,9 +3406,9 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             hwnd,
             app,
             Task::Browse {
-                path: path.to_string(),
+                path: path.trim_start_matches("following:").to_string(),
                 more: 2,
-                following: false,
+                following: path.starts_with("following:"),
             },
             "Fetching the probe page from suno.com.",
             g,
@@ -4587,20 +4769,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_MIDI, usable);
     enable(IDM_ANALYSIS, usable);
     enable(IDM_ASK, usable);
-    let discover = matches!(app.view, View::Web(..));
-    for id in [
-        IDM_DOWNLOAD,
-        IDM_MIDI,
-        IDM_ANALYSIS,
-        IDM_ASK,
-        IDM_NEW_WORKSPACE,
-        IDM_TRASH_SONG,
-        IDM_SONG_PUBLIC,
-    ] {
-        if discover {
-            enable(id, false);
-        }
-    }
+    let discover = matches!(app.view, View::Web(..)) || song.is_some_and(others);
     let creator = song.is_some_and(|s| creator_of(s).is_some());
     enable(IDM_CREATOR, creator);
     enable(IDM_FOLLOW, creator && signed);
@@ -4617,12 +4786,30 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     for (id, _) in REMIX_ITEMS {
         enable(id, usable);
     }
+    // What works only on the user's own songs.
+    for id in [
+        IDM_DOWNLOAD,
+        IDM_MIDI,
+        IDM_ANALYSIS,
+        IDM_ASK,
+        IDM_NEW_WORKSPACE,
+        IDM_TRASH_SONG,
+        IDM_STEM_FILES,
+        IDM_WORDS,
+        IDM_WHOLE,
+        IDM_STEMS,
+    ] {
+        if discover {
+            enable(id, false);
+        }
+    }
+    let usable_own = usable && !discover;
     unsafe {
         let t = wide(song.map_or("Make p&ublic...", public_words));
         let _ = ModifyMenuW(
             bar,
             IDM_SONG_PUBLIC as u32,
-            MF_BYCOMMAND | MF_STRING | if usable { MF_ENABLED } else { MF_GRAYED },
+            MF_BYCOMMAND | MF_STRING | if usable_own { MF_ENABLED } else { MF_GRAYED },
             IDM_SONG_PUBLIC as usize,
             PCWSTR(t.as_ptr()),
         );

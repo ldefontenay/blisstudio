@@ -2,6 +2,95 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 19 — Your answers: the tree, restoring, others' songs and stems (2026-12-13)
+
+Thank you for the answers to entry 18 and `test-milestone-8.txt`. Everything here is on the
+`phase-2` branch. The test is `test-milestone-9.txt`. Development spending: no song credits
+(still 54 of the 200), and the one download credit you agreed to (Q1).
+
+### The Show tree (your design note, step 14)
+
+You were right that fetching on every arrow was bad. It is now like this:
+
+- **Arrowing fetches nothing.** The tree is quick to explore, and nothing is said but the items
+  themselves.
+- **Enter fetches the list you are on** and moves to it, as before. **Tab**, or anything else that
+  takes focus out of the tree inside BlisStudio, fetches it too. Switching to another window does
+  not.
+- **Discover lists are kept** once read, so going back to one shows it at once, with no work for
+  the browser. F5 fetches it again. Liking a song or following a creator updates what is kept.
+- **A level deeper (your idea 2):** once a Discover list holding several kinds has been read, it
+  gets a branch for each kind: "Songs, 20", "Creators, 5", "Playlists, 8". Each shows only that
+  kind. Explore has Songs and Playlists, and a search has all three.
+- If a list is still waiting to be read when you choose another one, only the newest is read.
+
+Some further ideas, for you to choose from (Q1):
+
+- a key in the list that jumps to the next kind, such as from the last song to the first creator;
+- Discover rows that start with their kind, such as "Playlist: Best of Jazz", if the branches are
+  not enough.
+
+### From your test
+
+- **Restoring several from the trash (step 3):** found and fixed, and tried against your trash
+  with a copy of BlisStudio's browser. suno.com sends the trash's list a moment before it shows
+  the rows. A restore that came straight after the page loaded looked for the rows too soon, found
+  none, and said the trash no longer held the song. It now waits for the rows. I restored your
+  "18th-century Ship Firing" sound effect this way, then moved it back to the trash. Also, a row
+  with no link of its own can no longer borrow the next row's song.
+- **Creators you follow (step 14):** it worked when I tried it, so I could not see what went
+  wrong. It now waits longer for the "following" button, and presses it again if the list does
+  not open. Your test may have been caught by the arrows: each one queued a page to read, one
+  after another. That no longer happens.
+- **Someone else's song in your own playlist (step 17):** Suno's list does say whose a song is,
+  but BlisStudio was not reading it. Now it is. Such a song reads "Title, by handle". Follow this
+  creator, Songs by this creator and Alt+Enter work on it, and Download and the rest say they work
+  only on your own songs. This works in Liked songs too.
+- **"Too many downloads at once" (steps 18 and 20):** BlisStudio asked Suno for every stem's file
+  at once. Now it asks for them two and a half seconds apart. If Suno still says to slow down, it
+  waits and tries again, longer each time, for up to about a minute and a half. If a file fails
+  part way, it says how many were saved first.
+
+### Stems and download credits (Q1: "Yes")
+
+Proven with one of my probe mashups, which cost one download credit:
+
+1. Before, each of its stems needed a download credit.
+2. I downloaded the mashup itself.
+3. Then all four stems came free, as MP3 and as WAV.
+
+So when the stems of a song never downloaded would need credits, BlisStudio now asks: "Download
+the song too, for 1 credit". It saves the song in your download folder, then its stems. It never
+spends a credit on a stem itself.
+
+### Discover next (Q2: "aim for parity") and phase 6 (Q3: "Yes")
+
+This round was the fixes and the tree. Next, in this order unless you say otherwise (Q2):
+
+1. Unfollow, and "more songs" on a creator's page when you ask for them.
+2. Comments: reading them on a song, then writing one. Writing reaches a real person, so I would
+   test that only through you.
+3. Albums, genre and style pages, and hooks, from search, as tree branches like the others.
+4. Notifications.
+
+Then phase 6, account and polish.
+
+### Questions
+
+Q1. Is fetching on Enter or Tab right? Would either of the further ideas above help, or something
+else?
+
+ANSWER:
+
+Q2. Is that order right for the rest of Discover? Is there anything on suno.com you miss most?
+
+ANSWER:
+
+Q3. Downloading the song to free its stems costs one credit and also gives you the song. Is that
+the right offer, or would you rather be asked each time which way?
+
+ANSWER:
+
 ## Entry 18 — Your answers, stems in a folder, and Discover (2026-12-05)
 
 Thank you for the answers to entry 17 and `test-milestone-7.txt`. Everything here is on the
@@ -146,7 +235,7 @@ stems, then check its stems without spending anything. If they come free, BlisSt
 "download the song first, for 1 credit" instead of spending one for each stem. That's 4 credits
 for vocals and instrumental, or 24 for twelve parts.
 
-ANSWER:
+ANSWER: Yes
 
 Q2. Discover, next. suno.com has more:
 
@@ -160,11 +249,11 @@ Q2. Discover, next. suno.com has more:
 
 Which matter to you, once you have tried Discover?
 
-ANSWER:
+ANSWER: Ideally all of them. I'd like to be able to engage with Suno as fully as possible without its poor interface getting in the way, and the fact that the interface is so poor has limited my mindset on how I can get the most out of it. So aim for parity, because I need to discover what matters to me through exploration.
 
 Q3. After Discover, phase 6, account and polish, as before?
 
-ANSWER:
+ANSWER: Yes.
 
 ## Entry 17 — Your answers, choosing several songs, and the rest of phase 5 (2026-12-04)
 
