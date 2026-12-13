@@ -88,6 +88,9 @@ const IDM_FIND_ALL: i32 = 2077;
 const IDM_BACK: i32 = 2078;
 const IDM_UNFOLLOW: i32 = 2079;
 const IDM_MORE: i32 = 2080;
+const IDM_COMMENTS: i32 = 2081;
+const IDM_WRITE_COMMENT: i32 = 2082;
+const IDM_NOTIFICATIONS: i32 = 2083;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 6] = [
     (IDM_COVER, "&Cover this song..."),
@@ -240,6 +243,8 @@ struct App {
     /// the row that was chosen: Backspace goes back to them, like a folder
     /// (milestone 9 test).
     back: Vec<(View, String)>,
+    /// A comment being written: kept if posting fails, to start from.
+    draft: String,
     /// How many times a Discover page is scrolled for more, by page, once
     /// More songs has asked for more than the first.
     web_more: std::collections::HashMap<String, u32>,
@@ -291,6 +296,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         discovered: Vec::new(),
         web_cache: std::collections::HashMap::new(),
         back: Vec::new(),
+        draft: String::new(),
         web_more: std::collections::HashMap::new(),
         more_from: None,
         tree_lines: Vec::new(),
@@ -1607,13 +1613,14 @@ fn toggle_chosen(hwnd: HWND, app: &App) {
     say(hwnd, &format!("{what} {}", chosen_words(hwnd, app)));
 }
 
-/// Ctrl+Up or Ctrl+Down in the list: on to the next song without changing
-/// what is chosen, saying it and whether it is chosen.
-/// The kind of a row: 0 a song, 1 a creator, 2 a playlist.
+/// The kind of a row: 0 a song, 1 a creator, 2 a playlist, 3 an album,
+/// 4 a genre.
 fn kind_of(song: &Song) -> usize {
     match song.status.as_str() {
         "creator" => 1,
         "public-playlist" => 2,
+        "album" => 3,
+        "genre" => 4,
         _ => 0,
     }
 }
@@ -1632,10 +1639,12 @@ fn mixed(app: &App) -> bool {
 /// the first creator; Ctrl+Up: to the first row of this kind, or of the
 /// kind before. The kind and how many are said.
 fn jump_kind(hwnd: HWND, app: &App, down: bool) {
-    const WORDS: [(&str, &str); 3] = [
+    const WORDS: [(&str, &str); 5] = [
         ("song", "Songs"),
         ("creator", "Creators"),
         ("playlist", "Playlists"),
+        ("album", "Albums"),
+        ("genre", "Genres"),
     ];
     let Some(i) = chosen_index(hwnd) else {
         return;
@@ -1688,6 +1697,8 @@ fn jump_kind(hwnd: HWND, app: &App, down: bool) {
     );
 }
 
+/// Ctrl+Up or Ctrl+Down in the list: on to the next song without changing
+/// what is chosen, saying it and whether it is chosen.
 fn move_caret(hwnd: HWND, app: &App, down: bool) {
     let lb = list(hwnd);
     let Some(i) = chosen_index(hwnd) else {
@@ -2053,6 +2064,9 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_FOLLOW => follow(hwnd, app, true),
         IDM_UNFOLLOW => follow(hwnd, app, false),
         IDM_MORE => more_songs(hwnd, app),
+        IDM_COMMENTS => comments(hwnd, app),
+        IDM_NOTIFICATIONS => notifications(hwnd, app),
+        IDM_WRITE_COMMENT => write_comment(hwnd, app),
         IDM_FIND_ALL => find_all(hwnd, app),
         IDM_SPEECH => speech(hwnd, app),
         IDM_DELETE_KEY => match app.view {
@@ -2418,6 +2432,9 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             }
             Task::Purge { .. } => format!("Could not delete {} permanently.", g.name),
             Task::Browse { .. } => format!("Could not fetch {}.", g.name),
+            Task::Comments { .. } => format!("Could not read the comments on {}.", g.name),
+            Task::Notifications => "Could not read your notifications.".to_string(),
+            Task::PostComment { .. } => format!("Could not post your comment on {}.", g.name),
             Task::Follow { on: true, .. } => format!("Could not follow {}.", g.name),
             Task::Follow { on: false, .. } => format!("Could not unfollow {}.", g.name),
         };
@@ -2429,6 +2446,9 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "already" if matches!(task, Task::Follow { on: false, .. }) => "suno.com says you do not follow them.".to_string(),
             "already" => "suno.com says you follow them already.".to_string(),
             "no-item" if matches!(task, Task::Browse { following: true, .. }) => "Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one.".to_string(),
+            "no-item" if matches!(task, Task::Comments { .. }) => "Its page on suno.com showed no comments. It may have none yet, or be private.".to_string(),
+            "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box that BlisStudio could use. Song, Open on suno.com, opens its page, where you can comment.".to_string(),
+            w if w.starts_with("refused:") => format!("suno.com refused it (status {}). Your words are not lost: Write a comment again starts with them.", &w[8..]),
             "no-item" if matches!(task, Task::Follow { .. }) => "Their page on suno.com showed no Follow button. It may be your own page.".to_string(),
             "no-item" if matches!(task, Task::TrashSong { .. }) => "suno.com offered no Move to trash for it. Only your own songs can be moved to the trash.".to_string(),
             w if w.starts_with("asked:") => format!("suno.com asked: \"{}\". BlisStudio answered it, but the song did not leave the trash. F5 shows how things are now.", &w[6..]),
@@ -2529,6 +2549,37 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             browse_arrived(hwnd, app, &found, &g.id);
             return next_task(hwnd, app);
         }
+        Task::Comments { .. } => {
+            play(app, Sound::Finished);
+            let text = comments_text(&found, why == "more");
+            let count = found.as_array().map_or(0, Vec::len);
+            say(hwnd, &format!("{count} comments on {}.", g.name));
+            message::report(
+                listen::window().unwrap_or(hwnd),
+                &format!("Comments on {}", g.name),
+                &text,
+            );
+            return next_task(hwnd, app);
+        }
+        Task::Notifications => {
+            play(app, Sound::Finished);
+            let (count, text) = notifications_text(&found);
+            say(
+                hwnd,
+                &match count {
+                    0 => "No notifications.".to_string(),
+                    1 => "1 notification.".to_string(),
+                    n => format!("{n} notifications."),
+                },
+            );
+            message::report(listen::window().unwrap_or(hwnd), "Notifications", &text);
+            return next_task(hwnd, app);
+        }
+        Task::PostComment { .. } => {
+            groups = false;
+            app.draft.clear();
+            format!("Posted your comment on {}.", g.name)
+        }
         Task::Follow { handle, on } => {
             groups = false;
             // Read afresh next time, and marked where kept.
@@ -2610,6 +2661,24 @@ fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, base: &s
                     id,
                     ..Song::default()
                 },
+                Some("album") => Song {
+                    song_url: format!("https://suno.com/album/{id}"),
+                    title: text(&x["title"]),
+                    status: "album".into(),
+                    handle,
+                    creator: text(&x["creator"]),
+                    like_count: num(&x["count"]) as i64,
+                    duration: num(&x["seconds"]),
+                    id,
+                    ..Song::default()
+                },
+                Some("genre") => Song {
+                    song_url: format!("https://suno.com/genre/{}", percent(&id.to_lowercase())),
+                    title: text(&x["title"]),
+                    status: "genre".into(),
+                    id,
+                    ..Song::default()
+                },
                 Some("playlist") => Song {
                     song_url: format!("https://suno.com/playlist/{id}"),
                     title: text(&x["title"]),
@@ -2644,6 +2713,21 @@ fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, base: &s
             })
         })
         .collect();
+    // An album's page does not say whose its songs are: its row did.
+    let mut all = all;
+    if let Some(id) = base.strip_prefix("/album/")
+        && let Some(album) = app
+            .web_cache
+            .values()
+            .flatten()
+            .find(|s| s.status == "album" && s.id == id)
+            .cloned()
+    {
+        for s in all.iter_mut().filter(|s| s.handle == "unknown") {
+            s.handle = album.handle.clone();
+            s.creator = album.creator.clone();
+        }
+    }
     app.web_cache.insert(base.to_string(), all);
     let wanted = matches!(&app.view, View::Web(p, _) if web_base(p) == base);
     if wanted {
@@ -2656,10 +2740,12 @@ fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, base: &s
 
 /// The parts of a Discover list, as branches under it in the tree: the
 /// part's name in the view's path, after "#", and its words.
-const WEB_PARTS: [(&str, &str); 3] = [
+const WEB_PARTS: [(&str, &str); 5] = [
     ("songs", "Songs"),
     ("creators", "Creators"),
     ("playlists", "Playlists"),
+    ("albums", "Albums"),
+    ("genres", "Genres"),
 ];
 
 /// Whether a row of Discover belongs in a part.
@@ -2667,6 +2753,8 @@ fn in_part(song: &Song, part: &str) -> bool {
     match part {
         "creators" => song.status == "creator",
         "playlists" => song.status == "public-playlist",
+        "albums" => song.status == "album",
+        "genres" => song.status == "genre",
         _ => !not_a_song(song),
     }
 }
@@ -2706,18 +2794,19 @@ fn show_web(hwnd: HWND, app: &mut App, base: &str, arrived: bool) {
         1 => format!("1 {one}"),
         n => format!("{n} {many}"),
     };
-    let songs = app.songs.iter().filter(|s| s.status == "complete").count();
-    let creators = app.songs.iter().filter(|s| s.status == "creator").count();
-    let lists = app.songs.len() - songs - creators;
+    const KINDS: [(&str, &str); 5] = [
+        ("song", "songs"),
+        ("creator", "creators"),
+        ("playlist", "playlists"),
+        ("album", "albums"),
+        ("genre", "genres"),
+    ];
     let mut parts = Vec::new();
-    if songs > 0 {
-        parts.push(count(songs, "song", "songs"));
-    }
-    if creators > 0 {
-        parts.push(count(creators, "creator", "creators"));
-    }
-    if lists > 0 {
-        parts.push(count(lists, "playlist", "playlists"));
+    for (k, (one, many)) in KINDS.iter().enumerate() {
+        let n = app.songs.iter().filter(|s| kind_of(s) == k).count();
+        if n > 0 {
+            parts.push(count(n, one, many));
+        }
     }
     let name = web_name(&app.offered, base).unwrap_or_else(|| app.view.name());
     let said = if parts.is_empty() {
@@ -2742,7 +2831,10 @@ fn show_web(hwnd: HWND, app: &mut App, base: &str, arrived: bool) {
 
 /// A row of Discover that is not a song: a creator or a playlist.
 fn not_a_song(song: &Song) -> bool {
-    matches!(song.status.as_str(), "creator" | "public-playlist")
+    matches!(
+        song.status.as_str(),
+        "creator" | "public-playlist" | "album" | "genre"
+    )
 }
 
 /// Someone else's song, or a creator or playlist, in Discover.
@@ -2867,6 +2959,263 @@ fn more_songs(hwnd: HWND, app: &mut App) {
     app.keep = chosen(hwnd, app).map(|s| s.id.clone());
     // The same list: what is shown stays until the rest has come.
     show_view(hwnd, app, app.view.clone(), true);
+}
+
+/// The song a comment is read or written on: a real song, not a creator
+/// or a playlist row, nor one in the trash.
+fn comment_song(hwnd: HWND, app: &mut App) -> Option<Song> {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        no_song(hwnd, app);
+        return None;
+    };
+    if not_a_song(&song) || app.view == View::Trash {
+        refused(
+            hwnd,
+            app,
+            "Comments are on songs. Choose a song, not a creator, a playlist or something in the trash.",
+        );
+        return None;
+    }
+    Some(song)
+}
+
+/// Song, Comments on this song, Read the comments: read from the song's
+/// page on suno.com, most liked first, and shown in a window to read with
+/// the arrows (log entry 20, Q2).
+fn comments(hwnd: HWND, app: &mut App) {
+    let Some(song) = comment_song(hwnd, app) else {
+        return;
+    };
+    let name = suno::title_of(&song);
+    let g = Group {
+        id: song.id.clone(),
+        name: name.clone(),
+        ..Group::default()
+    };
+    act(
+        hwnd,
+        app,
+        Task::Comments {
+            id: song.id,
+            more: 4,
+        },
+        &format!("Fetching the comments on {name} from suno.com."),
+        g,
+    );
+}
+
+/// Song, Comments on this song, Write a comment: typed, then posted on the
+/// song's page, after asking, as it reaches a real person. Untested.
+fn write_comment(hwnd: HWND, app: &mut App) {
+    let Some(song) = comment_song(hwnd, app) else {
+        return;
+    };
+    fn check(words: &str) -> Option<String> {
+        match words.trim().chars().count() {
+            0 => Some("Type your comment, then press Enter.".into()),
+            n if n > 500 => Some(format!(
+                "That is {n} characters; make it no longer than 500, then press Enter."
+            )),
+            _ => None,
+        }
+    }
+    let name = suno::title_of(&song);
+    let draft = app.draft.clone();
+    let asked = crate::namebox::ask(
+        hwnd,
+        "Write a comment - BlisStudio",
+        &format!("&Your comment on {name}, which anyone can read:"),
+        &draft,
+        check,
+    );
+    focus(hwnd, IDC_LIST);
+    let Some(text) = asked.map(|w| w.trim().to_string()) else {
+        return say(hwnd, "Nothing posted.");
+    };
+    app.draft = text.clone();
+    if !message::ask(
+        hwnd,
+        &format!(
+            "Post this comment on {name}? Anyone can read it, and its creator is told.\n\n{text}"
+        ),
+        "&Post",
+        "&Not now",
+        false,
+    ) {
+        return say(
+            hwnd,
+            "Nothing posted. Write a comment again starts with your words.",
+        );
+    }
+    let g = Group {
+        id: song.id.clone(),
+        name: name.clone(),
+        ..Group::default()
+    };
+    act(
+        hwnd,
+        app,
+        Task::PostComment { id: song.id, text },
+        &format!("Posting your comment on {name}, on suno.com."),
+        g,
+    );
+}
+
+/// Account, Notifications: read from suno.com's notifications page, and
+/// shown in a window to read with the arrows.
+fn notifications(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    act(
+        hwnd,
+        app,
+        Task::Notifications,
+        "Fetching your notifications from suno.com.",
+        Group {
+            id: "notifications".into(),
+            name: "Notifications".into(),
+            ..Group::default()
+        },
+    );
+}
+
+/// The notifications read from suno.com, as text: who did what, and when.
+/// With none understood, the page's own lines.
+fn notifications_text(found: &serde_json::Value) -> (usize, String) {
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().trim().to_string();
+    let items = found["items"].as_array().cloned().unwrap_or_default();
+    let lines: Vec<String> = found["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if items.is_empty() {
+        if lines.is_empty()
+            || lines
+                .iter()
+                .any(|l| l.to_lowercase().starts_with("no notifications"))
+        {
+            return (0, "No notifications here yet.".into());
+        }
+        return (lines.len(), lines.join("\n"));
+    }
+    let mut out = vec![match items.len() {
+        1 => "1 notification, newest first.".to_string(),
+        n => format!("{n} notifications, newest first."),
+    }];
+    for n in &items {
+        let kind = text(&n["kind"]).to_lowercase();
+        let who = text(&n["who"]);
+        let what = text(&n["what"]);
+        let others = n["others"].as_i64().unwrap_or(0);
+        let mut line = if who.is_empty() {
+            "Someone".to_string()
+        } else {
+            who
+        };
+        if others > 1 {
+            line.push_str(&format!(" and {} others", others - 1));
+        }
+        let quoted = if what.is_empty() {
+            "your song".to_string()
+        } else {
+            format!("\"{what}\"")
+        };
+        line.push(' ');
+        line.push_str(&if kind.contains("follow") {
+            "followed you".to_string()
+        } else if kind.contains("comment") || kind.contains("repl") {
+            format!("commented on {quoted}")
+        } else if kind.contains("like") {
+            format!("liked {quoted}")
+        } else if kind.contains("save") || kind.contains("playlist") {
+            format!("saved {quoted}")
+        } else if kind.contains("remix") || kind.contains("cover") {
+            format!("remixed {quoted}")
+        } else if kind.contains("publish") || kind.contains("release") {
+            format!("released {quoted}")
+        } else if kind.is_empty() {
+            quoted
+        } else {
+            format!("{}: {quoted}", kind.replace('_', " "))
+        });
+        let d = suno::date(&text(&n["when"]));
+        if !d.is_empty() {
+            line.push_str(&format!(", {d}"));
+        }
+        line.push('.');
+        let said = text(&n["text"]);
+        if !said.is_empty() && said != what {
+            line.push_str(&format!(" \"{said}\""));
+        }
+        out.push(line);
+    }
+    if !lines.is_empty() {
+        out.push(String::new());
+        out.push("As suno.com's page words them:".into());
+        out.extend(lines);
+    }
+    (items.len(), out.join("\n"))
+}
+
+/// The comments read from a song's page, as text to read line by line:
+/// who, when, where in the song, how many likes, then the words, and the
+/// replies under each.
+fn comments_text(found: &serde_json::Value, more: bool) -> String {
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().trim().to_string();
+    let head = |c: &serde_json::Value| {
+        let who = text(&c["who"]);
+        let handle = text(&c["handle"]);
+        let mut parts = vec![if handle.is_empty() || handle == who {
+            who
+        } else {
+            format!("{who} (@{handle})")
+        }];
+        let d = suno::date(&text(&c["when"]));
+        if !d.is_empty() {
+            parts.push(d);
+        }
+        if let Some(at) = c["at"].as_f64().filter(|a| *a >= 0.0) {
+            let s = at as u64;
+            parts.push(format!("at {}:{:02} in the song", s / 60, s % 60));
+        }
+        match c["likes"].as_i64().unwrap_or(0) {
+            0 => {}
+            1 => parts.push("1 like".into()),
+            n => parts.push(format!("{n} likes")),
+        }
+        parts.join(", ")
+    };
+    let all = found.as_array().cloned().unwrap_or_default();
+    if all.is_empty() {
+        return "No comments yet.".into();
+    }
+    let mut out = vec![format!(
+        "{} comments, most liked first.{}",
+        all.len(),
+        if more {
+            " suno.com has more than these."
+        } else {
+            ""
+        }
+    )];
+    for c in &all {
+        out.push(String::new());
+        out.push(format!("{}:", head(c)));
+        out.push(text(&c["text"]));
+        for r in c["replies"].as_array().into_iter().flatten() {
+            out.push(format!("    Reply from {}: {}", head(r), text(&r["text"])));
+        }
+        match c["more_replies"].as_i64().unwrap_or(0) {
+            0 => {}
+            1 => out.push("    1 more reply, on suno.com.".into()),
+            n => out.push(format!("    {n} more replies, on suno.com.")),
+        }
+    }
+    out.join("\n")
 }
 
 /// How many times a Discover page is scrolled at first: a creator's songs
@@ -3647,6 +3996,12 @@ fn probe_website(hwnd: HWND, app: &mut App) {
                 Task::ListTrash
             }
             "trash-song" => Task::TrashSong { id: id.clone() },
+            "notifications" => Task::Notifications,
+            // Reads only: nothing is posted.
+            "comments" => Task::Comments {
+                id: id.clone(),
+                more: 2,
+            },
             "restore-song" => Task::RestoreSong {
                 id: id.clone(),
                 title: old.clone(),
@@ -4438,6 +4793,15 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
         let name = format!("{} (playlist)", suno::title_of(&song));
         return open_discovered(hwnd, app, View::Web(format!("/playlist/{}", song.id), name));
     }
+    if song.status == "album" {
+        let name = format!("{} (album)", suno::title_of(&song));
+        return open_discovered(hwnd, app, View::Web(format!("/album/{}", song.id), name));
+    }
+    if song.status == "genre" {
+        let name = format!("{} (genre)", suno::title_of(&song));
+        let path = format!("/genre/{}", percent(&song.id.to_lowercase()));
+        return open_discovered(hwnd, app, View::Web(path, name));
+    }
     if !playable(app, &song) || !app.signed_in {
         return open_page(hwnd, app, &song, true);
     }
@@ -4994,6 +5358,9 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_CREATOR, creator);
     enable(IDM_FOLLOW, creator && signed);
     enable(IDM_UNFOLLOW, creator && signed);
+    let a_song = song.is_some_and(|s| !not_a_song(s)) && !in_trash;
+    enable(IDM_COMMENTS, a_song);
+    enable(IDM_WRITE_COMMENT, a_song && signed);
     enable(
         IDM_MORE,
         matches!(&app.view, View::Web(p, _) if web_base(p) != "following"),
@@ -5055,6 +5422,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     }
     enable(IDM_CREDITS, signed);
     enable(IDM_MORE_CREDITS, signed);
+    enable(IDM_NOTIFICATIONS, signed);
     enable(IDM_REFRESH, signed);
     enable(IDM_FIND, signed);
     enable(IDM_CREATE, signed);
@@ -5126,6 +5494,12 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
     let down = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
     if down(VK_CONTROL) && down(VK_SHIFT) && !down(VK_MENU) && key == u16::from(b'F') {
         return Some(IDM_FIND_ALL);
+    }
+    if down(VK_CONTROL) && down(VK_SHIFT) && !down(VK_MENU) && key == u16::from(b'C') {
+        return Some(IDM_COMMENTS);
+    }
+    if down(VK_CONTROL) && down(VK_SHIFT) && !down(VK_MENU) && key == u16::from(b'N') {
+        return Some(IDM_NOTIFICATIONS);
     }
     if down(VK_MENU) || down(VK_SHIFT) {
         return None;
@@ -5352,6 +5726,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn notifications_read_as_sentences() {
+        let none = serde_json::json!({ "items": [], "lines": ["No notifications here yet"] });
+        assert_eq!(
+            notifications_text(&none),
+            (0, "No notifications here yet.".into())
+        );
+        let some = serde_json::json!({ "items": [
+            { "kind": "followed_you", "who": "Ana", "others": 3 },
+            { "kind": "liked_your_content", "who": "Bo", "what": "Rain" },
+        ], "lines": [] });
+        let (n, text) = notifications_text(&some);
+        assert_eq!(n, 2);
+        assert!(text.contains("Ana and 2 others followed you."), "{text}");
+        assert!(text.contains("Bo liked \"Rain\"."), "{text}");
+    }
+
+    #[test]
+    fn comments_read_with_replies() {
+        let found = serde_json::json!([{ "who": "Ana", "handle": "ana", "text": "Lovely", "likes": 2, "at": 65.0,
+            "replies": [{ "who": "Bo", "handle": "bo", "text": "Yes", "likes": 0, "at": -1 }], "more_replies": 1 }]);
+        let text = comments_text(&found, true);
+        assert!(text.contains("suno.com has more"), "{text}");
+        assert!(
+            text.contains("Ana (@ana), at 1:05 in the song, 2 likes:\nLovely"),
+            "{text}"
+        );
+        assert!(text.contains("Reply from Bo (@bo): Yes"), "{text}");
+        assert!(text.contains("1 more reply"), "{text}");
+    }
+
+    #[test]
     fn searches_go_into_the_address_safely() {
         assert_eq!(percent("jazz piano"), "jazz%20piano");
         assert_eq!(percent("a&b/c?\"#"), "a%26b%2Fc%3F%22%23");
@@ -5509,6 +5914,7 @@ mod tests {
             ("IDM_CREATOR", IDM_CREATOR),
             ("IDM_FOLLOW", IDM_FOLLOW),
             ("IDM_FIND_ALL", IDM_FIND_ALL),
+            ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

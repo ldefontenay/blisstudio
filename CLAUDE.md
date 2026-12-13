@@ -128,6 +128,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   untested; More songs (IDM_MORE, Ctrl+M) rereads a page with more scroll rounds (`web_more`).
   Probe `stems-credit` shows the question. SendKeys' AppActivate moves focus to the tree: in
   key-driving scripts, activate once, then send keys alone.
+- Then (log entry 21, `test-milestone-11.txt`): comments read from a song's page (Ctrl+Shift+C,
+  `Task::Comments`; WATCH hears `/api/gen/<id>/comments`; signed in, the page shows 5 and a "Show
+  more" button) into a `message::report` window; Write a comment (`Task::PostComment`) is
+  untested. Search reads albums and genres too (status "album", "genre"; tree branches; Enter
+  opens `/album/<id>` or `/genre/<name>`). Notifications (Ctrl+Shift+N, Account menu,
+  `Task::Notifications`, `/a/api/notification/v3`): none seen yet, so items are read loosely and
+  the page's lines are kept. Probe kinds `act:comments:<id>:<name>`, `act:notifications:x:x:`.
+  Phase 6's self-update and release workflow wait on GitHub (entry 21, Q1).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

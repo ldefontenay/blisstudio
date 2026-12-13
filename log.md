@@ -2,6 +2,78 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 21 — Comments, albums and genres, notifications (2026-12-13)
+
+You had to go before finishing the tests, so I carried on with the plan from entry 20 as far as I
+could without you. Everything here is on the `phase-2` branch. The test is
+`test-milestone-11.txt`. `test-milestone-10.txt` is still open, so finish that one first if you
+can. No credits were spent: still 54 of the 200 song credits.
+
+### Comments (entry 20, Q2)
+
+I went ahead with what I proposed, as you had not answered yet. If you would rather have them in
+the main list, say so in Q2 of entry 20.
+
+- **Song, Comments on this song, Read the comments**, or **Ctrl+Shift+C**, reads the song's
+  comments from its page on suno.com and shows them in a window to read with the arrows. Escape
+  closes it. Most liked come first. For each one you hear who wrote it, when, where in the song
+  (if they marked a time), and how many likes. Then come their words, then the replies under it.
+  It reads up to about a hundred. If suno.com has more, the window says so.
+- **Write a comment**, in the same submenu, asks for your words, up to 500 characters. Then it
+  asks again before posting, because anyone can read a comment and the creator is told. If posting
+  fails, your words are kept for next time. **Untested**: I would not post to a real person from my
+  tests, so please try it (test step 4).
+- Reading works on any song, yours or anyone's. Tried on a public song: 60 comments, with their
+  replies.
+
+### Albums and genres in Find on suno.com
+
+suno.com's search also finds albums and genres. They now come after the playlists, such as "JAZZ,
+album, by K:AI, 10 songs, 44 minutes" and "Anime Piano, genre". Each has its own branch in the
+tree under the search, and Ctrl+Down reaches them too. Enter on an album lists its songs. Enter
+on a genre lists suno.com's page for that genre. Backspace comes back.
+
+Tried with "jazz piano": 18 songs, 10 creators, 25 playlists, 20 albums and 25 genres. I tried
+reading an album's page and a genre's page, but not pressing Enter on them in the list, so that is
+in the test.
+
+Hooks, suno.com's short videos, each hold a song. They already show in the list as that song.
+
+### Notifications
+
+**Account, Notifications**, or **Ctrl+Shift+N**, reads your notifications from suno.com, such as
+who followed you or liked a song. They show in a window, like the comments. Your account has none
+at the moment, so I have only seen "No notifications here yet." I cannot yet see what a real one
+looks like. The window gives each one as a sentence, such as "Ana liked "Rain", 2 days ago", and
+under that the page's own words for them, in case my sentences are wrong. When you have some,
+please tell me how it reads (test step 8).
+
+### Next: phase 6, account and polish
+
+The rest of phase 6 needs you:
+
+- **Self-update** would check GitHub for a newer release, as VidFetch does. That needs the
+  repository on GitHub (Q1).
+- **The release workflow** builds the exe on GitHub when a version is tagged, as VidFetch's does.
+  That needs GitHub too.
+- Credits and plan, and Get more credits, are already done.
+
+So I stopped here. Phase 7 is Visuals, which spends Visuals credits, and phase 8 is the guide,
+which grows with each phase.
+
+### Questions
+
+Q1. Shall I put BlisStudio on GitHub now, public like VidFetch, so that self-update and the
+release workflow can be built? I would check that nothing private is in it first, and I would ask
+again before pushing. Or should it wait until phase 2 is merged into main?
+
+ANSWER:
+
+Q2. Comments are in a window you read, and writing one goes through two small questions. Would you
+rather write in the same window as you read, with a Post button?
+
+ANSWER:
+
 ## Entry 20 — Your answers: going back, jumping between kinds, stems, Unfollow (2026-12-13)
 
 Thank you for the answers to entry 19 and `test-milestone-9.txt`. Everything here is on the

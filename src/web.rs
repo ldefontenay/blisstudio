@@ -120,13 +120,22 @@ const WATCH: &str = r#"
   // without waiting for its rows to show (log entry 12, Q1). Nothing is
   // asked of Suno that the page does not ask itself, and its sign-in stays
   // in the page.
-  const heard = { clips: new Map(), end: false, replies: 0, playlists: null, feeds: [] };
+  const heard = { clips: new Map(), end: false, replies: 0, playlists: null, feeds: [], comments: [], posted: null, notes: [] };
   const pageFetch = window.fetch;
-  window.fetch = function (input) {
+  window.fetch = function (input, init) {
     const p = pageFetch.apply(this, arguments);
     try {
       const url = typeof input === 'string' ? input : (input && input.url) || '';
-      if (/\/api\/clips\/trashed/.test(url)) {
+      const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      if (/\/api\/gen\/[^/?]+\/comments/.test(url)) {
+        // A song's comments, 20 at a time as the page scrolls; and the
+        // page's own reply when a comment is posted.
+        if (method === 'GET') p.then(r => r.clone().json()).then(j => { if (j) heard.comments.push(j); }).catch(() => {});
+        else if (method === 'POST') p.then(r => { heard.posted = r.status; }).catch(() => { heard.posted = 0; });
+      } else if (/\/api\/notification\/v\d+(\?|$)/.test(url) && method === 'GET') {
+        // The user's notifications, as the notifications page is sent them.
+        p.then(r => r.clone().json()).then(j => { if (j) heard.notes.push(j); }).catch(() => {});
+      } else if (/\/api\/clips\/trashed/.test(url)) {
         p.then(r => r.clone().json()).then(j => {
           for (const c of (j && j.clips) || []) if (c && c.id) heard.clips.set(c.id, c);
           // Its total is not to be trusted (it said 0 for 62); a reply with
@@ -480,7 +489,7 @@ const WATCH: &str = r#"
       // Explore, a creator's songs as they scroll in) and from its rows,
       // for the pages built on the server (For you, playlists, creators).
       const read = feeds => {
-        const songs = new Map(), creators = new Map(), lists = new Map();
+        const songs = new Map(), creators = new Map(), lists = new Map(), albums = new Map(), genres = new Map();
         const num = v => (typeof v === 'number' ? v : 0);
         const tidy = s => String(s || '').replace(/\s+/g, ' ').trim();
         const song = (c, section) => {
@@ -514,6 +523,19 @@ const WATCH: &str = r#"
                 creator: tidy(c.playlist_user_display_name), count: num(c.playlist_song_count) });
             return;
           }
+          // Albums and genres, from search (log entry 21). A hook, a
+          // short video, holds its song, which is read as a song.
+          if (v.content_type === 'album' && c && c.id) {
+            if (!albums.has(c.id))
+              albums.set(c.id, { kind: 'album', id: c.id, title: tidy(c.name), handle: c.user_handle || '',
+                creator: tidy(c.user_display_name), count: num(c.song_count), seconds: num(c.total_duration_seconds) });
+            return;
+          }
+          if (v.content_type === 'genre' && c && c.genre) {
+            const key = String(c.genre).toLowerCase();
+            if (!genres.has(key)) genres.set(key, { kind: 'genre', id: c.genre, title: tidy(c.genre) });
+            return;
+          }
           if (v.entity_type === 'song_schema') return song(v, section);
           for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, section);
         };
@@ -544,7 +566,7 @@ const WATCH: &str = r#"
           const title = tidy(a.textContent).replace(/^See all /, '');
           if (id && title && !lists.has(id)) lists.set(id, { kind: 'playlist', id, title, handle: '', creator: '', count: 0 });
         }
-        return out.concat([...creators.values()], [...lists.values()]);
+        return out.concat([...creators.values()], [...lists.values()], [...albums.values()], [...genres.values()]);
       };
       const scrollDown = () => {
         window.scrollTo(0, document.body.scrollHeight);
@@ -600,6 +622,149 @@ const WATCH: &str = r#"
         await wait(300);
         return done(true, '', read(heard.feeds));
       };
+      // A song's comments, as its page is sent them, most liked first: the
+      // list is scrolled for more, `more` times (log entry 21).
+      const comments = async t => {
+        const replies = () => heard.comments.length;
+        await until(() => replies() || /no comments/i.test(document.body.innerText), 15000);
+        for (let i = 0; i < (t.more || 0); i++) {
+          const n = replies();
+          const last = heard.comments[n - 1];
+          if (last && !last.next_cursor) break;
+          // The rows come a moment after the reply; scrolling before them
+          // brings nothing.
+          await wait(800);
+          // The last comment's row brought into view, as for the trash:
+          // the page asks for more when its end is seen.
+          const toEnd = () => {
+            const rows = [...document.querySelectorAll('button[aria-label="Like comment"]')];
+            const last = rows[rows.length - 1];
+            if (!last) return scrollDown();
+            last.scrollIntoView({ block: 'end' });
+            // Its own scrolling box, whatever its style: moved a screenful.
+            for (let e = last.parentElement; e && e !== document.body; e = e.parentElement) {
+              if (e.scrollHeight > e.clientHeight + 20) {
+                e.scrollTop += e.clientHeight;
+                e.dispatchEvent(new Event('scroll'));
+              }
+            }
+            last.dispatchEvent(new WheelEvent('wheel', { deltaY: 600, bubbles: true }));
+            scrollDown();
+          };
+          // The list shows a few rows at a time, so its end is reached a
+          // screenful at a time.
+          let came = false;
+          // Signed in, the page shows five, then a "Show more" button,
+          // which only shows more; pressing it is reading, not changing.
+          const showMore = () => buttons().find(b => b.offsetParent !== null && /^show more( comments)?$/i.test(text(b)));
+          for (let k = 0; k < 25 && !came; k++) {
+            const b = showMore();
+            if (b) press(b); else toEnd();
+            came = await until(() => replies() > n, 600);
+          }
+          step('comments: replies ' + replies());
+          if (!came) break;
+        }
+        const seen = new Set(), items = [];
+        const one = c => ({
+          who: c.user_display_name || c.user_handle || '', handle: c.user_handle || '',
+          text: c.content || '', when: c.created_at || '', likes: typeof c.num_likes === 'number' ? c.num_likes : 0,
+          at: typeof c.track_timestamp === 'number' ? c.track_timestamp : -1,
+        });
+        for (const j of heard.comments) {
+          for (const c of (j && j.results) || []) {
+            if (!c || !c.id || seen.has(c.id)) continue;
+            seen.add(c.id);
+            const x = one(c);
+            x.replies = ((c.replies) || []).map(one);
+            x.more_replies = Math.max(0, (c.num_replies || 0) - x.replies.length);
+            items.push(x);
+          }
+        }
+        if (!items.length && !replies()) return done(false, loggedOut() ? 'signed-out' : 'no-item');
+        const last = heard.comments[heard.comments.length - 1];
+        return done(true, last && last.next_cursor ? 'more' : '', items);
+      };
+      // The user's notifications, read from the page's own reply, with the
+      // page's own words for each kept beside them. No notification has
+      // been seen yet (log entry 21), so each one's fields are looked for
+      // wherever they are, and its keys are logged for the next round.
+      const notifications = async t => {
+        await until(() => heard.notes.length || /no notifications/i.test(document.body.innerText), 15000);
+        await wait(1500);
+        for (let i = 0; i < (t.more || 0); i++) {
+          const n = heard.notes.length;
+          scrollDown();
+          if (!await until(() => heard.notes.length > n, 2500)) break;
+        }
+        const find = (v, keys, depth) => {
+          if (!v || typeof v !== 'object' || depth > 4) return '';
+          for (const k of keys) if (typeof v[k] === 'string' && v[k].trim()) return v[k].trim();
+          for (const x of Object.values(v)) {
+            const r = find(x, keys, depth + 1);
+            if (r) return r;
+          }
+          return '';
+        };
+        const items = [];
+        for (const j of heard.notes) {
+          for (const n of (j && (j.notifications || j.results)) || []) {
+            if (!n || typeof n !== 'object') continue;
+            if (!items.length) step('notification keys: ' + Object.keys(n).join(' '));
+            items.push({
+              kind: find(n, ['notification_type', 'type', 'activity_type', 'kind'], 0),
+              who: find(n, ['user_display_name', 'display_name', 'actor_display_name', 'user_handle', 'handle'], 0),
+              what: find(n, ['clip_title', 'content_title', 'title', 'name'], 0),
+              text: find(n, ['content', 'comment', 'message', 'body'], 0),
+              when: find(n, ['created_at', 'notified_at', 'updated_at'], 0),
+              others: typeof n.total_users === 'number' ? n.total_users : (typeof n.count === 'number' ? n.count : 0),
+            });
+          }
+        }
+        // The page's own words, a line each, as a fallback for anything
+        // the reply did not explain.
+        const head = [...document.querySelectorAll('h1, h2')].find(h => /^notifications$/i.test(text(h)));
+        let lines = [];
+        if (head) {
+          let box = head.parentElement;
+          while (box && box.parentElement && box.innerText.trim() === head.innerText.trim()) box = box.parentElement;
+          lines = (box ? box.innerText : '').split('\n').map(s => s.trim())
+            .filter(s => s && !/^(notifications|notification settings)$/i.test(s));
+        }
+        if (!items.length && !heard.notes.length && !lines.length)
+          return done(false, loggedOut() ? 'signed-out' : 'no-item');
+        return done(true, '', { items, lines: lines.slice(0, 400) });
+      };
+      // Posts a comment, as the user typed it, in the page's own comment
+      // box, and presses its button. The page's own reply says whether it
+      // was taken. Untested: posting reaches a real person.
+      const postComment = async t => {
+        if (loggedOut()) return done(false, 'signed-out');
+        const box = await until(() => [...document.querySelectorAll('textarea')].find(e => e.getAttribute('role') === 'combobox' && e.offsetParent !== null), 15000);
+        if (!box) return done(false, 'no-item');
+        box.focus();
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        set.call(box, t.text);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        await wait(400);
+        // Its button: the nearest one after the box that names posting.
+        let send = null;
+        for (let r = box.parentElement, i = 0; r && i < 6 && !send; r = r.parentElement, i++) {
+          send = [...r.querySelectorAll('button, [role=button]')]
+            .filter(b => b.offsetParent !== null && !b.disabled)
+            .find(b => /^(post|send|submit|comment|reply)\b/i.test((label(b) || text(b)).trim()) && !/^comment\s*\d/i.test(text(b)));
+        }
+        if (!send) {
+          step('post: buttons near the box: ' + [...(box.closest('form') || box.parentElement.parentElement || document.body).querySelectorAll('button')].map(b => label(b) || text(b)).join(' | '));
+          return done(false, 'no-item');
+        }
+        heard.posted = null;
+        step('pressing ' + (label(send) || text(send)));
+        press(send);
+        const ok = await until(() => heard.posted !== null || [...document.querySelectorAll('*')].some(e => !e.children.length && text(e) === t.text.trim() && e !== box), 10000);
+        if (heard.posted !== null && (heard.posted < 200 || heard.posted >= 300)) return done(false, 'refused:' + heard.posted);
+        return done(!!ok, ok ? '' : 'unconfirmed');
+      };
       // Follows, or unfollows, the creator whose page this is: the first
       // Follow button shown, in their page's heading. Unfollowing may ask
       // first, in a menu or a question, whose Unfollow is pressed.
@@ -628,6 +793,9 @@ const WATCH: &str = r#"
       try {
         await until(() => document.readyState === 'complete', 15000);
         if (t.kind === 'browse') return await browse(t);
+        if (t.kind === 'comments') return await comments(t);
+        if (t.kind === 'notifications') return await notifications(t);
+        if (t.kind === 'post-comment') return await postComment(t);
         if (t.kind === 'follow') return await follow(t);
         // The trash page: what is in it, or one song put back.
         if (t.kind === 'list-trash' || t.kind === 'restore-song' || t.kind === 'purge') return await trash(t);
@@ -819,6 +987,19 @@ pub enum Task {
         /// False to unfollow.
         on: bool,
     },
+    /// A song's comments, read from its page, with the list scrolled for
+    /// more `more` times.
+    Comments {
+        id: String,
+        more: u32,
+    },
+    /// Posts a comment on a song, as the user typed it.
+    PostComment {
+        id: String,
+        text: String,
+    },
+    /// The user's notifications, read from suno.com's notifications page.
+    Notifications,
     /// Deletes a song, or a playlist, in the trash for good.
     Purge {
         id: String,
@@ -837,8 +1018,11 @@ impl Task {
             | Task::TrashSong { id }
             | Task::RestoreSong { id, .. }
             | Task::RecoverPlaylist { id }
-            | Task::Purge { id, .. } => id,
+            | Task::Purge { id, .. }
+            | Task::Comments { id, .. }
+            | Task::PostComment { id, .. } => id,
             Task::ListTrash => "trash",
+            Task::Notifications => "notifications",
             Task::Browse { .. } => "browse",
             Task::Follow { handle, .. } => handle,
         }
@@ -851,7 +1035,11 @@ impl Task {
                 format!("https://suno.com/create?wid={id}")
             }
             Task::TrashSong { id } => format!("https://suno.com/song/{id}"),
+            Task::Comments { id, .. } | Task::PostComment { id, .. } => {
+                format!("https://suno.com/song/{id}?show_comments=true")
+            }
             Task::Browse { path, .. } => format!("https://suno.com{path}"),
+            Task::Notifications => "https://suno.com/notifications".into(),
             Task::Follow { handle, .. } => format!("https://suno.com/@{handle}"),
             Task::ListTrash | Task::RestoreSong { .. } | Task::Purge { .. } => {
                 "https://suno.com/me/trash".into()
@@ -890,6 +1078,11 @@ impl Task {
                 more, following, ..
             } => serde_json::json!({ "kind": "browse", "more": more, "following": following }),
             Task::Follow { on, .. } => serde_json::json!({ "kind": "follow", "on": on }),
+            Task::Comments { more, .. } => serde_json::json!({ "kind": "comments", "more": more }),
+            Task::Notifications => serde_json::json!({ "kind": "notifications", "more": 3 }),
+            Task::PostComment { text, .. } => {
+                serde_json::json!({ "kind": "post-comment", "text": text })
+            }
         };
         format!("window.__blisstudio && window.__blisstudio.act({spec})")
     }

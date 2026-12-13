@@ -195,6 +195,9 @@ END
 #define IDM_BACK            2078
 #define IDM_UNFOLLOW        2079
 #define IDM_MORE            2080
+#define IDM_COMMENTS        2081
+#define IDM_WRITE_COMMENT   2082
+#define IDM_NOTIFICATIONS   2083
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -269,6 +272,11 @@ BEGIN
         MENUITEM "Follow th&is creator", IDM_FOLLOW
         MENUITEM "U&nfollow this creator", IDM_UNFOLLOW
         MENUITEM "&Like\tCtrl+L", IDM_LIKE
+        POPUP "Comments on this son&g"
+        BEGIN
+            MENUITEM "&Read the comments...\tCtrl+Shift+C", IDM_COMMENTS
+            MENUITEM "&Write a comment...", IDM_WRITE_COMMENT
+        END
         MENUITEM "Make p&ublic...", IDM_SONG_PUBLIC
         MENUITEM SEPARATOR
         POPUP "&Add to playlist"
@@ -318,6 +326,7 @@ BEGIN
     POPUP "&Account"
     BEGIN
         MENUITEM "&Credits and plan\tCtrl+I", IDM_CREDITS
+        MENUITEM "&Notifications...\tCtrl+Shift+N", IDM_NOTIFICATIONS
         MENUITEM "&Get more credits on suno.com", IDM_MORE_CREDITS
     END
 

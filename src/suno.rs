@@ -807,6 +807,20 @@ impl Song {
                 }
                 Some(parts.join(", "))
             }
+            "album" => {
+                let mut parts = vec![title, "album".to_string()];
+                if !self.creator.is_empty() {
+                    parts.push(format!("by {}", self.creator));
+                }
+                if self.like_count > 0 {
+                    parts.push(plural(self.like_count, "song"));
+                }
+                if self.duration > 0.0 {
+                    parts.push(minutes(self.duration));
+                }
+                Some(parts.join(", "))
+            }
+            "genre" => Some(format!("{title}, genre")),
             "public-playlist" => {
                 let mut parts = vec![title, "playlist".to_string()];
                 if !self.creator.is_empty() {
