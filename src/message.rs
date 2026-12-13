@@ -332,3 +332,79 @@ unsafe extern "system" fn ask_proc(
         _ => 0,
     }
 }
+
+const IDD_CHOOSE: u16 = 103;
+const IDC_ASK_OTHER: i32 = 1021;
+
+struct Choice {
+    body: Vec<u16>,
+    first: Vec<u16>,
+    second: Vec<u16>,
+    no: Vec<u16>,
+}
+
+/// A question with two ways to go ahead, and `no`, which comes first and is
+/// the default: 1 for `first`, 2 for `second`, 0 for `no` or Escape.
+pub fn choose(owner: HWND, text: &str, first: &str, second: &str, no: &str) -> u8 {
+    unsafe {
+        let _ = MessageBeep(MB_ICONQUESTION);
+    }
+    let c = Choice {
+        body: wide(&text.replace("\r\n", "\n").replace('\n', "\r\n")),
+        first: wide(first),
+        second: wide(second),
+        no: wide(no),
+    };
+    unsafe {
+        let Ok(instance) = GetModuleHandleW(None) else {
+            return 0;
+        };
+        match DialogBoxParamW(
+            Some(instance.into()),
+            PCWSTR(IDD_CHOOSE as usize as *const u16),
+            Some(owner),
+            Some(choose_proc),
+            LPARAM(&c as *const Choice as isize),
+        ) {
+            1 => 1,
+            2 => 2,
+            _ => 0,
+        }
+    }
+}
+
+unsafe extern "system" fn choose_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
+    match message {
+        WM_INITDIALOG => {
+            let c = &*(lparam.0 as *const Choice);
+            let _ = SetDlgItemTextW(hwnd, IDC_ASK_TEXT, PCWSTR(c.body.as_ptr()));
+            let _ = SetDlgItemTextW(hwnd, IDOK.0, PCWSTR(c.first.as_ptr()));
+            let _ = SetDlgItemTextW(hwnd, IDC_ASK_OTHER, PCWSTR(c.second.as_ptr()));
+            let _ = SetDlgItemTextW(hwnd, IDCANCEL.0, PCWSTR(c.no.as_ptr()));
+            SendMessageW(hwnd, DM_SETDEFID, Some(WPARAM(IDCANCEL.0 as usize)), None);
+            focus_text_at_start(hwnd, IDC_ASK_TEXT);
+            0
+        }
+        WM_COMMAND => {
+            let id = (wparam.0 & 0xFFFF) as i32;
+            // Only a real press of a button that goes ahead counts: Enter
+            // in the question box arrives as IDOK.
+            let pressed =
+                |b: i32| GetDlgItem(Some(hwnd), b).is_ok_and(|w| w.0 as isize == lparam.0);
+            let answer = match id {
+                i if i == IDOK.0 && pressed(IDOK.0) => 1,
+                IDC_ASK_OTHER if pressed(IDC_ASK_OTHER) => 2,
+                i if i == IDOK.0 || i == IDCANCEL.0 => 0,
+                _ => return 0,
+            };
+            let _ = EndDialog(hwnd, answer);
+            1
+        }
+        _ => 0,
+    }
+}

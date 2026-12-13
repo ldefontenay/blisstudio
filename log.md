@@ -2,6 +2,83 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 20 — Your answers: going back, jumping between kinds, stems, Unfollow (2026-12-13)
+
+Thank you for the answers to entry 19 and `test-milestone-9.txt`. Everything here is on the
+`phase-2` branch. The test is `test-milestone-10.txt`. No credits were spent this time: still 54
+of the 200 song credits.
+
+### Going back, like a folder (your test, step 4)
+
+- **Backspace in the list** goes back to the list you came from, on the row you left. For
+  example: Explore, then Enter on a playlist, then Backspace takes you back to Explore, on that
+  playlist. It works however you got there: Enter on a creator or a playlist, Songs by this
+  creator, Find on suno.com. Lists already read come back at once.
+- **Escape** goes back the same way. When there is nowhere to go back to, it does nothing.
+- **With nowhere to go back to, Backspace goes up to the Show tree**, on the list you were in,
+  and says so. That is the "up a level" for lists chosen in the tree, such as a playlist of yours.
+- Choosing a list in the tree starts afresh, with nothing to go back to.
+- View, Back to the list before, does the same as Backspace.
+
+I tried it against suno.com with a copy of BlisStudio's browser (deleted afterwards): Explore,
+Ctrl+Down to its playlists, Enter on "Best of Rap", Backspace, and I was back on "Best of Rap" in
+Explore.
+
+### Jumping between kinds (Q1: "Maybe use ctrl+up and down arrow?")
+
+Done as you suggested. In a Discover list holding more than one kind, Ctrl+Down goes to the first
+of the next kind, such as from the songs to the first playlist, and says "Playlists: 36
+playlists." Ctrl+Up goes back to the first of this kind, then to the first of the kind before. At
+either end it says so, such as "These songs come first."
+
+One thing gives way: in such a list, Ctrl and an arrow no longer move without choosing. Shift and
+the arrows still choose several, and everywhere else Ctrl and the arrows work as before.
+
+### Stems: asked which way (Q3: "I'd rather be asked")
+
+When a song's stems would need download credits, the question now has three answers:
+
+- "Not now", which comes first and is what Enter gives;
+- "Download the song, 1 credit": the song goes into your download folder, and its stems then come
+  free;
+- "Stems alone, N credits": a download credit for each stem.
+
+The question says that these are download credits, not song credits, and how many you have.
+
+### Discover: Unfollow and more songs (Q2: "That order is right")
+
+- **Unfollow this creator**, in the Song menu (Alt+S, then N), next to Follow. If suno.com asks
+  first, BlisStudio answers Unfollow. **Untested**, as it would change who you follow; please try
+  it in the test.
+- **More songs from this page**, in the View menu, or **Ctrl+M**: a creator's page first brings
+  about a hundred of their songs. Ctrl+M reads the page again, further down, and says how many
+  more came, such as "35 more". The row you were on stays chosen. Tried on Suno's own page: 40
+  songs, then 75.
+
+### Found along the way
+
+While testing I thought that switching to another window and back moved focus to the Show tree.
+It was my test script, not BlisStudio, so nothing changed.
+
+### Next
+
+Comments, then albums, genre and style pages and hooks, then notifications. Then phase 6.
+
+### Questions
+
+Q1. Is Backspace going up to the Show tree, when there is nowhere to go back to, what you
+expected?
+
+ANSWER:
+
+Q2. Comments next. My plan: **Song, Comments...** opens a window with the song's comments, one a
+line, such as "Ana: love the bass line, 2 days ago, 3 likes", read from suno.com's page, and a
+box to write your own, with a Post button. Reading costs nothing. Posting reaches a real person,
+so I would not post from my tests: you would try it. Does that suit you, or would you like the
+comments in the main list instead, like songs?
+
+ANSWER:
+
 ## Entry 19 — Your answers: the tree, restoring, others' songs and stems (2026-12-13)
 
 Thank you for the answers to entry 18 and `test-milestone-8.txt`. Everything here is on the
@@ -80,16 +157,16 @@ Then phase 6, account and polish.
 Q1. Is fetching on Enter or Tab right? Would either of the further ideas above help, or something
 else?
 
-ANSWER:
+ANSWER: Fetching on enter and tab is right. Also implement: "- a key in the list that jumps to the next kind, such as from the last song to the first creator;" Maybe use ctrl+up and down arrow?
 
 Q2. Is that order right for the rest of Discover? Is there anything on suno.com you miss most?
 
-ANSWER:
+ANSWER: That order is right.
 
 Q3. Downloading the song to free its stems costs one credit and also gives you the song. Is that
 the right offer, or would you rather be asked each time which way?
 
-ANSWER:
+ANSWER: I'd rather be asked, because there is a difference between download credits and song credits.
 
 ## Entry 18 — Your answers, stems in a folder, and Discover (2026-12-05)
 

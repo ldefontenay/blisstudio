@@ -56,6 +56,7 @@ END
 #define IDD_MAIN            100
 #define IDD_MESSAGE         101
 #define IDD_ASK             102
+#define IDD_CHOOSE          103
 #define IDD_NAME            106
 #define IDD_PLAY            110
 #define IDD_CREATE          120
@@ -76,6 +77,7 @@ END
 #define IDC_MESSAGE_LABEL   1018
 #define IDC_MESSAGE_COPY    1019
 #define IDC_ASK_TEXT        1020
+#define IDC_ASK_OTHER       1021
 #define IDC_L_WHERE         1060
 #define IDC_L_PLAY          1061
 #define IDC_L_BACK          1062
@@ -190,6 +192,9 @@ END
 #define IDM_CREATOR         2075
 #define IDM_FOLLOW          2076
 #define IDM_FIND_ALL        2077
+#define IDM_BACK            2078
+#define IDM_UNFOLLOW        2079
+#define IDM_MORE            2080
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -262,6 +267,7 @@ BEGIN
         MENUITEM "As&k Suno about this song...", IDM_ASK
         MENUITEM "Songs b&y this creator", IDM_CREATOR
         MENUITEM "Follow th&is creator", IDM_FOLLOW
+        MENUITEM "U&nfollow this creator", IDM_UNFOLLOW
         MENUITEM "&Like\tCtrl+L", IDM_LIKE
         MENUITEM "Make p&ublic...", IDM_SONG_PUBLIC
         MENUITEM SEPARATOR
@@ -320,6 +326,8 @@ BEGIN
         MENUITEM "&Find songs...\tCtrl+F", IDM_FIND
         MENUITEM "Find on &suno.com: songs, creators and playlists...\tCtrl+Shift+F", IDM_FIND_ALL
         MENUITEM "&Refresh\tF5", IDM_REFRESH
+        MENUITEM "&More songs from this page\tCtrl+M", IDM_MORE
+        MENUITEM "&Back to the list before\tBackspace", IDM_BACK
     END
 
     POPUP "&Options"
@@ -368,6 +376,21 @@ BEGIN
                ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     PUSHBUTTON "Yes", IDOK, 7, 159, 143, 14, WS_GROUP | WS_TABSTOP
     PUSHBUTTON "No", IDCANCEL, 154, 159, 143, 14, WS_TABSTOP
+END
+
+// A question with two ways to go ahead and a safe answer, which comes
+// first and is the default (log entry 20, Q3).
+IDD_CHOOSE DIALOGEX 0, 0, 304, 180
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Question:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_ASK_TEXT, 7, 19, 290, 134,
+               ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    DEFPUSHBUTTON "No", IDCANCEL, 7, 159, 94, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "One", IDOK, 105, 159, 94, 14, WS_TABSTOP
+    PUSHBUTTON "Two", IDC_ASK_OTHER, 203, 159, 94, 14, WS_TABSTOP
 END
 
 // The Play window: what is playing is in its title. The keys box comes

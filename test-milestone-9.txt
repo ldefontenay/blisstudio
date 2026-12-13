@@ -17,42 +17,42 @@ SECTION 1: THE SHOW TREE
    Discover. Expected: only the items are read. Nothing is fetched and
    nothing else is said. The list stays as it was.
 
-ANSWER:
+ANSWER: Ok
 
 2. Arrow to For you and press Tab. Expected: "Fetching For you from
    suno.com", then "For you: N songs", and you are in the list.
 
-ANSWER:
+ANSWER: Ok
 
 3. Shift+Tab back to the tree, arrow to Explore and press Enter.
    Expected: it is fetched, and you are in its list. Shift+Tab back to the
    tree: Explore now has a branch. Press Right Arrow. Expected: "Songs, N"
    and "Playlists, N" under it.
 
-ANSWER:
+ANSWER: Ok
 
 4. Arrow to Playlists, N and press Enter. Expected: at once, with no
    fetching, only the playlists, and "Explore: N playlists." Is it easier
    to move between playlists this way?
 
-ANSWER:
+ANSWER: Its easier, but I realise that conceptually, I imagine going into a playlist like going into a folder. Intuitively, what would work best is to be able to press backspace or escape while in the playlist to go back to the list of playlists. This would be a good heuristic to implement elsewhere in the app too where there are nested lists.
 
 5. Back in the tree, arrow to For you and press Enter. Expected: at once,
    with no fetching. Then press F5 in the list. Expected: fetched again.
 
-ANSWER:
+ANSWER: Ok
 
 6. Press Ctrl+Shift+F and find something, such as "jazz piano".
    Expected: the results, then, under it in the tree, Songs, Creators and
    Playlists.
 
-ANSWER:
+ANSWER: Ok
 
 7. Choose Creators you follow. Expected: the creators you follow.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: FIXES FROM YOUR LAST TEST
@@ -61,27 +61,27 @@ SECTION 2: FIXES FROM YOUR LAST TEST
    the trash (Alt+S, then S). Expected: each comes back, and is said as it
    does. (Delete them again afterwards if you like.)
 
-ANSWER:
+ANSWER: Ok
 
 9. Choose your "test" playlist in the tree. Go to the song by someone
    else, the last one. Expected: it reads "Title, by" its creator.
    Press Alt+Enter. Expected: its details, with "By".
 
-ANSWER:
+ANSWER: Ok
 
 10. On the same song, open the Song menu (Alt+S). Expected: Follow this
     creator and Songs by this creator are there; Download, Move to trash
     and Get stems are greyed out. Use Songs by this creator. Expected:
     their songs.
 
-ANSWER:
+ANSWER: Ok
 
 11. Back on that song in your playlist, press Ctrl+D. Expected: a message
     saying Download works only on your own songs, and who made this one.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: THE GUIDE
@@ -90,9 +90,9 @@ SECTION 3: THE GUIDE
     (lists kept, and the Songs, Creators and Playlists branches), and the
     download credits for stems. Do they read well?
 
-ANSWER:
+ANSWER: Good for now.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 4: STEMS (OPTIONAL, 10 SONG CREDITS)
@@ -102,12 +102,12 @@ SECTION 4: STEMS (OPTIONAL, 10 SONG CREDITS)
     "Downloading the ... stems", then after some seconds "Saved the ...
     stems ... in the folder ...", with no "too many downloads" error.
 
-ANSWER:
+ANSWER: Ok
 
 14. Open the download folder (File menu). Are the WAV files in the
     "<song> stems" folder? Do they load in your music program?
 
-ANSWER:
+ANSWER: Yes
 
 15. If you like (it spends one download credit): choose a song you have
     never downloaded, whose stems you have made, and use Song, Download
@@ -115,11 +115,11 @@ ANSWER:
     "Download the song too, for 1 credit". If you say yes: the song in
     your download folder, then its stems, free.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: No, very good.

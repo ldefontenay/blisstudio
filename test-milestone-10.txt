@@ -1,0 +1,114 @@
+BlisStudio milestone 10 test: going back, jumping between kinds, Unfollow, more songs
+
+A test of what is new since test-milestone-9.txt. See log entry 20.
+
+SPENDING: nothing here spends credits, unless you choose to in step 12.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: GOING BACK
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In the Show tree, choose Explore and press Enter. In the list, go to
+   one of its playlists and press Enter. Expected: its songs.
+   Press Backspace. Expected: Explore again, at once, on that playlist.
+
+ANSWER:
+
+2. Press Enter on the playlist again, then press Escape. Expected: back
+   to Explore, the same way.
+
+ANSWER:
+
+3. Find something with Ctrl+Shift+F. Press Enter on a creator: their
+   songs. Press Backspace. Expected: the results again, on that creator.
+   Press Backspace again. Expected: Explore, where you were before the
+   search.
+
+ANSWER:
+
+4. Press Backspace once more. Expected: "Explore, in the Show tree", and
+   you are in the tree, on Explore.
+
+ANSWER:
+
+5. Choose one of your own playlists in the tree, Tab to the list, and
+   press Backspace. Expected: up to the tree, on that playlist.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: JUMPING BETWEEN KINDS
+
+6. In your search results (step 3), go to the first song and press
+   Ctrl+Down. Expected: "Creators: N creators", on the first creator.
+   Ctrl+Down again: "Playlists: N playlists". Again: "No more after these
+   playlists."
+
+ANSWER:
+
+7. Press Ctrl+Up. Expected: back to the first creator, then, pressed
+   again, the first song, then "These songs come first."
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: UNFOLLOW AND MORE SONGS
+
+8. Choose Creators you follow. On someone you would not mind
+   unfollowing (you can follow them again), use Song, Unfollow this
+   creator (Alt+S, then N). Expected: "You no longer follow ...".
+   Untested: this is the first time it reaches suno.com.
+
+ANSWER:
+
+9. On the same creator, use Song, Follow this creator, to follow them
+   again, if you like. Expected: "You now follow ...".
+
+ANSWER:
+
+10. Open a creator with many songs (Enter on them). At the end of their
+    songs, press Ctrl+M. Expected: after some seconds, "N more", and the
+    same row still chosen. Down Arrow goes on into the new ones.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: THE STEMS QUESTION
+
+11. Choose a song you have never downloaded whose stems you made, and use
+    Song, Download the stems into a folder (Alt+S, then F). Expected: a
+    question with three buttons: Not now (first), Download the song, 1
+    credit, and Stems alone, N credits. Does it read clearly? Press Not
+    now: nothing is spent.
+
+ANSWER:
+
+12. Only if you want to spend download credits: try one of the other two.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: THE GUIDE
+
+13. Press F1. New: going back, Ctrl+Down and Ctrl+Up, and Ctrl+M under
+    Discover, in the keys table, and the stems question. Do they read
+    well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

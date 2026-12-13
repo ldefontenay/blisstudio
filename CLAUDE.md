@@ -120,6 +120,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   retried on "too many downloads"; downloading the parent frees all its stems (proven), so the
   credit question offers that, and no credit is ever spent on a stem. Probe `browse:following:/@h`
   reads a following list; `tree.txt` in the data folder holds the tree's lines under a probe.
+- Then (log entry 20, `test-milestone-10.txt`): Backspace (IDM_BACK) and Escape in the list go
+  back through `app.back` (pushed by `open_discovered`, cleared by choosing in the tree); with
+  none, Backspace goes up to the tree. Ctrl+Up/Down jump between kinds in mixed Discover lists
+  (`jump_kind`). The stems credit question is `message::choose` (IDD_CHOOSE, three answers,
+  Not now first) and `worker::StemSpend`. Unfollow (IDM_UNFOLLOW, `Task::Follow { on }`) is
+  untested; More songs (IDM_MORE, Ctrl+M) rereads a page with more scroll rounds (`web_more`).
+  Probe `stems-credit` shows the question. SendKeys' AppActivate moves focus to the tree: in
+  key-driving scripts, activate once, then send keys alone.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

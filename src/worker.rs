@@ -132,7 +132,7 @@ pub enum Command {
         set: crate::stems::Set,
         wav: bool,
         folder: PathBuf,
-        spend: bool,
+        spend: StemSpend,
     },
     /// The song transcribed to a MIDI file, saved in `folder`: 10 song
     /// credits, once.
@@ -942,26 +942,36 @@ async fn stems(
                 format!("Ready: the stems of {name}: {parts}."),
                 Some(Sound::Finished),
             );
-            stem_files(client, sink, set, wav, folder, false).await;
+            stem_files(client, sink, set, wav, folder, StemSpend::Nothing).await;
         }
     }
 }
 
 /// The stems of a song, downloaded into "<name> stems" in `folder`. Any
 /// that needs a download credit is asked about first, for them all.
+/// What the user agreed to spend download credits on, to get a song's
+/// stems (log entry 20, Q3: "I'd rather be asked").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StemSpend {
+    /// Nothing: only stems that are free.
+    Nothing,
+    /// One credit, on the song itself, which makes all its stems free (log
+    /// entry 19: proven). The song is saved like any download.
+    Song,
+    /// A credit for each stem that needs one.
+    Stems,
+}
+
 async fn stem_files(
     client: &Client,
     sink: &Sink,
     set: crate::stems::Set,
     wav: bool,
     folder: PathBuf,
-    spend: bool,
+    spend: StemSpend,
 ) {
     let ext = if wav { "wav" } else { "mp3" };
-    // Yes to spending: one credit, on the song itself, which makes all its
-    // stems free (log entry 19: proven). It is saved like any download. No
-    // credit is ever spent on a stem.
-    if spend {
+    if spend == StemSpend::Song {
         let url = match suno::link(client, &set.parent, true).await {
             Ok(Link::Ready(url)) => url,
             Ok(Link::NeedsCredit(credits)) => {
@@ -995,7 +1005,7 @@ async fn stem_files(
         if i > 0 {
             tokio::time::sleep(STEM_PACE).await;
         }
-        match paced_link(client, &stem.id, false, ext).await {
+        match paced_link(client, &stem.id, spend == StemSpend::Stems, ext).await {
             Ok(Link::Ready(url)) => links.push((stem.clone(), url)),
             Ok(Link::NeedsCredit(c)) => {
                 need += 1;
@@ -1005,10 +1015,19 @@ async fn stem_files(
         }
     }
     if need > 0 {
-        if spend {
+        if spend == StemSpend::Song {
             return sink.say(
                 format!(
                     "{} is downloaded, but Suno still wants a download credit for {need} of its stems, so nothing more was spent. You have {credits} download credits left.",
+                    set.name
+                ),
+                Some(Sound::Refused),
+            );
+        }
+        if spend == StemSpend::Stems {
+            return sink.say(
+                format!(
+                    "Suno would not let the stems of {} be downloaded. You have {credits} download credits left.",
                     set.name
                 ),
                 Some(Sound::Refused),

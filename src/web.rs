@@ -600,24 +600,35 @@ const WATCH: &str = r#"
         await wait(300);
         return done(true, '', read(heard.feeds));
       };
-      // Follows the creator whose page this is: the first Follow button
-      // shown, in their page's heading.
-      const follow = async () => {
+      // Follows, or unfollows, the creator whose page this is: the first
+      // Follow button shown, in their page's heading. Unfollowing may ask
+      // first, in a menu or a question, whose Unfollow is pressed.
+      const follow = async t => {
         if (/^\/sign-in/.test(location.pathname)) return done(false, 'signed-out');
         await until(() => document.querySelector('h1'), 15000);
         const header = () => buttons().filter(b => b.offsetParent !== null).find(b => /^(Follow|Following|Unfollow)$/.test(text(b)));
         const b = await until(header, 10000);
         if (!b) return done(false, loggedOut() ? 'signed-out' : 'no-item');
-        if (text(b) !== 'Follow') return done(false, 'already');
+        const on = t.on !== false;
+        if ((text(b) === 'Follow') !== on) return done(false, 'already');
         b.click();
-        step('pressed Follow');
-        const ok = await until(() => { const x = header(); return x && text(x) !== 'Follow'; }, 8000);
+        step('pressed ' + text(b));
+        let answered = false;
+        const ok = await until(() => {
+          const x = header();
+          if (x && (text(x) === 'Follow') !== on) return true;
+          if (!on && !answered) {
+            const u = buttons().filter(e => e !== x && e.offsetParent !== null).find(e => /^unfollow$/i.test(text(e) || label(e)));
+            if (u) { answered = true; step('pressed Unfollow, asked'); u.click(); }
+          }
+          return false;
+        }, 8000);
         return done(!!ok, ok ? '' : 'unconfirmed');
       };
       try {
         await until(() => document.readyState === 'complete', 15000);
         if (t.kind === 'browse') return await browse(t);
-        if (t.kind === 'follow') return await follow();
+        if (t.kind === 'follow') return await follow(t);
         // The trash page: what is in it, or one song put back.
         if (t.kind === 'list-trash' || t.kind === 'restore-song' || t.kind === 'purge') return await trash(t);
         const workspace = t.kind === 'rename-workspace' || t.kind === 'delete-workspace';
@@ -805,6 +816,8 @@ pub enum Task {
     /// Follows a creator, on their page.
     Follow {
         handle: String,
+        /// False to unfollow.
+        on: bool,
     },
     /// Deletes a song, or a playlist, in the trash for good.
     Purge {
@@ -827,7 +840,7 @@ impl Task {
             | Task::Purge { id, .. } => id,
             Task::ListTrash => "trash",
             Task::Browse { .. } => "browse",
-            Task::Follow { handle } => handle,
+            Task::Follow { handle, .. } => handle,
         }
     }
 
@@ -839,7 +852,7 @@ impl Task {
             }
             Task::TrashSong { id } => format!("https://suno.com/song/{id}"),
             Task::Browse { path, .. } => format!("https://suno.com{path}"),
-            Task::Follow { handle } => format!("https://suno.com/@{handle}"),
+            Task::Follow { handle, .. } => format!("https://suno.com/@{handle}"),
             Task::ListTrash | Task::RestoreSong { .. } | Task::Purge { .. } => {
                 "https://suno.com/me/trash".into()
             }
@@ -876,7 +889,7 @@ impl Task {
             Task::Browse {
                 more, following, ..
             } => serde_json::json!({ "kind": "browse", "more": more, "following": following }),
-            Task::Follow { .. } => serde_json::json!({ "kind": "follow" }),
+            Task::Follow { on, .. } => serde_json::json!({ "kind": "follow", "on": on }),
         };
         format!("window.__blisstudio && window.__blisstudio.act({spec})")
     }
