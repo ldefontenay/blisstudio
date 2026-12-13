@@ -17,13 +17,13 @@ SECTION 1: COMMENTS IN ONE WINDOW
    comments. Read them with the arrows. Press Enter while there.
    Expected: nothing happens.
 
-ANSWER:
+ANSWER: Focus moves to the edit box for posting a comment.
 
 2. Press Tab. Expected: "Your comment, which anyone can read; Enter posts
    it", an empty box. Press Enter with it empty. Expected: "Type your
    comment here first, then press Enter." Press Escape to close.
 
-ANSWER:
+ANSWER: Ok
 
 3. Only if you are happy to post a real comment: on a song by you or a
    friend, press Ctrl+Shift+C, Tab to the box (or Alt+Y), type a few
@@ -31,14 +31,14 @@ ANSWER:
    the window opens again, and your comment is among the others.
    Untested: posting reaches a real person.
 
-ANSWER:
+ANSWER: Posting doesn't generate any errors, but my comment doesn't appear when comments are read again, nor when pressing ctrl+shift+c on the song again.
 
 4. Use Song, Comments on this song, Write a comment, on any song.
    Expected: the same window, with focus in the box. Escape closes it.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: Posting comments doesn't appear to actually post the comment.
 
 
 SECTION 2: MORE FROM THIS PAGE
@@ -48,13 +48,13 @@ SECTION 2: MORE FROM THIS PAGE
    Press Enter. Expected: after some seconds, "N more", and focus on the
    row before it. Down Arrow goes on into the new ones.
 
-ANSWER:
+ANSWER: Ok
 
 6. Choose Creators you follow. Expected: no such row at the end.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: STEMS
@@ -63,9 +63,9 @@ SECTION 3: STEMS
    are free: Song, Download the stems into a folder. Expected: at once,
    "Downloading the N stems of ... This may take a minute or two...".
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 4: NEWER VERSIONS
@@ -74,14 +74,14 @@ SECTION 4: NEWER VERSIONS
    a newer version", then "This is the latest version of BlisStudio",
    as there is no release yet.
 
-ANSWER:
+ANSWER: Ok
 
 9. If you like, visit github.com/ldefontenay/blisstudio. Does the page
    read well?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: THE GUIDE
@@ -89,9 +89,10 @@ SECTION 5: THE GUIDE
 10. Press F1. Changed: Comments (one window), the last row under
     Discover, and a new part, Newer versions. Do they read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: No. I think we can move towards releasing v1, unless there's anything else in the plan worth attending to. Not sure if spending time on the visual stuff is worth-it for v1.
+Maybe do a search to see what pain points with Suno this app isn't yet addressing for blind users and feel free to come up with some ideas of your own. I'm also thinking of doing a review of the code, features and design in a new session.

@@ -37,7 +37,8 @@ use std::time::{Duration, Instant};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    AddScriptToExecuteOnDocumentCreatedCompletedHandler, CoreWebView2EnvironmentOptions,
+    AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+    CallDevToolsProtocolMethodCompletedHandler, CoreWebView2EnvironmentOptions,
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
     ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     WebMessageReceivedEventHandler,
@@ -745,21 +746,36 @@ const WATCH: &str = r#"
         if (loggedOut()) return done(false, 'signed-out');
         const box = await until(() => [...document.querySelectorAll('textarea')].find(e => e.getAttribute('role') === 'combobox' && e.offsetParent !== null), 15000);
         if (!box) return done(false, 'no-item');
+        if (box.maxLength > 0 && t.text.length > box.maxLength) return done(false, 'too-long-comment:' + box.maxLength);
+        // The box has no Post button: Enter, without Shift, posts, as the
+        // page's own key handler shows (log entry 22). An Enter sent by a
+        // script was taken but posted nothing (test-milestone-12, step 3),
+        // so BlisStudio types the words and presses Enter itself, as keys
+        // the page cannot tell from the user's own (log entry 23).
+        box.scrollIntoView({ block: 'center' });
         box.focus();
         const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-        set.call(box, t.text);
+        set.call(box, '');
         box.dispatchEvent(new Event('input', { bubbles: true }));
-        if (box.maxLength > 0 && t.text.length > box.maxLength) return done(false, 'too-long-comment:' + box.maxLength);
-        await wait(400);
-        // The box has no Post button: Enter, without Shift, posts, as the
-        // page's own key handler shows (log entry 22).
+        await wait(300);
         heard.posted = null;
-        step('pressing Enter in the comment box');
-        const key = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
-        box.dispatchEvent(new KeyboardEvent('keydown', key));
-        box.dispatchEvent(new KeyboardEvent('keypress', key));
-        box.dispatchEvent(new KeyboardEvent('keyup', key));
-        const ok = await until(() => heard.posted !== null || [...document.querySelectorAll('*')].some(e => !e.children.length && text(e) === t.text.trim() && e !== box), 10000);
+        step('typing in the comment box, then Enter');
+        post({ kind: 'keys', text: t.text });
+        // Typed: the box holds the words, then, once posted, is emptied.
+        const typed = await until(() => box.value.trim() === t.text.trim(), 8000);
+        if (!typed) {
+          step('the words did not arrive in the box: ' + JSON.stringify(box.value.slice(0, 40)));
+          return done(false, 'not-typed');
+        }
+        // A dry run, for testing: typed, then cleared, and nothing posted.
+        if (t.dry) {
+          set.call(box, '');
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          return done(true, 'dry');
+        }
+        await wait(300);
+        post({ kind: 'enter' });
+        const ok = await until(() => heard.posted !== null || !box.isConnected || box.value.trim() === '', 12000);
         if (heard.posted !== null && (heard.posted < 200 || heard.posted >= 300)) return done(false, 'refused:' + heard.posted);
         return done(!!ok, ok ? '' : 'unconfirmed');
       };
@@ -1079,7 +1095,9 @@ impl Task {
             Task::Comments { more, .. } => serde_json::json!({ "kind": "comments", "more": more }),
             Task::Notifications => serde_json::json!({ "kind": "notifications", "more": 3 }),
             Task::PostComment { text, .. } => {
-                serde_json::json!({ "kind": "post-comment", "text": text })
+                // BLISSTUDIO_PROBE_DRY types the words and posts nothing.
+                let dry = std::env::var_os("BLISSTUDIO_PROBE_DRY").is_some();
+                serde_json::json!({ "kind": "post-comment", "text": text, "dry": dry })
             }
         };
         format!("window.__blisstudio && window.__blisstudio.act({spec})")
@@ -1591,6 +1609,38 @@ fn focus_page(b: &mut Browser) {
 }
 
 /// What the page said.
+/// Types `text` into whatever has focus in the page, or with none presses
+/// Enter, through the browser's own input, as the keyboard would: a page
+/// cannot tell these keys from the user's own, as it can a script's.
+fn type_keys(view: &ICoreWebView2, text: Option<&str>) {
+    let calls = match text {
+        Some(text) => vec![("Input.insertText", serde_json::json!({ "text": text }))],
+        None => vec![
+            (
+                "Input.dispatchKeyEvent",
+                serde_json::json!({ "type": "keyDown", "key": "Enter", "code": "Enter",
+                "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13, "text": "\r" }),
+            ),
+            (
+                "Input.dispatchKeyEvent",
+                serde_json::json!({ "type": "keyUp", "key": "Enter", "code": "Enter",
+                "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13 }),
+            ),
+        ],
+    };
+    for (method, params) in calls {
+        let method = HSTRING::from(method);
+        let params = HSTRING::from(params.to_string());
+        unsafe {
+            let _ = view.CallDevToolsProtocolMethod(
+                PCWSTR(method.as_ptr()),
+                PCWSTR(params.as_ptr()),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+            );
+        }
+    }
+}
+
 fn heard(text: &str) {
     log(text);
     let Ok(m) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -1603,6 +1653,13 @@ fn heard(text: &str) {
                 let ok = m["ok"].as_bool().unwrap_or(false);
                 b.found = m["items"].clone();
                 act_over(b, ok, m["why"].as_str().unwrap_or_default());
+            }
+            return;
+        }
+        if kind == "keys" || kind == "enter" {
+            // Typed into the page's focused box, or Enter, as real keys.
+            if b.doing == Doing::Acting {
+                type_keys(&b.view, m["text"].as_str().filter(|_| kind == "keys"));
             }
             return;
         }

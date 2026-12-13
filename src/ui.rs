@@ -92,6 +92,7 @@ const IDM_COMMENTS: i32 = 2081;
 const IDM_WRITE_COMMENT: i32 = 2082;
 const IDM_NOTIFICATIONS: i32 = 2083;
 const IDM_NEWER: i32 = 2084;
+const IDM_EDIT_SONG: i32 = 2085;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 6] = [
     (IDM_COVER, "&Cover this song..."),
@@ -458,6 +459,7 @@ unsafe extern "system" fn dialog_proc(
                             || v == "stems"
                             || v.starts_with("stem")
                             || v == "list"
+                            || v == "edit-song"
                             || v.starts_with("act:")
                             || v.starts_with("browse:")
                     }) {
@@ -1019,6 +1021,49 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_list(hwnd, app, false);
         }
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
+        UiEvent::EditSong(song) => {
+            let name = suno::title_of(&song);
+            let asked = crate::songedit::ask(hwnd, &song.title, &song.lyrics);
+            focus(hwnd, IDC_LIST);
+            match asked {
+                Some(changes) if !changes.none() => {
+                    say(hwnd, &format!("Saving the changes to {name}."));
+                    send(
+                        app,
+                        Command::SaveSong {
+                            id: song.id,
+                            changes,
+                        },
+                    );
+                }
+                Some(_) => say(hwnd, "Nothing was changed."),
+                None => say(hwnd, "Not changed."),
+            }
+        }
+        UiEvent::Edited { id, title, lyrics } => {
+            let mut name = String::new();
+            for s in app.songs.iter_mut().filter(|s| s.id == id) {
+                if let Some(t) = &title {
+                    s.title = t.clone();
+                }
+                if let Some(l) = &lyrics {
+                    s.lyrics = l.clone();
+                }
+                name = suno::title_of(s);
+            }
+            fill_list(hwnd, app, false);
+            play(app, Sound::Finished);
+            say(
+                hwnd,
+                &if lyrics.is_some() {
+                    format!(
+                        "Saved the changes to {name}. Suno times the new lyrics again, for the read-along, in a few minutes."
+                    )
+                } else {
+                    format!("Saved the changes to {name}.")
+                },
+            );
+        }
         UiEvent::Created { songs, what } => created(hwnd, app, songs, &what),
         UiEvent::Removed { list, id } => {
             if list == app.list {
@@ -1881,6 +1926,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             IDM_OUT_OF_WORKSPACE,
             IDM_REMOVE,
             IDM_WORDS,
+            IDM_EDIT_SONG,
         ]
         .contains(&id)
         || (matches!(app.view, View::Web(..))
@@ -1906,6 +1952,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             IDM_ASK,
             IDM_STEM_FILES,
             IDM_WORDS,
+            IDM_EDIT_SONG,
         ]
         .contains(&id)
             || (id == IDM_DELETE_KEY && !matches!(app.view, View::Playlist(..))))
@@ -2170,6 +2217,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_MORE => more_songs(hwnd, app),
         IDM_COMMENTS => comments(hwnd, app),
         IDM_NOTIFICATIONS => notifications(hwnd, app),
+        IDM_EDIT_SONG => edit_song(hwnd, app),
         IDM_NEWER => {
             say(hwnd, "Looking on GitHub for a newer version.");
             send(app, Command::Newer { asked: true });
@@ -2556,6 +2604,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "no-item" if matches!(task, Task::Browse { following: true, .. }) => "Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one.".to_string(),
             "no-item" if matches!(task, Task::Comments { .. }) => "Its page on suno.com showed no comments. It may have none yet, or be private.".to_string(),
             "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box. Its creator may have turned comments off. Your words are kept for next time.".to_string(),
+            "not-typed" if matches!(task, Task::PostComment { .. }) => "BlisStudio could not type your words into suno.com's comment box, so nothing was posted. Your words are kept for next time.".to_string(),
             "unconfirmed" if matches!(task, Task::PostComment { .. }) => "suno.com did not show that it took your comment. Read the comments again to see whether it is there; your words are kept for next time, in case it is not.".to_string(),
             w if w.starts_with("too-long-comment:") => format!("suno.com takes comments of up to {} characters. Your words are kept for next time: make them shorter.", &w[17..]),
             w if w.starts_with("refused:") => format!("suno.com refused it (status {}). Your words are kept for next time.", &w[8..]),
@@ -3184,6 +3233,30 @@ fn write_comment(hwnd: HWND, app: &mut App) {
     }
     app.write_next = true;
     comments(hwnd, app);
+}
+
+/// Song, Edit the song's text: fetched first, as the list may not hold its
+/// lyrics, then shown to change.
+fn edit_song(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if not_a_song(&song) || app.view == View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "Only your own songs can be edited, and not in the trash. Restore it first.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!("Fetching the text of {}.", suno::title_of(&song)),
+    );
+    send(app, Command::EditSong { id: song.id });
 }
 
 /// Account, Notifications: read from suno.com's notifications page, and
@@ -4122,6 +4195,13 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             }
             "trash-song" => Task::TrashSong { id: id.clone() },
             "notifications" => Task::Notifications,
+            // Only as a dry run: the words are typed, and nothing posted.
+            "post-comment" if std::env::var_os("BLISSTUDIO_PROBE_DRY").is_some() => {
+                Task::PostComment {
+                    id: id.clone(),
+                    text: new,
+                }
+            }
             // Reads only: nothing is posted.
             "comments" => Task::Comments {
                 id: id.clone(),
@@ -4179,6 +4259,15 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             "&Not now",
         );
         return say(hwnd, &format!("The probe's answer: {n}. Nothing sent."));
+    }
+    // `edit-song`: the Edit the song's text window, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "edit-song") {
+        let c = crate::songedit::ask(
+            hwnd,
+            "The probe's song",
+            "[Verse]\nRain on the roof\nRain in my head",
+        );
+        return say(hwnd, &format!("The probe's changes: {c:?}. Nothing sent."));
     }
     // `stem-files`: Download the stems into a folder, sending nothing.
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stem-files") {
@@ -5366,6 +5455,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_PLAY, play_words),
         (IDM_DOWNLOAD, "&Download...\tCtrl+D"),
         (IDM_DETAILS, "Song d&etails\tAlt+Enter"),
+        (IDM_EDIT_SONG, "Edit the song's te&xt...\tF2"),
         (IDM_LIKE, like_words),
         (IDM_SONG_PUBLIC, public_words),
         (-3, "Remi&x"),
@@ -5498,6 +5588,10 @@ fn init_menu(hwnd: HWND, app: &mut App) {
         usable && song.is_some_and(|s| crate::stems::of(&s.id).is_some()),
     );
     enable(IDM_DETAILS, heard && signed);
+    enable(
+        IDM_EDIT_SONG,
+        usable && !discover && song.is_some_and(|s| !not_a_song(s)),
+    );
     enable(IDM_NEW_PLAYLIST, usable);
     enable(IDM_NEW_WORKSPACE, usable);
     enable(IDM_TRASH_SONG, usable);
@@ -5660,6 +5754,7 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
             k if k == VK_DELETE.0 && on_list => Some(IDM_DELETE_KEY),
             k if k == VK_DELETE.0 && on_tree => Some(IDM_DELETE_GROUP),
             k if k == VK_F2.0 && on_tree => Some(IDM_RENAME_GROUP),
+            k if k == VK_F2.0 && on_list => Some(IDM_EDIT_SONG),
             _ => None,
         };
     }
@@ -6044,6 +6139,7 @@ mod tests {
             ("IDM_FIND_ALL", IDM_FIND_ALL),
             ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
             ("IDM_NEWER", IDM_NEWER),
+            ("IDM_EDIT_SONG", IDM_EDIT_SONG),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

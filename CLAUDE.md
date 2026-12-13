@@ -142,6 +142,15 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `postComment` types the words and sends Enter; still untested. After posting, the comments are
   read again. Discover lists end with a "More from this page" row (status "more", `more_row`;
   Enter does Ctrl+M; not for following). Stems say at once that they may take a minute or two.
+- Then (log entry 23, `test-milestone-13.txt`): releases v0.1.0-beta.1 (main as tested) and
+  v0.1.0-beta.2 (this round) are drafts for the user to publish. Comments are typed and Enter
+  pressed through the DevTools protocol (`type_keys` in web.rs: `Input.insertText`, then
+  `Input.dispatchKeyEvent`), as the page ignores a script's Enter; still untested, and the
+  classifier refused a blocked-post probe on a stranger's song. `BLISSTUDIO_PROBE_DRY=1` with
+  `act:post-comment:<id>:x:<words>` types and posts nothing (proven). Song, Edit the song's text
+  (F2 on the list, `src\songedit.rs`, IDD_EDIT_SONG, `audio-edit`; caption cannot be read, so it
+  is sent only when typed), tried on a song and undone. Probe `edit-song` opens it. Visuals wait
+  until after v1 (user, entry 22).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

@@ -66,6 +66,22 @@ unsafe fn text_of(edit: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
+/// Focus on the comments, at their start, or in the box, at its end.
+unsafe fn focus_first(hwnd: HWND, write: bool) {
+    let first = if write { IDC_C_WRITE } else { IDC_C_TEXT };
+    if let Some(edit) = item(hwnd, first) {
+        let _ = SetFocus(Some(edit));
+        // Reading starts at the top; writing at the end of any draft.
+        let at = if write { usize::MAX } else { 0 };
+        SendMessageW(edit, EM_SETSEL, Some(WPARAM(at)), Some(LPARAM(at as isize)));
+        SendMessageW(edit, EM_SCROLLCARET, None, None);
+    }
+}
+
+/// Focus again, once the window is shown (test-milestone-12, step 1: focus
+/// was found in the box to write in).
+const WM_REFOCUS: u32 = WM_APP + 1;
+
 unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
     match message {
         WM_INITDIALOG => {
@@ -77,15 +93,14 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             if let Some(box_) = item(hwnd, IDC_C_WRITE) {
                 SendMessageW(box_, EM_LIMITTEXT, Some(WPARAM(LONGEST)), None);
             }
-            let first = if shown.write { IDC_C_WRITE } else { IDC_C_TEXT };
-            if let Some(edit) = item(hwnd, first) {
-                let _ = SetFocus(Some(edit));
-                // Reading starts at the top; writing at the end of any draft.
-                let at = if shown.write { usize::MAX } else { 0 };
-                SendMessageW(edit, EM_SETSEL, Some(WPARAM(at)), Some(LPARAM(at as isize)));
-                SendMessageW(edit, EM_SCROLLCARET, None, None);
-            }
+            focus_first(hwnd, shown.write);
+            let _ = PostMessageW(Some(hwnd), WM_REFOCUS, WPARAM(0), LPARAM(0));
             0 // focus set
+        }
+        WM_REFOCUS => {
+            let shown = &*(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Shown);
+            focus_first(hwnd, shown.write);
+            1
         }
         WM_COMMAND => {
             let id = (wparam.0 & 0xFFFF) as i32;

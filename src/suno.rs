@@ -630,6 +630,29 @@ pub async fn song(client: &Client, id: &str) -> Result<Song> {
     ))
 }
 
+/// Changes a song's title, lyrics or the description on its suno.com
+/// page: only what is given. Free.
+pub async fn edit(
+    client: &Client,
+    id: &str,
+    title: Option<&str>,
+    lyrics: Option<&str>,
+    caption: Option<&str>,
+) -> Result<()> {
+    let mut args = json!({ "id": id });
+    if let Some(t) = title {
+        args["title"] = json!(t);
+    }
+    if let Some(l) = lyrics {
+        args["lyrics"] = json!(l);
+    }
+    if let Some(c) = caption {
+        args["caption"] = json!(c);
+    }
+    client.call_tool("audio-edit", args).await?;
+    Ok(())
+}
+
 /// Like the song, or take the like away.
 pub async fn like(client: &Client, id: &str, on: bool) -> Result<()> {
     let tool = if on { "audio-like" } else { "audio-unlike" };

@@ -2,6 +2,122 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 23 — Your answers: posting comments, the first releases, towards version 1 (2026-12-13)
+
+Thank you for the answers to entry 22 and `test-milestone-12.txt`. The test is
+`test-milestone-13.txt`. No song credits were spent: still 54 of the 200.
+
+### Two releases, as drafts (Q1: "Yes")
+
+- **v0.1.0-beta.1** is what you tested in entry 22, as merged into main. It is a draft on GitHub,
+  with blisstudio.exe and blisstudio.zip.
+- **v0.1.0-beta.2** adds everything below. It is a draft too.
+
+Drafts are seen by no one but you. To publish one, open its page on GitHub
+(github.com/ldefontenay/blisstudio/releases), choose Edit, then Publish release. Please leave
+"Set as a pre-release" unticked. If it is ticked, the README's Download links, which point to the
+latest release, do not reach it.
+
+To try updating for real (test step 1): publish beta.1, download it into a folder of its own, and
+start it. Then publish beta.2, and in beta.1 choose Help, Check for a newer version.
+
+### Posting a comment (your test, step 3)
+
+Your comment did not post, and BlisStudio said nothing was wrong. I found out why, with posting
+blocked in my copy so that nothing reached suno.com:
+
+- BlisStudio's words did reach the box, and the page took the Enter.
+- But the page sent nothing to suno.com. It can tell a key pressed by a script from a real one,
+  and ignores the script's.
+- BlisStudio had thought it posted because the words showed on the page. They were only in a
+  hidden copy of the box, kept to size it.
+
+So BlisStudio now types the words and presses Enter through the browser's own keyboard, which the
+page cannot tell from yours. I tried the typing half with a dry run, which types and posts
+nothing: your words arrive in the box in a quarter of a second. Posting is decided only by suno.com's
+reply, or by the box emptying, so a hidden copy can no longer fool it.
+
+I tried a second time with posting blocked, to see what happens after Enter. Claude Code's own
+safety check stopped me, as a mistake there could have posted on a stranger's song. So pressing
+Enter is **untested**. Please try it on a song of yours (test step 3).
+
+### Focus in the comments window (your test, step 1)
+
+You found focus in the box to write in, not on the comments. BlisStudio now puts it on the comments
+again once the window has fully opened, at the top. The probe found it there.
+
+### New: edit a song's title, lyrics and description
+
+**Song, Edit the song's text**, or **F2** in the list, opens one window:
+
+- **Title**;
+- **Lyrics**, where Enter starts a new line;
+- **Description on its suno.com page**: suno.com shows it under the song. Left empty, it stays as
+  it is, as Suno does not let BlisStudio read it.
+
+Save sends only what you changed. It is free, and it changes the words, not the music. Suno times
+new lyrics again for the read-along (L in the Play window). This was in the plan's phase 2 ("edit
+details") and was missing. I tried it on your untitled qawwali: renamed, then back to "Untitled".
+
+### Your Visuals questions (Q2)
+
+1. **Yes, Suno makes a cover image for every song by itself**, as it makes the song. BlisStudio
+   does not show them, as there is nothing to hear in them.
+2. **Agreed: Visuals after version 1.** Images and videos matter less to blind users, and they
+   spend Visuals credits.
+
+### What blind users find hard on Suno (your idea: a search)
+
+I read the American Foundation for the Blind's review of Suno (AccessWorld, spring 2025), an
+AppleVis thread ("Suno accessibility is falling apart, piece by piece"), and a 2026 test of 30 AI
+tools with a blind user, which rated Suno "largely inaccessible". What they found, and where
+BlisStudio stands:
+
+- **No sign when a song is ready; you have to keep checking.** BlisStudio: a sound and an
+  announcement, and it can play by itself.
+- **Unlabelled buttons; buttons named only by a number**, such as comments and likes.
+  BlisStudio: every control is named, which the probe checks each round.
+- **The model menu and the instrumental and custom checkboxes cannot be reached** with NVDA or
+  VoiceOver. BlisStudio: ordinary Windows controls in the Create window.
+- **Focus jumps away from dialogs**, such as while lyrics are written. BlisStudio: focus stays
+  where you are.
+- **Filters with no word of which is chosen.** BlisStudio: the Show tree and Find.
+- **Choosing several songs is made for a mouse.** BlisStudio: Shift and Ctrl with the arrows.
+- **Extend adds fields with no word that they appeared.** BlisStudio: Extend has a window of its
+  own. (BlisStudio cannot crop, as Suno's tools have no way to.)
+- **No volume control**, on suno.com's player. BlisStudio: the Play window has one.
+- **Deleting songs keeps getting harder.** BlisStudio: Delete, and the trash.
+- **Replacing a section of a song is hard**, with nothing to help line new lyrics up with the old.
+  BlisStudio cannot replace a section, as Suno's tools have no way to. What it has is Extend from
+  any time, and the timed lyrics (L), which say where each line falls.
+- **"Reuse prompt" is hard to use.** BlisStudio: see idea 1.
+
+So BlisStudio already covers most of it. Ideas of my own for version 1, for you to choose from (Q1):
+
+1. **Make again with changes**: the Create window, filled in with a song's own style, lyrics and
+   settings, to change and send. suno.com calls this "reuse prompt", which the AppleVis users
+   found hard.
+2. **Section tags while writing lyrics**: in the Create window's lyrics box, a key that adds
+   [Verse], [Chorus], [Bridge] and so on, and one that says which section the cursor is in.
+3. **Make your own voice**: opens suno.com's page for it, where you record and verify. Once made,
+   it is in the Create window's voices. suno.com's recording page may not be easy to use; I have
+   not looked yet.
+4. **Custom models**, for plans that have them: in the Create window, beside the models.
+5. **A first-run tour in the guide**: a worked example from signing in to the first song,
+   in NoteFetch's form. That is the plan's phase 8.
+
+### Questions
+
+Q1. Which of ideas 1 to 5 would you like in version 1? My suggestion: 1, 2 and 5, which help most.
+3 and 4 can wait.
+
+ANSWER:
+
+Q2. For version 1 itself: once these are done and tested, shall I make v1.0.0, a draft as before,
+with release notes in plain words, as VidFetch's are?
+
+ANSWER:
+
 ## Entry 22 — Your answers: comments in one window, More row, stems message, GitHub (2026-12-13)
 
 Thank you for the answers to entry 21 and the two tests. The test is `test-milestone-12.txt`. No
@@ -75,12 +191,14 @@ characters and Sequences. They spend Visuals credits, so I would ask before any 
 Q1. Shall I make a first release, v0.1.0-beta.1, as a draft for you to check and publish? Then a
 second small one, so that Check for a newer version can be tried for real.
 
-ANSWER:
+ANSWER: Yes.
 
 Q2. Phase 7, Visuals, next? I would start with what Suno's tools offer for a song's cover image and
 video, and ask before spending any Visuals credits.
 
-ANSWER:
+ANSWER: Before going there, a few questions:
+1. Is Suno already making cover images for the songs we've created while testing?
+2. This may not be a big priority for blind users, so may wish to move to release v1 before doing this.
 
 ## Entry 21 — Comments, albums and genres, notifications (2026-12-13)
 
