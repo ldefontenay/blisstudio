@@ -10,7 +10,9 @@
 //    menu bar titles answer Alt+letter too, so they count (a unit test in
 //    ui.rs checks this). Main window, in use:
 //      Menus:     f File, s Song, a Account, v View, o Options, h Help
-//      Controls:  l Library, p Play, r Refresh, t Status
+//      Controls:  w Show, l List, p Play, d Download, r Refresh, t Status
+//    The list's label is set at run time to say which list it is, always
+//    with L as its letter.
 // 3. Every control reads correctly on its own. JAWS does not announce group
 //    headings, so no label may depend on one, or on any other control.
 //
@@ -18,6 +20,7 @@
 // question windows, and the main window's shape.
 
 #include <windows.h>
+#include <commctrl.h>
 
 1 RT_MANIFEST "blisstudio.manifest"
 
@@ -53,6 +56,15 @@ END
 #define IDD_MAIN            100
 #define IDD_MESSAGE         101
 #define IDD_ASK             102
+#define IDD_CHOOSE          103
+#define IDD_NAME            106
+#define IDD_PLAY            110
+#define IDD_CREATE          120
+#define IDD_REMIX           130
+#define IDD_SOUND           131
+#define IDD_SPEECH          132
+#define IDD_STEMS           133
+#define IDD_COMMENTS        134
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -60,30 +72,160 @@ END
 #define IDC_LIST            1005
 #define IDC_PLAY            1006
 #define IDC_REFRESH         1007
+#define IDC_SHOW            1008
+#define IDC_DOWNLOAD        1009
 #define IDC_MESSAGE         1017
 #define IDC_MESSAGE_LABEL   1018
 #define IDC_MESSAGE_COPY    1019
 #define IDC_ASK_TEXT        1020
+#define IDC_ASK_OTHER       1021
+#define IDC_L_WHERE         1060
+#define IDC_L_PLAY          1061
+#define IDC_L_BACK          1062
+#define IDC_L_FORWARD       1063
+#define IDC_L_KEYS          1064
+#define IDC_N_NAME          1070
+#define IDC_N_LABEL         1071
+#define IDC_C_SIMPLE        1100
+#define IDC_C_CUSTOM        1101
+#define IDC_C_DESC_LABEL    1102
+#define IDC_C_DESC          1103
+#define IDC_C_LYRICS_LABEL  1104
+#define IDC_C_LYRICS        1105
+#define IDC_C_STYLE_LABEL   1106
+#define IDC_C_STYLE         1107
+#define IDC_C_TITLE         1109
+#define IDC_C_INSTRUMENTAL  1110
+#define IDC_C_MODEL         1112
+#define IDC_C_LENGTH        1114
+#define IDC_C_AVOID_LABEL   1115
+#define IDC_C_AVOID         1116
+#define IDC_C_GENDER        1118
+#define IDC_C_WEIRD         1120
+#define IDC_C_INFLUENCE_LABEL 1121
+#define IDC_C_INFLUENCE     1122
+#define IDC_C_VARIETY_LABEL 1123
+#define IDC_C_VARIETY       1124
+#define IDC_C_WORKSPACE     1126
+#define IDC_C_MAX           1127
+#define IDC_C_CREDITS       1128
+#define IDC_R_ABOUT         1200
+#define IDC_R_WORDS_LABEL   1201
+#define IDC_R_WORDS         1202
+#define IDC_R_OTHER_LABEL   1203
+#define IDC_R_OTHER         1204
+#define IDC_R_AT_LABEL      1205
+#define IDC_R_AT            1206
+#define IDC_R_KEEP          1207
+#define IDC_R_LYRICS_LABEL  1208
+#define IDC_R_LYRICS        1209
+#define IDC_R_STYLE_LABEL   1210
+#define IDC_R_STYLE         1211
+#define IDC_R_TITLE_LABEL   1212
+#define IDC_R_TITLE         1213
+#define IDC_R_INSTRUMENTAL  1214
+#define IDC_R_MODEL         1215
+#define IDC_R_LENGTH        1216
+#define IDC_R_WEIRD         1217
+#define IDC_R_AVOID_LABEL   1218
+#define IDC_R_AVOID         1219
+#define IDC_R_INFLUENCE_LABEL 1220
+#define IDC_R_INFLUENCE     1221
+#define IDC_R_AUDIO_LABEL   1222
+#define IDC_R_AUDIO         1223
+#define IDC_R_VARIETY_LABEL 1224
+#define IDC_R_VARIETY       1225
+#define IDC_R_WORKSPACE     1226
+#define IDC_S_ABOUT         1300
+#define IDC_S_DESC          1301
+#define IDC_S_LOOP          1302
+#define IDC_S_TEMPO         1303
+#define IDC_S_KEY           1304
+#define IDC_S_TITLE         1305
+#define IDC_P_ABOUT         1320
+#define IDC_P_EXACT         1321
+#define IDC_P_WRITE         1322
+#define IDC_P_WORDS         1323
+#define IDC_P_STYLE         1324
+#define IDC_P_AVOID         1325
+#define IDC_P_VOICE         1326
+#define IDC_P_MUSIC         1327
+#define IDC_P_LENGTH        1328
+#define IDC_P_WORKSPACE     1329
+#define IDC_P_TITLE         1330
+#define IDC_T_ABOUT         1340
+#define IDC_T_TWO           1341
+#define IDC_T_WAV           1343
+#define IDC_T_MP3           1344
+#define IDC_T_LEAVE         1345
+#define IDC_C_TEXT          1350
+#define IDC_C_WRITE         1351
+#define IDC_T_TWELVE        1342
+#define IDC_R_MAX           1227
 
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_OUT        2002
 #define IDM_EXIT            2003
+#define IDM_FOLDER          2004
 #define IDM_PLAY            2010
 #define IDM_OPEN_PAGE       2011
 #define IDM_COPY_LINK       2012
+#define IDM_DOWNLOAD        2013
+#define IDM_DETAILS         2014
+#define IDM_LIKE            2015
+#define IDM_NEW_PLAYLIST    2016
+#define IDM_REMOVE          2017
+#define IDM_NEW_WORKSPACE   2018
+#define IDM_OUT_OF_WORKSPACE 2019
+#define IDM_CREATE          2025
+#define IDM_COVER           2026
+#define IDM_EXTEND          2027
+#define IDM_MASHUP          2028
+#define IDM_WORDS           2029
+#define IDM_WHOLE           2032
+#define IDM_UPLOAD          2033
+#define IDM_SOUND           2034
+#define IDM_SPEECH          2035
+#define IDM_STEMS           2036
+#define IDM_MIDI            2037
+#define IDM_FROM_MIDI       2038
+#define IDM_ANALYSIS        2072
+#define IDM_ASK             2073
+#define IDM_STEM_FILES      2074
+#define IDM_CREATOR         2075
+#define IDM_FOLLOW          2076
+#define IDM_FIND_ALL        2077
+#define IDM_BACK            2078
+#define IDM_UNFOLLOW        2079
+#define IDM_MORE            2080
+#define IDM_COMMENTS        2081
+#define IDM_WRITE_COMMENT   2082
+#define IDM_NOTIFICATIONS   2083
+#define IDM_NEWER           2084
+#define IDM_PLAY_NEW        2046
+#define IDM_RENAME_GROUP    2060
+#define IDM_DELETE_GROUP    2061
+#define IDM_PUBLIC          2062
+#define IDM_SONG_PUBLIC     2063
+#define IDM_TRASH_SONG      2064
+#define IDM_RESTORE         2065
+#define IDM_PURGE           2067
 #define IDM_CREDITS         2020
 #define IDM_MORE_CREDITS    2021
 #define IDM_REFRESH         2030
+#define IDM_FIND            2031
 #define IDM_SOUNDS          2040
 #define IDM_VOLUME_QUIET    2041
 #define IDM_VOLUME_NORMAL   2042
 #define IDM_VOLUME_LOUD     2043
+#define IDM_PLAY_NEXT       2044
+#define IDM_WEB_PLAY        2045
 #define IDM_HELP            2050
 #define IDM_ABOUT           2051
 
-// The main window: the library, what Enter does with it, and the Status box.
-// Each song in the list also has a context menu (Shift+F10 or the
-// Applications key). Every command is in the menus too.
+// The main window: which songs to show, the list of them, what Enter does
+// with one, and the Status box. Each song in the list also has a context menu
+// (Shift+F10 or the Applications key). Every command is in the menus too.
 IDD_MAIN DIALOGEX 0, 0, 400, 224
 STYLE DS_SETFONT | WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 EXSTYLE WS_EX_APPWINDOW
@@ -91,12 +233,18 @@ CAPTION "BlisStudio"
 MENU IDR_MENU
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    LTEXT      "&Library, newest first:", IDC_LIST_LABEL, 7, 7, 386, 8
-    LISTBOX    IDC_LIST, 7, 17, 386, 156,
-               LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_GROUP | WS_TABSTOP
+    LTEXT      "Sho&w:", -1, 7, 7, 120, 8
+    CONTROL    "", IDC_SHOW, "SysTreeView32",
+               TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS | WS_BORDER | WS_GROUP | WS_TABSTOP,
+               7, 17, 120, 158
 
-    DEFPUSHBUTTON "&Play  Enter", IDC_PLAY, 7, 180, 190, 14, WS_GROUP | WS_TABSTOP
-    PUSHBUTTON "&Refresh  F5", IDC_REFRESH, 203, 180, 190, 14, WS_TABSTOP
+    LTEXT      "&List, My songs, newest first:", IDC_LIST_LABEL, 134, 7, 259, 8
+    LISTBOX    IDC_LIST, 134, 17, 259, 158,
+               LBS_NOTIFY | LBS_EXTENDEDSEL | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_GROUP | WS_TABSTOP
+
+    DEFPUSHBUTTON "&Play  Enter", IDC_PLAY, 7, 182, 124, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "&Download...  Ctrl+D", IDC_DOWNLOAD, 138, 182, 124, 14, WS_TABSTOP
+    PUSHBUTTON "&Refresh  F5", IDC_REFRESH, 269, 182, 124, 14, WS_TABSTOP
 
     LTEXT      "S&tatus:", -1, 7, 205, 30, 8
     EDITTEXT   IDC_STATUS, 40, 203, 353, 12, ES_AUTOHSCROLL | ES_READONLY | WS_GROUP | WS_TABSTOP
@@ -111,25 +259,88 @@ BEGIN
         MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
         MENUITEM "Sign &out", IDM_SIGN_OUT
         MENUITEM SEPARATOR
+        MENUITEM "Open the &download folder in File Explorer", IDM_FOLDER
+        MENUITEM SEPARATOR
         MENUITEM "E&xit\tAlt+F4", IDM_EXIT
     END
 
     POPUP "&Song"
     BEGIN
         MENUITEM "&Play\tEnter", IDM_PLAY
+        MENUITEM "&Download...\tCtrl+D", IDM_DOWNLOAD
+        MENUITEM "Download the stems into a &folder...", IDM_STEM_FILES
+        MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
+        MENUITEM "A&bout the music: tempo, key and sections", IDM_ANALYSIS
+        MENUITEM "As&k Suno about this song...", IDM_ASK
+        MENUITEM "Songs b&y this creator", IDM_CREATOR
+        MENUITEM "Follow th&is creator", IDM_FOLLOW
+        MENUITEM "U&nfollow this creator", IDM_UNFOLLOW
+        MENUITEM "&Like\tCtrl+L", IDM_LIKE
+        POPUP "Comments on this son&g"
+        BEGIN
+            MENUITEM "&Read the comments...\tCtrl+Shift+C", IDM_COMMENTS
+            MENUITEM "&Write a comment...", IDM_WRITE_COMMENT
+        END
+        MENUITEM "Make p&ublic...", IDM_SONG_PUBLIC
+        MENUITEM SEPARATOR
+        POPUP "&Add to playlist"
+        BEGIN
+            MENUITEM "&New playlist...", IDM_NEW_PLAYLIST
+        END
+        MENUITEM "&Remove from this playlist\tDelete", IDM_REMOVE
+        POPUP "Move to &workspace"
+        BEGIN
+            MENUITEM "&New workspace...", IDM_NEW_WORKSPACE
+        END
+        MENUITEM "&Take out of this workspace", IDM_OUT_OF_WORKSPACE
+        MENUITEM "Move to tras&h...\tDelete", IDM_TRASH_SONG
+        MENUITEM "Re&store from the trash", IDM_RESTORE
+        MENUITEM "Delete per&manently...\tDelete", IDM_PURGE
+        MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
+        MENUITEM "Sa&ve as a MIDI file...", IDM_MIDI
+    END
+
+    POPUP "L&ibrary"
+    BEGIN
+        MENUITEM "&Rename this playlist or workspace...\tF2", IDM_RENAME_GROUP
+        MENUITEM "&Delete this playlist or workspace...\tDelete", IDM_DELETE_GROUP
+        MENUITEM "Make this playlist &public", IDM_PUBLIC
+    END
+
+    POPUP "&Create"
+    BEGIN
+        MENUITEM "New &song...\tCtrl+N", IDM_CREATE
+        MENUITEM SEPARATOR
+        MENUITEM "&Cover this song...", IDM_COVER
+        MENUITEM "E&xtend this song...", IDM_EXTEND
+        MENUITEM "&Mash up this song with another...", IDM_MASHUP
+        MENUITEM "Edit this song with &words...", IDM_WORDS
+        MENUITEM "Get the w&hole song, after extending", IDM_WHOLE
+        MENUITEM "Get s&tems, the song's parts...", IDM_STEMS
+        MENUITEM SEPARATOR
+        MENUITEM "&Upload your own audio...", IDM_UPLOAD
+        MENUITEM "New song from a MI&DI file...", IDM_FROM_MIDI
+        MENUITEM SEPARATOR
+        MENUITEM "Sound &effect...", IDM_SOUND
+        MENUITEM "S&peech...", IDM_SPEECH
     END
 
     POPUP "&Account"
     BEGIN
         MENUITEM "&Credits and plan\tCtrl+I", IDM_CREDITS
+        MENUITEM "&Notifications...\tCtrl+Shift+N", IDM_NOTIFICATIONS
         MENUITEM "&Get more credits on suno.com", IDM_MORE_CREDITS
     END
 
     POPUP "&View"
     BEGIN
+        MENUITEM "&Find songs...\tCtrl+F", IDM_FIND
+        MENUITEM "Find on &suno.com: songs, creators and playlists...\tCtrl+Shift+F", IDM_FIND_ALL
         MENUITEM "&Refresh\tF5", IDM_REFRESH
+        MENUITEM "&More songs from this page\tCtrl+M", IDM_MORE
+        MENUITEM "&Back to the list before\tBackspace", IDM_BACK
     END
 
     POPUP "&Options"
@@ -141,11 +352,15 @@ BEGIN
             MENUITEM "&Normal", IDM_VOLUME_NORMAL
             MENUITEM "&Loud", IDM_VOLUME_LOUD
         END
+        MENUITEM "&Play the next song at the end", IDM_PLAY_NEXT
+        MENUITEM "Stream songs using &internal browser", IDM_WEB_PLAY
+        MENUITEM "Play new songs when &ready", IDM_PLAY_NEW
     END
 
     POPUP "&Help"
     BEGIN
         MENUITEM "BlisStudio &guide\tF1", IDM_HELP
+        MENUITEM "Check for a &newer version", IDM_NEWER
         MENUITEM "&About BlisStudio", IDM_ABOUT
     END
 END
@@ -162,6 +377,23 @@ BEGIN
     DEFPUSHBUTTON "OK", IDOK, 247, 223, 50, 14, WS_TABSTOP
 END
 
+// A song's comments, to read, and a box to write one's own (comments.rs).
+// Enter in the box posts; Enter while reading does nothing.
+IDD_COMMENTS DIALOGEX 0, 0, 304, 260
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Comments - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Comments:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_C_TEXT, 7, 19, 290, 170,
+               ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    LTEXT      "&Your comment, which anyone can read; Enter posts it:", -1, 7, 195, 290, 8
+    EDITTEXT   IDC_C_WRITE, 7, 207, 290, 26,
+               ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    DEFPUSHBUTTON "&Post", IDOK, 191, 239, 50, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 247, 239, 50, 14, WS_TABSTOP
+END
+
 // A question with two answers. The answers' wording, and which is the default
 // for Enter, are set at run time: the safe answer is the default, and when it
 // is "no" the buttons swap so that it comes first (message.rs).
@@ -175,4 +407,196 @@ BEGIN
                ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     PUSHBUTTON "Yes", IDOK, 7, 159, 143, 14, WS_GROUP | WS_TABSTOP
     PUSHBUTTON "No", IDCANCEL, 154, 159, 143, 14, WS_TABSTOP
+END
+
+// A question with two ways to go ahead and a safe answer, which comes
+// first and is the default (log entry 20, Q3).
+IDD_CHOOSE DIALOGEX 0, 0, 304, 180
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Question:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_ASK_TEXT, 7, 19, 290, 134,
+               ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    DEFPUSHBUTTON "No", IDCANCEL, 7, 159, 94, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "One", IDOK, 105, 159, 94, 14, WS_TABSTOP
+    PUSHBUTTON "Two", IDC_ASK_OTHER, 203, 159, 94, 14, WS_TABSTOP
+END
+
+// The Play window: what is playing is in its title. The keys box comes
+// last in the template, so Tab reaches the buttons first, and it is placed
+// at the top, where it is read as the window opens (listen.rs).
+IDD_PLAY DIALOGEX 0, 0, 260, 128
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Playing - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON "&Play or pause", IDC_L_PLAY, 7, 52, 120, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "&Back 10 seconds", IDC_L_BACK, 7, 72, 120, 14, WS_TABSTOP
+    PUSHBUTTON "&Forward 10 seconds", IDC_L_FORWARD, 133, 72, 120, 14, WS_TABSTOP
+    LTEXT      "&Where playing is:", -1, 7, 94, 70, 8
+    EDITTEXT   IDC_L_WHERE, 79, 92, 174, 12, ES_READONLY | ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Keys:", -1, 7, 9, 30, 8
+    EDITTEXT   IDC_L_KEYS, 40, 7, 213, 40, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 203, 110, 50, 14, WS_TABSTOP
+END
+
+// One box to type in. The title, the label and its letter are set at run
+// time (namebox.rs).
+IDD_CREATE DIALOGEX 0, 0, 350, 350
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "New song - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "Each Create makes two songs.", IDC_C_CREDITS, 7, 7, 336, 8
+    AUTORADIOBUTTON "&Simple: describe the song, and Suno writes it", IDC_C_SIMPLE, 7, 20, 336, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "C&ustom: your own lyrics and style", IDC_C_CUSTOM, 7, 32, 336, 10
+    LTEXT      "&Describe the song, such as a gentle folk song about the sea:", IDC_C_DESC_LABEL, 7, 46, 170, 16
+    EDITTEXT   IDC_C_DESC, 7, 63, 170, 143, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP | WS_GROUP
+    LTEXT      "&Lyrics, a line each, with [Verse] and [Chorus] if you like:", IDC_C_LYRICS_LABEL, 7, 46, 170, 16
+    EDITTEXT   IDC_C_LYRICS, 7, 63, 170, 143, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "St&yle, such as jazz, warm, female vocals:", IDC_C_STYLE_LABEL, 7, 212, 170, 8
+    EDITTEXT   IDC_C_STYLE, 7, 222, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Title, or blank for Suno to give one:", -1, 7, 240, 170, 8
+    EDITTEXT   IDC_C_TITLE, 7, 250, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Instrumental, no singing", IDC_C_INSTRUMENTAL, 7, 268, 170, 10, WS_TABSTOP
+    LTEXT      "&Model:", -1, 185, 46, 158, 16
+    COMBOBOX   IDC_C_MODEL, 185, 63, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 79, 158, 16
+    EDITTEXT   IDC_C_LENGTH, 185, 96, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Vocal &gender:", -1, 185, 112, 158, 16
+    COMBOBOX   IDC_C_GENDER, 185, 129, 158, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "&Weirdness, 0 to 100, or blank for the default:", -1, 185, 145, 158, 16
+    EDITTEXT   IDC_C_WEIRD, 185, 162, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Styles to &avoid, such as polka, accordion:", IDC_C_AVOID_LABEL, 185, 178, 158, 16
+    EDITTEXT   IDC_C_AVOID, 185, 195, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Style i&nfluence, 0 to 100, or blank for the default:", IDC_C_INFLUENCE_LABEL, 185, 211, 158, 16
+    EDITTEXT   IDC_C_INFLUENCE, 185, 228, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Variety, how far Suno reinterprets the style:", IDC_C_VARIETY_LABEL, 185, 244, 158, 16
+    COMBOBOX   IDC_C_VARIETY, 185, 261, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Wor&kspace for the new songs:", -1, 185, 277, 158, 16
+    COMBOBOX   IDC_C_WORKSPACE, 185, 294, 158, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Ma&x Mode, more consistent, costs more credits", IDC_C_MAX, 185, 312, 158, 10, WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 239, 330, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 293, 330, 50, 14, WS_TABSTOP
+END
+
+// The Remix window (remix.rs): one template for the four kinds, each
+// hiding what it does not use. Mnemonics are unique across all of them.
+IDD_REMIX DIALOGEX 0, 0, 350, 332
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Remix - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_R_ABOUT, 7, 7, 336, 24
+    LTEXT      "&What to change, such as add a saxophone solo, or redo the second verse:", IDC_R_WORDS_LABEL, 7, 36, 170, 16
+    EDITTEXT   IDC_R_WORDS, 7, 53, 170, 150, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP | WS_GROUP
+    LTEXT      "Mash up wit&h:", IDC_R_OTHER_LABEL, 7, 36, 170, 8
+    COMBOBOX   IDC_R_OTHER, 7, 46, 170, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Continue &from, as minutes and seconds such as 1:30, or blank for the end:", IDC_R_AT_LABEL, 7, 36, 170, 16
+    EDITTEXT   IDC_R_AT, 7, 53, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Sing the song's own lyrics, if no others are typed below", IDC_R_KEEP, 7, 36, 170, 20, BS_MULTILINE | WS_TABSTOP
+    LTEXT      "&Lyrics, a line each, or blank:", IDC_R_LYRICS_LABEL, 7, 70, 170, 16
+    EDITTEXT   IDC_R_LYRICS, 7, 87, 170, 100, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "St&yle, such as jazz, warm, female vocals:", IDC_R_STYLE_LABEL, 7, 192, 170, 8
+    EDITTEXT   IDC_R_STYLE, 7, 202, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Title:", IDC_R_TITLE_LABEL, 7, 220, 170, 16
+    EDITTEXT   IDC_R_TITLE, 7, 237, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Instrumental, no singing in what is added", IDC_R_INSTRUMENTAL, 7, 255, 170, 10, WS_TABSTOP
+    LTEXT      "&Model:", -1, 185, 36, 158, 8
+    COMBOBOX   IDC_R_MODEL, 185, 46, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 62, 158, 16
+    EDITTEXT   IDC_R_LENGTH, 185, 79, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "W&eirdness, 0 to 100, or blank for the default:", -1, 185, 95, 158, 16
+    EDITTEXT   IDC_R_WEIRD, 185, 112, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Styles to &avoid, such as polka, accordion:", IDC_R_AVOID_LABEL, 185, 128, 158, 16
+    EDITTEXT   IDC_R_AVOID, 185, 145, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Style i&nfluence, 0 to 100, or blank for the default:", IDC_R_INFLUENCE_LABEL, 185, 161, 158, 16
+    EDITTEXT   IDC_R_INFLUENCE, 185, 178, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "A&udio influence, how close to the original, 0 to 100, or blank:", IDC_R_AUDIO_LABEL, 185, 194, 158, 16
+    EDITTEXT   IDC_R_AUDIO, 185, 211, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Variety, how far Suno reinterprets the style:", IDC_R_VARIETY_LABEL, 185, 227, 158, 16
+    COMBOBOX   IDC_R_VARIETY, 185, 244, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "Wor&kspace for the new songs:", -1, 185, 260, 158, 16
+    COMBOBOX   IDC_R_WORKSPACE, 185, 277, 158, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Ma&x Mode, more consistent, costs more credits", IDC_R_MAX, 185, 295, 158, 10, WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 239, 312, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 293, 312, 50, 14, WS_TABSTOP
+END
+
+// Create, Sound effect: two short sounds from a description.
+IDD_SOUND DIALOGEX 0, 0, 260, 186
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sound effect - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_S_ABOUT, 7, 7, 246, 24
+    LTEXT      "&Describe the sound, such as rain on a tin roof, or boom bap drums:", -1, 7, 36, 246, 16
+    EDITTEXT   IDC_S_DESC, 7, 53, 246, 36, ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Loop, made to repeat without a join, rather than one sound", IDC_S_LOOP, 7, 95, 246, 10, WS_TABSTOP
+    LTEXT      "&Tempo in beats per minute, 1 to 300, or blank for Suno to choose:", -1, 7, 111, 246, 8
+    EDITTEXT   IDC_S_TEMPO, 7, 121, 246, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "&Key:", -1, 7, 138, 246, 8
+    COMBOBOX   IDC_S_KEY, 7, 148, 120, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "T&itle, or blank to use the description:", -1, 132, 138, 121, 8
+    EDITTEXT   IDC_S_TITLE, 132, 148, 121, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 149, 166, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 166, 50, 14, WS_TABSTOP
+END
+
+// Create, Speech: spoken words in a voice. The two choices are radio
+// buttons, so the arrow keys move between them.
+IDD_SPEECH DIALOGEX 0, 0, 330, 278
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Speech - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_P_ABOUT, 7, 7, 316, 24
+    AUTORADIOBUTTON "&Speak these words exactly", IDC_P_EXACT, 7, 36, 316, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&Let Suno write the words, from what you describe", IDC_P_WRITE, 7, 48, 316, 10
+    LTEXT      "&Words to speak, or what Suno should talk about:", -1, 7, 64, 316, 8, WS_GROUP
+    EDITTEXT   IDC_P_WORDS, 7, 74, 316, 70, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "&Delivery, such as calm narrator, warm, for words you type, or blank:", -1, 7, 150, 155, 16
+    EDITTEXT   IDC_P_STYLE, 7, 167, 155, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Styles to &avoid, with a delivery style, or blank:", -1, 7, 184, 155, 16
+    EDITTEXT   IDC_P_AVOID, 7, 201, 155, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "V&oice:", -1, 7, 218, 155, 8
+    COMBOBOX   IDC_P_VOICE, 7, 228, 155, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "&Music under the speech", IDC_P_MUSIC, 170, 150, 153, 10, WS_TABSTOP
+    LTEXT      "Length in se&conds, 15 to 360, or blank to fit the words:", -1, 170, 164, 153, 16
+    EDITTEXT   IDC_P_LENGTH, 170, 181, 153, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT      "Wor&kspace for the new takes:", -1, 170, 198, 153, 8
+    COMBOBOX   IDC_P_WORKSPACE, 170, 208, 153, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT      "&Title, or blank for Suno to give one:", -1, 170, 225, 153, 8
+    EDITTEXT   IDC_P_TITLE, 170, 235, 153, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "C&reate", IDOK, 219, 256, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 273, 256, 50, 14, WS_TABSTOP
+END
+
+// Create, Get stems: which split, as two radio buttons.
+IDD_STEMS DIALOGEX 0, 0, 260, 136
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Get stems - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "What will be made.", IDC_T_ABOUT, 7, 7, 246, 32
+    AUTORADIOBUTTON "&Vocals and instrumental, 4 stems, 10 song credits", IDC_T_TWO, 7, 44, 246, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&Twelve parts, such as drums, bass and strings, 24 stems, 50 song credits", IDC_T_TWELVE, 7, 56, 246, 10
+    AUTORADIOBUTTON "Then &download them into a folder as WAV files, best for a music program", IDC_T_WAV, 7, 74, 246, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Then download them into a folder as &MP3 files, which are smaller", IDC_T_MP3, 7, 86, 246, 10
+    AUTORADIOBUTTON "&Leave them on suno.com for now", IDC_T_LEAVE, 7, 98, 246, 10
+    DEFPUSHBUTTON "&Get stems", IDOK, 149, 116, 50, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 116, 50, 14, WS_TABSTOP
+END
+
+IDD_NAME DIALOGEX 0, 0, 260, 62
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Name:", IDC_N_LABEL, 7, 7, 246, 8
+    EDITTEXT   IDC_N_NAME, 7, 18, 246, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 149, 40, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 203, 40, 50, 14, WS_TABSTOP
 END

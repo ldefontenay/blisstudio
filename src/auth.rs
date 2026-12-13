@@ -259,12 +259,13 @@ fn random_url_safe(bytes: usize) -> String {
     URL_SAFE_NO_PAD.encode(raw)
 }
 
-/// Run the whole sign-in. `status` receives plain progress lines for the Log.
-/// Cancelled by `cancel`; gives up after five minutes.
+/// Run the whole sign-in. `open` is given Suno's sign-in page to show; the
+/// address holds the client ID, so it is never shown or logged. Cancelled by
+/// `cancel`; gives up after five minutes.
 pub async fn sign_in(
     http: &reqwest::Client,
     cancel: &Cancel,
-    status: &(dyn Fn(String) + Sync),
+    open: &(dyn Fn(String) + Sync),
 ) -> Result<Tokens> {
     let ep = discover(http).await?;
     let registration = ep.registration.ok_or_else(|| {
@@ -321,8 +322,7 @@ pub async fn sign_in(
         .append_pair("scope", SCOPES)
         .append_pair("resource", MCP_URL);
 
-    open_in_browser(auth_url.as_str())?;
-    status("Suno's sign-in page is open in your web browser. Sign in there, then come back to BlisStudio.".into());
+    open(auth_url.to_string());
 
     let code = tokio::select! {
         r = wait_for_callback(listener, &state) => r?,
@@ -408,7 +408,9 @@ async fn tokens_from_reply(
     })
 }
 
-fn open_in_browser(url: &str) -> Result<()> {
+/// Suno's sign-in page in the user's own browser, when BlisStudio's own
+/// cannot start.
+pub fn open_in_browser(url: &str) -> Result<()> {
     // The address holds the client ID, so it is handed to Windows and never shown.
     std::process::Command::new("rundll32")
         .args(["url.dll,FileProtocolHandler", url])

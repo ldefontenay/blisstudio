@@ -1,0 +1,90 @@
+BlisStudio milestone 11 test: comments, albums and genres, notifications
+
+A test of what is new since test-milestone-10.txt. See log entry 21.
+Finish test-milestone-10.txt first if you can.
+
+SPENDING: nothing here spends credits.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: COMMENTS
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In Explore, go to a song that is likely to have comments, and press
+   Ctrl+Shift+C. Expected: "Fetching the comments...", then after some
+   seconds a sound, "N comments on ...", and a window with the comments.
+
+ANSWER: Ok
+
+2. Read the window with the arrows. Expected: a line saying how many,
+   then for each comment who wrote it, when, sometimes where in the song,
+   and likes, then their words, then any replies. Does it read well?
+   Press Escape to close it.
+
+ANSWER: Yes
+
+3. Try Ctrl+Shift+C on one of your own songs that has no comments.
+   Expected: "No comments yet", or a message saying the page showed none.
+
+ANSWER: Ok
+
+4. Only if you are happy to post a real comment: on a song by you or a
+   friend, use Song, Comments on this song, Write a comment. Type a few
+   words, press Enter, then Post. Expected: "Posted your comment on ...".
+   Then Ctrl+Shift+C on that song should show it. Untested: the first
+   time posting reaches suno.com.
+
+ANSWER: Did not work. I tried commenting on a song in my liked songs, and the following error message came up: "Could not post your comment on [Sindhi waee & kafi pop] محبت جا واعدا. Its page on suno.com showed no comment box that BlisStudio could use. Song, Open on suno.com, opens its page, where you can comment."
+
+ANYTHING ODD: No
+
+
+SECTION 2: ALBUMS AND GENRES
+
+5. Press Ctrl+Shift+F and find "jazz piano". Expected: songs, then
+   creators, playlists, albums and genres. In the Show tree, the search
+   has branches for each, such as "Albums, 20". Does an album row read
+   clearly, with who made it, how many songs and how long?
+
+ANSWER: Yes
+
+6. In the list, press Ctrl+Down until you reach the albums. Press Enter
+   on one. Expected: its songs, each saying who made it. Press Backspace:
+   back to the results, on that album.
+
+ANSWER: Ok
+
+7. Go on to the genres with Ctrl+Down and press Enter on one. Expected:
+   songs of that genre. Backspace comes back.
+
+ANSWER: Ok
+
+ANYTHING ODD: No
+
+
+SECTION 3: NOTIFICATIONS
+
+8. Press Ctrl+Shift+N, or use Account, Notifications. Expected: a sound,
+   "N notifications" or "No notifications", and a window. If you have
+   some, does each line say clearly who did what? Are the page's own
+   words, at the end, any better?
+
+ANSWER: No notifications. Message clear.
+
+ANYTHING ODD: No
+
+
+SECTION 4: THE GUIDE
+
+9. Press F1. New: Comments and Notifications, under Discover, and
+   Ctrl+Shift+C and Ctrl+Shift+N in the keys table. Do they read well?
+
+ANSWER: All good for now.
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER: No, all very good.

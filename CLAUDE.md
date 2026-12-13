@@ -17,13 +17,150 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 
 - Phase 0 (probe) is done, 29 November 2026: `spike\suno-probe` signs in (OAuth, PKCE, dynamic
   client registration, as NoteFetch), lists the 61 tools, and calls them. See log entry 1.
-- Phase 1 (skeleton) is built on the `phase-1` branch: sign-in, the library list, credits,
-  sounds, help. See log entry 2 and `test-milestone-1.txt`.
-- Committed locally only. The repository is not on GitHub yet; the user wants it public, like
-  VidFetch. Never put private details in anything committed; the user's name in LICENSE and the exe's
-  version information is agreed (log entry 2, Q4).
-- Playback is the open question: the MCP gives no stream address. A song downloaded once can be
-  streamed free afterwards from fresh `audio-download` links (proven); see log entry 1.
+- Phase 1 (skeleton) is done and tested by the user, merged into `main`.
+- Phase 2, milestone 2, is built on the `phase-2` branch: the Play window for songs downloaded
+  once, Download, the Show box (liked, downloaded, playlists, workspaces), Find, details, likes.
+  Tested by the user (all good). Phase 2b is built on the same branch: every song plays through
+  suno.com's own player in a hidden WebView2 (`src\web.rs`, an option, off by default), plus Open
+  the download folder, v1/v2 file names and a quicker start. See log entry 4 and
+  `test-milestone-2b.txt` (tested by the user, all good). Then, from those answers: Suno's own
+  sign-in also opens in that WebView, so one sign-in serves both; the sign-in window is unowned,
+  as an owned one lost focus to the main window two seconds after focus went into the page
+  (log entry 5, `test-milestone-2c.txt`). Milestone 3, playlists and workspaces (add, remove,
+  new, move; Song menu submenus filled in `init_menu`, Delete on the list), is built on the same
+  branch, tested by the user (all good). Then from those answers (log entry 7,
+  `test-milestone-3b.txt`): one sign-in only (the streaming sign-in item is gone; turning streaming
+  on checks the WebView with `web::check`), names first in the Show box, downloads play from their
+  file (`copies.rs`), speed resets per song, and smoother stretching (75% overlap). Renaming,
+  deleting and publishing playlists through the WebView waits on log entry 7, Q1.
+- Milestone 4, Create (`src\create.rs`, the IDD_CREATE dialog, Ctrl+N), is built: simple and
+  custom modes, advanced settings, `audio-create` then `audio-wait` until playable, the earcon,
+  Play new songs when ready. Untested against Suno, as it spends credits (log entry 8,
+  `test-milestone-4.txt`). `BLISSTUDIO_PROBE=create` or `create-custom` opens the window after 8
+  seconds, sending nothing.
+- Then (log entry 9, `test-milestone-4b.txt`): the Show box is a tree (SysTreeView32, Playlists
+  and Workspaces branches); new songs go to the top at once; credits are fetched again after a
+  Create; Play new songs is on by default. The Library menu (Alt+I) renames, deletes and
+  publishes playlists, and renames and deletes workspaces, on suno.com's own pages in the hidden
+  WebView (`web::act`, `web::Task`). Renaming both was tried against Suno and undone; delete and
+  publish are untested. suno.com's Delete playlist asks nothing: it trashes at once.
+  `BLISSTUDIO_PROBE=act:<kind>:<id>:<old>:<new>` makes one such change after 8 seconds (it changes
+  the account). When testing with a copied browser folder, give `BLISSTUDIO_DATA` a full path:
+  a relative one makes WebView2 open a new, signed-out profile beside the exe.
+- Then (log entry 10, `test-milestone-4c.txt`): after a song ends, the page may not play until
+  BlisStudio presses the next song's Play (suno.com auto-advances to songs of its own); playlist
+  visibility is read from the Edit playlist details switch (the menu item's words are always "Make
+  public"); songs are published through `audio-settings` and moved to the trash on their own page;
+  Delete on a song trashes it (in a playlist it still removes it); page tasks queue; the Trash
+  (View::Trash, last in the tree) is read from suno.com/me/trash, with Restore. Probe kinds also
+  `trash`, `trash-song`, `restore-song`. suno.com now offers only v6, v6-wild and v6-mini.
+- Then (log entry 11, `test-milestone-4d.txt`): a dropped WebPlayer tells the page to stay silent
+  (`__blisstudio.stop()`, and a `playing` listener stops sounds started without play()); a link
+  not come in 45 s fails (`COMING_LIMIT`); page questions are raced with success (`finish`), so
+  trashing is quicker; the trash list is read while scrolling (rows scrolled past are dropped);
+  Delete permanently (`Task::Purge`, IDM_PURGE, Delete in the Trash) is untested, as it is final.
+- Then (log entry 12, `test-milestone-4e.txt`): Delete permanently failed in the user's test and
+  is reworked (a pointer press; any go-ahead button in a question; the question quoted on failure),
+  still untested: the auto-mode classifier refuses pressing it from a session. suno.com cannot
+  delete playlists permanently, so BlisStudio says so. The trash (62 songs) loads fully in 10–12 s.
+- Then (log entry 13, `test-milestone-4f.txt`): WATCH wraps the page's `fetch` and reads the
+  replies suno.com's trash page is sent (`/a/api/clips/trashed_v2`, 20 at a time; no
+  `next_cursor` is the end; `num_total_results` is wrong, 0) and `/a/api/playlist/me?show_trashed`;
+  rows are still read, and alone if nothing is heard. 61 songs in ~7 s. BlisStudio never takes
+  the page's token out or makes requests of its own: the classifier refused that, rightly.
+  Cancelled navigations are ignored, and an act waits past the warming page (`same_page`).
+- Milestone 5 (log entry 14, `test-milestone-5.txt`), plan phase 4: the Remix window
+  (`src\remix.rs`, IDD_REMIX: one template, each kind hides what it does not use) for Cover,
+  Extend, Mash up and Edit with words (`audio-create` with `reference_audio_ids`), and Get the
+  whole song (`audio-full-song`, free). Create menu and a Remix submenu (-3) in the context menu.
+  The worker's `make` runs any creation tool and waits. `BLISSTUDIO_PROBE=remix-cover|extend|
+  mashup|words` opens the window after 8 s, sending nothing. All untested against Suno (credits).
+- Then (log entry 15, `test-milestone-5b.txt`): new songs are waited for until `complete` (a
+  song only streaming has no Play button of its own on suno.com, so another song played); list
+  rows update in place; plain words for "not an extension"; a mashup sings both songs' lyrics
+  (`keep_lyrics`); Ctrl+E in the Play window opens Extend at that time (`Track::extend`). Upload
+  audio (Create menu, IDM_UPLOAD; `worker::upload`: `audio-upload-create`, one PUT to
+  `upload_url`, `audio-upload-complete`, wait) is untested against Suno.
+  `BLISSTUDIO_PROBE=upload` opens the Open window, sending nothing; `BLISSTUDIO_PROBE_MS` sets
+  the probe's delay. The user gave a 200-credit budget for development spending (entry 14, Q1).
+- Milestones 6 and 7 (log entry 16, `test-milestone-6.txt`), built and tried against Suno with the
+  probe (44 credits): Sound effect and Speech (`src\extras.rs`, IDD_SOUND, IDD_SPEECH), Get stems
+  (IDD_STEMS; `worker::stems` polls `audio-stems-retrieve`), New song from a MIDI file
+  (`worker::from_midi`, a multipart form to `upload_url`), Save as a MIDI file (refused: needs
+  Premier). Upload audio works. A song Suno drops comes back as an error alone (`parse_song` makes
+  it "error"). Probe kinds `sound`, `speech`, `stems`. The probe has `upload <file>` and
+  `midi-in <file> [description]`, which hide every link. Its sign-in was renewed 3 December.
+- Then (log entry 17, `test-milestone-7.txt`; 54 of the 200 credits spent): the list is
+  LBS_EXTENDEDSEL (`chosen_all`, `select_only`, since LB_SETCURSEL fails on it; Ctrl+Up/Down and
+  Ctrl+Space by hand); Delete, Restore, Download and playlist changes act on all chosen. Speech
+  with typed words and no length gets `fitted_length`. Phase 5 rest: Song, About the music
+  (`audio-analysis`, `suno::analysis_text`), Ask Suno (`audio-listen`, `audio-listen-wait`), and
+  L / Shift+L in the Play window (`audio-lyrics-alignment`, `suno::parse_lines`, asked once a
+  song in `ui::track`; first timing can take ~10 min). All free. `BLISSTUDIO_PROBE=list` shows a
+  made-up list.
+- Then (log entry 18, `test-milestone-8.txt`): stems download into "<name> stems" as WAV or MP3
+  (`stems.rs` remembers the stems made, in `stems.json`, and My songs leaves them out; Suno marks
+  nothing as a stem), asking before download credits (a never-downloaded song's stems cost one
+  each). Discover (`View::Web(path, name)`, `Task::Browse`, `Task::Follow`): For you, Explore,
+  Creators you follow, Find on suno.com (Ctrl+Shift+F), creators and playlists opened, read from
+  suno.com's pages (`/api/unified/` replies heard by WATCH, plus the rows; the player bar's
+  link is skipped). Someone else's song has `handle` set; creators and playlists are rows with
+  status "creator" and "public-playlist". MCP answers "not found" for others' songs, so
+  details come from the page. `BLISSTUDIO_PROBE=browse:<path>` reads a page after the probe
+  delay. **Launch the app from Bash, not PowerShell's Start-Process: from PowerShell its
+  browser has no network here** (status 13, host not resolved). Follow, likes and playlist adds
+  of others' songs are untested (they reach real people).
+- Then (log entry 19, `test-milestone-9.txt`): the Show tree fetches only on Enter or when focus
+  leaves it within the window (NM_KILLFOCUS, then SHOW_TIMER checks GetFocus), never on arrows;
+  Discover lists are kept in `web_cache` (by page; F5 drops one) and a list of several kinds gets
+  tree branches (depth 2) for Songs, Creators, Playlists (`View::Web` path with `#songs` etc.);
+  a queued list read replaces older ones. Trash changes wait for the rows, not just the reply;
+  `rowLink` stops at the next row. MCP songs keep their `handle` unless it is the user's, so
+  others' songs in the user's playlists work like Discover's. Stem links are paced (2.5 s) and
+  retried on "too many downloads"; downloading the parent frees all its stems (proven), so the
+  credit question offers that, and no credit is ever spent on a stem. Probe `browse:following:/@h`
+  reads a following list; `tree.txt` in the data folder holds the tree's lines under a probe.
+- Then (log entry 20, `test-milestone-10.txt`): Backspace (IDM_BACK) and Escape in the list go
+  back through `app.back` (pushed by `open_discovered`, cleared by choosing in the tree); with
+  none, Backspace goes up to the tree. Ctrl+Up/Down jump between kinds in mixed Discover lists
+  (`jump_kind`). The stems credit question is `message::choose` (IDD_CHOOSE, three answers,
+  Not now first) and `worker::StemSpend`. Unfollow (IDM_UNFOLLOW, `Task::Follow { on }`) is
+  untested; More songs (IDM_MORE, Ctrl+M) rereads a page with more scroll rounds (`web_more`).
+  Probe `stems-credit` shows the question. SendKeys' AppActivate moves focus to the tree: in
+  key-driving scripts, activate once, then send keys alone.
+- Then (log entry 21, `test-milestone-11.txt`): comments read from a song's page (Ctrl+Shift+C,
+  `Task::Comments`; WATCH hears `/api/gen/<id>/comments`; signed in, the page shows 5 and a "Show
+  more" button) into a `message::report` window; Write a comment (`Task::PostComment`) is
+  untested. Search reads albums and genres too (status "album", "genre"; tree branches; Enter
+  opens `/album/<id>` or `/genre/<name>`). Notifications (Ctrl+Shift+N, Account menu,
+  `Task::Notifications`, `/a/api/notification/v3`): none seen yet, so items are read loosely and
+  the page's lines are kept. Probe kinds `act:comments:<id>:<name>`, `act:notifications:x:x:`.
+  Phase 6's self-update and release workflow wait on GitHub (entry 21, Q1).
+- Then (log entry 22, `test-milestone-12.txt`): comments are read and written in one window
+  (`src\comments.rs`, IDD_COMMENTS; Enter in the box posts, Enter on the comments does nothing).
+  suno.com's comment box has no Post button: its onKeyDown posts on Enter without Shift, so
+  `postComment` types the words and sends Enter; still untested. After posting, the comments are
+  read again. Discover lists end with a "More from this page" row (status "more", `more_row`;
+  Enter does Ctrl+M; not for following). Stems say at once that they may take a minute or two.
+- `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
+  `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
+  sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
+  `BLISSTUDIO_PROBE_END=1` jumps near the end. `BLISSTUDIO_PROBE=sign-in` opens Suno's own
+  sign-in in the WebView after 8 seconds, to check focus with the a11y probe (`-Mode watch`); it
+  signs nothing in. `spike\web-probe` shows how suno.com's page is built.
+- The probe's own sign-in in `test-data` was renewed by the user on 3 December; it refreshes
+  itself. If a refresh is refused, `cargo run -- login` needs the user in the browser.
+- Public on GitHub, github.com/ldefontenay/blisstudio (log entry 22), with `phase-2` merged into
+  `main`. `.github/workflows/build.yml` builds and tests each push; a tag `vX.Y.Z` makes a draft
+  release (blisstudio.exe, blisstudio.zip). `guide.yml` puts `src\help.html` on GitHub Pages.
+  Help, Check for a newer version (`src\newer.rs`, from VidFetch, reqwest) installs a release;
+  started with `--updated`, the new copy waits for the old one to close. Ask before pushing, and
+  before any release. Never put private details in anything committed; the user's name in LICENSE
+  and the exe's version information is agreed (log entry 2, Q4).
+- Playback: the MCP gives no stream address. A song downloaded once streams free from fresh
+  `audio-download` links (proven); any other plays through suno.com's player, when the user turns
+  that on (log entries 1 and 4). suno.com streams in pieces through its own service worker, so
+  there is no plain address to give BlisStudio's own player.
 
 ## Editing practice
 

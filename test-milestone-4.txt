@@ -1,0 +1,113 @@
+BlisStudio milestone 4 test: making songs
+
+This BlisStudio can make new songs, in simple or custom mode.
+
+THIS TEST SPENDS SONG CREDITS. Steps 4 and 7 each press Create once, and
+each Create makes two songs: probably 10 to 20 credits each, so 20 to 40
+in all. Nothing else in the test spends anything. If you would rather
+not, stop after step 3. See log entry 8, Q1.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE NEW SONG WINDOW
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   Open the Create menu (Alt+C). Expected: "New song...  Ctrl+N".
+   Choose it.
+   Expected: a window, "New song - BlisStudio", with focus in the
+   description box. Insert+B (or reading the window) should say how many
+   song credits you have.
+
+ANSWER: Ok
+
+2. Press Shift+Tab to reach the Simple and Custom buttons, and use the
+   arrow keys to choose Custom. Then Tab through the window.
+   Expected: Lyrics, Style, Title, Instrumental, Model, Length, Vocal
+   gender, Weirdness, Styles to avoid, Style influence, Variety, Workspace,
+   Max Mode, Create, Cancel. Each reads with its label.
+   Choose Simple again, and Tab through. Expected: Description, Title,
+   Instrumental, Model, Length, Vocal gender, Weirdness, Workspace, Create,
+   Cancel.
+
+ANSWER: Ok
+
+3. In simple mode, with the description box empty, press Alt+R.
+   Expected: a message saying to describe the song or tick Instrumental,
+   and, once it is closed, focus back in the description box. Nothing is
+   spent.
+   Then type 10 in the Length box and press Alt+R. Expected: a message
+   that the length must be from 15 to 360, and focus on the Length box.
+   Clear the Length box again.
+
+ANSWER: Ok
+
+ANYTHING ODD: The model choices appear limited. On the app, I believe I can choose older models too and this would be nice to have for completeness/parity.
+
+
+SECTION 2: A SONG IN SIMPLE MODE (spends credits)
+
+4. In the description, type something of your own choosing, such as
+   a short cheerful song about a cat who learns to play the piano
+   Set the length to 60, to keep it short. Press Alt+R.
+   Expected: the window closes, and "Creating two songs: a short cheerful
+   song about a cat who learns to play... You will hear when they are
+   ready."
+
+ANSWER: Ok
+
+5. Carry on using BlisStudio meanwhile, if you like. Within a minute or
+   two, expected: a rising sound, and "Ready: (title) and (title). They are
+   at the top of My songs." The list shows them at the top.
+   How long did it take? Was the announcement clear?
+
+ANSWER: It was very quick and the announcement was clear. However, I had to hit f5 for the new songs to appear in the library.
+
+6. Press Enter on the first new song. Expected: it plays, through the
+   internal browser, as it is not downloaded. Press Escape.
+
+ANSWER: Ok
+
+ANYTHING ODD: No, just the library refresh after creating.
+
+
+SECTION 3: A SONG IN CUSTOM MODE (spends credits)
+
+7. Turn on Options, Play new songs when ready. Expected: "New songs start
+   playing as soon as they are ready."
+   Press Ctrl+N. Expected: the description you typed in step 4 is still
+   there. Choose Custom. Type a few lines of lyrics of your own, pressing
+   Enter between lines. In Style, type, for example,
+   acoustic folk, warm female vocals
+   Leave the rest, and press Alt+R.
+   Expected: "Creating two songs: acoustic folk, warm female vocals. ..."
+
+ANSWER: Ok. References to the song in simple mode no longer applied in custom, which is probably fine if this gives parity with Suno's web app.
+
+8. Wait. Expected: the rising sound, "Ready: ... Playing the first.", and
+   the Play window opens on the first new song. Page Down goes to the
+   second.
+   Did the lyrics come out as you typed them? Press Escape.
+
+ANSWER: Ok
+
+9. Turn Options, Play new songs when ready, off again if you prefer.
+
+ANSWER: Keeping it on for now.
+
+ANYTHING ODD: Please check that the create window reports credits correctly. It now reports that I have 2480 credits after creating two different sets of songs, which sounds like its lagging behind.
+
+
+SECTION 4: THE GUIDE
+
+10. Press F1. Expected: a new part, "Making a song", and Ctrl+N in the
+    keys table. Does it read well?
+
+ANSWER: Good for now.
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER: Very pleased.

@@ -3,66 +3,177 @@
 //!
 //! From VidFetch's `ui.rs` (same author, MIT): the message loop, the menu
 //! shortcuts, greying menu items as a menu opens, the context menu, the
-//! Status box, help, and the control helpers.
+//! Show tree, the Status box, help, and the control helpers.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::{
+    HTREEITEM, NMHDR, TVE_EXPAND, TVE_TOGGLE, TVGN_CARET, TVGN_CHILD, TVGN_NEXT, TVGN_ROOT,
+    TVHITTESTINFO, TVI_LAST, TVI_ROOT, TVIF_PARAM, TVIF_TEXT, TVINSERTSTRUCTW, TVINSERTSTRUCTW_0,
+    TVIS_EXPANDED, TVITEMW, TVM_DELETEITEM, TVM_EXPAND, TVM_GETITEMRECT, TVM_GETITEMSTATE,
+    TVM_GETITEMW, TVM_GETNEXTITEM, TVM_HITTEST, TVM_INSERTITEMW, TVM_SELECTITEM,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_F5, VK_MENU, VK_SHIFT,
+    GetFocus, GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2, VK_F5, VK_MENU,
+    VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR, PWSTR};
 
 use crate::cancel::Cancel;
 use crate::config::{self, Config};
+use crate::listen::{self, Listen, Source, Track};
 use crate::message;
 use crate::sound::{self, Sound};
-use crate::suno::{Me, Song, Usage};
+use crate::suno::{self, Group, Me, Song, Usage, View};
+use crate::web::Task;
 use crate::wide;
-use crate::worker::{Command, UiEvent, WM_APP_EVENTS, Worker};
+use crate::worker::{Change, Command, UiEvent, WM_APP_EVENTS, Worker};
 
 const IDD_MAIN: u16 = 100;
+const IDC_LIST_LABEL: i32 = 1003;
 const IDC_STATUS: i32 = 1004;
 const IDC_LIST: i32 = 1005;
 const IDC_PLAY: i32 = 1006;
 const IDC_REFRESH: i32 = 1007;
+const IDC_SHOW: i32 = 1008;
+const IDC_DOWNLOAD: i32 = 1009;
 
 const IDM_SIGN_IN: i32 = 2001;
 const IDM_SIGN_OUT: i32 = 2002;
 const IDM_EXIT: i32 = 2003;
+const IDM_FOLDER: i32 = 2004;
 const IDM_PLAY: i32 = 2010;
 const IDM_OPEN_PAGE: i32 = 2011;
 const IDM_COPY_LINK: i32 = 2012;
+const IDM_DOWNLOAD: i32 = 2013;
+const IDM_DETAILS: i32 = 2014;
+const IDM_LIKE: i32 = 2015;
+const IDM_NEW_PLAYLIST: i32 = 2016;
+const IDM_REMOVE: i32 = 2017;
+const IDM_NEW_WORKSPACE: i32 = 2018;
+const IDM_OUT_OF_WORKSPACE: i32 = 2019;
+const IDM_CREATE: i32 = 2025;
+const IDM_PLAY_NEW: i32 = 2046;
+const IDM_RENAME_GROUP: i32 = 2060;
+const IDM_DELETE_GROUP: i32 = 2061;
+const IDM_PUBLIC: i32 = 2062;
+const IDM_SONG_PUBLIC: i32 = 2063;
+const IDM_TRASH_SONG: i32 = 2064;
+const IDM_RESTORE: i32 = 2065;
+const IDM_PURGE: i32 = 2067;
+const IDM_COVER: i32 = 2026;
+const IDM_EXTEND: i32 = 2027;
+const IDM_MASHUP: i32 = 2028;
+const IDM_WORDS: i32 = 2029;
+const IDM_WHOLE: i32 = 2032;
+const IDM_UPLOAD: i32 = 2033;
+const IDM_SOUND: i32 = 2034;
+const IDM_SPEECH: i32 = 2035;
+const IDM_STEMS: i32 = 2036;
+const IDM_MIDI: i32 = 2037;
+const IDM_FROM_MIDI: i32 = 2038;
+const IDM_ANALYSIS: i32 = 2072;
+const IDM_ASK: i32 = 2073;
+const IDM_STEM_FILES: i32 = 2074;
+const IDM_CREATOR: i32 = 2075;
+const IDM_FOLLOW: i32 = 2076;
+const IDM_FIND_ALL: i32 = 2077;
+const IDM_BACK: i32 = 2078;
+const IDM_UNFOLLOW: i32 = 2079;
+const IDM_MORE: i32 = 2080;
+const IDM_COMMENTS: i32 = 2081;
+const IDM_WRITE_COMMENT: i32 = 2082;
+const IDM_NOTIFICATIONS: i32 = 2083;
+const IDM_NEWER: i32 = 2084;
+/// The remix items, in the Create menu and the context menu's Remix.
+const REMIX_ITEMS: [(i32, &str); 6] = [
+    (IDM_COVER, "&Cover this song..."),
+    (IDM_EXTEND, "E&xtend this song..."),
+    (IDM_MASHUP, "&Mash up this song with another..."),
+    (IDM_WORDS, "Edit this song with &words..."),
+    (IDM_WHOLE, "Get the w&hole song, after extending"),
+    (IDM_STEMS, "Get s&tems, the song's parts..."),
+];
+/// Delete on a song: out of the playlist shown, or else to the trash. Not
+/// in any menu.
+const IDM_DELETE_KEY: i32 = 2066;
+/// Ctrl+Space and Ctrl+A on the list. Not in any menu.
+const IDM_TOGGLE_CHOSEN: i32 = 2068;
+const IDM_CHOOSE_ALL: i32 = 2069;
+/// Ctrl+Up and Ctrl+Down on the list. Not in any menu.
+const IDM_CARET_UP: i32 = 2070;
+const IDM_CARET_DOWN: i32 = 2071;
+/// The playlists and workspaces in the Add and Move submenus, made as the
+/// menu opens: the first playlist is IDM_PLAYLISTS, the next one up.
+const IDM_PLAYLISTS: i32 = 3000;
+const IDM_WORKSPACES: i32 = 3500;
+const MOST_IN_MENU: i32 = 500;
 const IDM_CREDITS: i32 = 2020;
 const IDM_MORE_CREDITS: i32 = 2021;
 const IDM_REFRESH: i32 = 2030;
+const IDM_FIND: i32 = 2031;
 const IDM_SOUNDS: i32 = 2040;
 const IDM_VOLUME_QUIET: i32 = 2041;
 const IDM_VOLUME_NORMAL: i32 = 2042;
 const IDM_VOLUME_LOUD: i32 = 2043;
+const IDM_PLAY_NEXT: i32 = 2044;
+const IDM_WEB_PLAY: i32 = 2045;
 const IDM_HELP: i32 = 2050;
 const IDM_ABOUT: i32 = 2051;
 
 const EM_SETSEL: u32 = 0x00B1;
 const EM_SCROLLCARET: u32 = 0x00B7;
 const EN_SETFOCUS: u32 = 0x0100;
+const LBN_SELCHANGE: u32 = 1;
 const LBN_DBLCLK: u32 = 2;
 
 /// Posted at start, after the window is shown: the welcome, or a note about
 /// the settings file, then sign-in.
 const WM_START: u32 = WM_APP + 13;
 
+/// Arrowing through the Show tree chooses each list in turn; the list is
+/// fetched only once the user has stayed on one this long.
+const SHOW_TIMER: usize = 41;
+/// NM_KILLFOCUS, from the Show tree: focus has left it.
+const NM_KILLFOCUS_CODE: u32 = (-8i32) as u32;
+
+/// Resting on a song that plays here fetches its link to play, so that Enter
+/// plays at once; arrowing past songs fetches nothing.
+const PREFETCH_TIMER: usize = 42;
+const PREFETCH_MS: u32 = 400;
+
+/// Choosing with Shift and the arrows, or Ctrl+A: how many are chosen is
+/// said once the keys stop, after the screen reader has read the song
+/// (milestone 7 test: the count was not said).
+const CHOSEN_TIMER: usize = 44;
+const CHOSEN_MS: u32 = 700;
+
+/// Development only: how long BLISSTUDIO_PROBE=website waits before playing,
+/// so the browser has opened suno.com as it does for the user.
+const PROBE_TIMER: usize = 43;
+const PROBE_MS: u32 = 8000;
+
+/// Posted after start, so the window is up before the browser starts.
+const WM_WARM: u32 = WM_APP + 15;
+
+/// Posted when new songs are ready and Play new songs when ready is on, so
+/// the Play window opens outside the handling of events.
+const WM_PLAY_NEW: u32 = WM_APP + 17;
+
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
-BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in your browser, and Suno lets BlisStudio in.
+BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in a window of BlisStudio's, and Suno lets BlisStudio in.
 
-This first version lists your songs, newest first. Enter on a song opens its page on suno.com in your browser, where it can be played. Playing inside BlisStudio, downloading and making songs come in the versions that follow.
+The list holds your songs, newest first. The Show tree beside it chooses others: the songs you like, those you have downloaded, and, in its Playlists and Workspaces branches, which Right Arrow opens, each playlist and workspace. Ctrl+F finds songs by their title or style.
+
+Enter plays a song in BlisStudio if it has been downloaded once. Suno lets apps play only those, so any other opens on suno.com in your browser, unless you choose Options, Stream songs using internal browser. Ctrl+D downloads a song, after asking you, as the first download of a song uses one of your download credits.
 
 The menus hold every command, with its shortcut. Press Alt to reach them. F1 opens the guide.
 
@@ -72,7 +183,7 @@ const ABOUT: &str = "BlisStudio, version {VERSION}.
 
 An accessible interface for Suno, with a screen reader first. It talks to Suno only through Suno's official MCP server.
 
-BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Its windows and announcements come from VidFetch.
+BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Its windows, player and announcements come from VidFetch.
 
 Suno is a trademark of Suno, Inc. BlisStudio is not made or endorsed by Suno.";
 
@@ -82,17 +193,82 @@ struct App {
     problems: Vec<String>,
     worker: Option<Worker>,
     events: Arc<Mutex<VecDeque<UiEvent>>>,
+    /// Which songs the list shows, and how many lists have been asked for,
+    /// so pages of one no longer wanted are left alone.
+    view: View,
+    list: u64,
     songs: Vec<Song>,
     /// What the list shows now, one line per song.
     shown: Vec<String>,
     /// The song to choose again when the list is filled afresh.
     keep: Option<String>,
+    /// The songs downloaded once, which play in BlisStudio; None until known.
+    downloaded: Option<HashSet<String>>,
+    playlists: Vec<Group>,
+    workspaces: Vec<Group>,
+    /// What the Create window held last, to start from next time.
+    last_request: crate::create::Request,
+    /// The Remix window's settings last time, to start from next time.
+    last_remix: crate::remix::Remix,
+    /// The last sound effect asked for, offered again.
+    last_effect: crate::extras::Effect,
+    /// The settings of the last speech, without its words.
+    last_speech: crate::extras::Speech,
+    /// The user's suno.com voices.
+    voices: Vec<Group>,
+    /// The last Get stems was twelve parts.
+    last_twelve: bool,
+    /// Get stems: then downloaded as WAV (true) or MP3, or left.
+    last_stem_fetch: Option<bool>,
+    /// New songs to play, once WM_PLAY_NEW arrives.
+    play_new: Vec<Song>,
+    /// The playlists and workspaces in the menu open last, in its order, so
+    /// that a choice means what was offered even if the lists change.
+    menu_playlists: Vec<Group>,
+    menu_workspaces: Vec<Group>,
+    /// What the Show tree offers; each item's number is its place here.
+    offered: Vec<View>,
+    /// The Show tree's lines as last filled, so it is filled again only
+    /// when something in it has changed.
+    tree_lines: Vec<String>,
+    /// The last words found, offered again by Ctrl+F.
+    last_find: String,
     me: Option<Me>,
+    /// Searches, creators and playlists opened in Discover this session,
+    /// newest last, shown under Discover in the tree.
+    discovered: Vec<View>,
+    /// Discover lists already read, by their page: shown again at once,
+    /// until F5 (milestone 8 test).
+    web_cache: std::collections::HashMap<String, Vec<Song>>,
+    /// The lists left by opening a playlist or creator from a list, with
+    /// the row that was chosen: Backspace goes back to them, like a folder
+    /// (milestone 9 test).
+    back: Vec<(View, String)>,
+    /// A comment being written, and the song it is on: kept if posting
+    /// fails, to start from.
+    draft: (String, String),
+    /// The comments window opens with focus in its box to write in.
+    write_next: bool,
+    /// How many times a Discover page is scrolled for more, by page, once
+    /// More songs has asked for more than the first.
+    web_more: std::collections::HashMap<String, u32>,
+    /// More songs asked for on this page, with how many rows it had.
+    more_from: Option<(String, usize)>,
     usage: Option<Usage>,
     signed_in: bool,
     fetching: bool,
+    /// The first list after starting is said with who is signed in.
+    greeted: bool,
     /// Set while signing in, so Escape can cancel it.
     signing_in: Option<Cancel>,
+    /// Signed in to suno.com in the browser inside BlisStudio, as far as
+    /// is known this time.
+    web_signed_in: bool,
+    /// A change being made on suno.com's own pages, and the playlist or
+    /// workspace as it was (for a song, its ID and title).
+    acting: Option<(Task, Group)>,
+    /// Changes waiting their turn, with what to say as each begins.
+    queue: VecDeque<(Task, Group, String)>,
 }
 
 pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
@@ -102,14 +278,43 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         problems,
         worker: None,
         events: Arc::default(),
+        view: View::Mine,
+        list: 0,
         songs: Vec::new(),
         shown: Vec::new(),
         keep: None,
+        downloaded: None,
+        playlists: Vec::new(),
+        workspaces: Vec::new(),
+        last_request: crate::create::Request::default(),
+        last_remix: crate::remix::Remix::default(),
+        last_effect: crate::extras::Effect::default(),
+        last_speech: crate::extras::Speech::default(),
+        voices: Vec::new(),
+        last_twelve: false,
+        last_stem_fetch: Some(true),
+        play_new: Vec::new(),
+        menu_playlists: Vec::new(),
+        menu_workspaces: Vec::new(),
+        offered: Vec::new(),
+        discovered: Vec::new(),
+        web_cache: std::collections::HashMap::new(),
+        back: Vec::new(),
+        draft: Default::default(),
+        write_next: false,
+        web_more: std::collections::HashMap::new(),
+        more_from: None,
+        tree_lines: Vec::new(),
+        last_find: String::new(),
         me: None,
         usage: None,
         signed_in: crate::auth::has_sign_in(),
         fetching: false,
+        greeted: false,
         signing_in: None,
+        web_signed_in: false,
+        acting: None,
+        queue: VecDeque::new(),
     });
     let hwnd = unsafe {
         let Ok(instance) = GetModuleHandleW(None) else {
@@ -146,10 +351,46 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
                 continue;
             }
         }
+        // Enter in the Show tree: that list now, and on to it.
+        if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 && msg.hwnd == tree(hwnd)
+        {
+            let tv = tree(hwnd);
+            let at = selected_item(tv);
+            if item_view(tv, at).is_none() {
+                // A branch: Enter opens or closes it, as Right and Left do.
+                unsafe {
+                    SendMessageW(
+                        tv,
+                        TVM_EXPAND,
+                        Some(WPARAM(TVE_TOGGLE.0 as usize)),
+                        Some(LPARAM(at.0)),
+                    );
+                }
+            } else if let Some(app) = unsafe { self::app(hwnd) } {
+                unsafe {
+                    let _ = KillTimer(Some(hwnd), SHOW_TIMER);
+                }
+                show_chosen(hwnd, app);
+                focus(hwnd, IDC_LIST);
+            }
+            continue;
+        }
+        // Alt+Enter: the chosen song's details, as Windows' Properties.
+        if msg.message == WM_SYSKEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 {
+            unsafe {
+                SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(IDM_DETAILS as usize)), None);
+            }
+            continue;
+        }
         // The menus' shortcuts, for this window only: the other windows are
         // modal and run their own loops.
         if msg.message == WM_KEYDOWN
-            && let Some(id) = shortcut(msg.wParam.0 as u16)
+            && (msg.hwnd == hwnd || unsafe { IsChild(hwnd, msg.hwnd) }.as_bool())
+            && let Some(id) = shortcut(
+                msg.wParam.0 as u16,
+                msg.hwnd == list(hwnd),
+                msg.hwnd == tree(hwnd),
+            )
         {
             unsafe {
                 SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(id as usize)), None);
@@ -184,6 +425,7 @@ unsafe extern "system" fn dialog_proc(
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, lparam.0);
                 if let Some(app) = app(hwnd) {
                     app.worker = Some(Worker::start(hwnd, app.events.clone()));
+                    fill_show(hwnd, app);
                     let ready = if app.signed_in {
                         "Connecting to Suno."
                     } else {
@@ -192,6 +434,7 @@ unsafe extern "system" fn dialog_proc(
                     set_text(hwnd, IDC_STATUS, ready);
                     focus(hwnd, IDC_LIST);
                     if app.signed_in {
+                        app.fetching = true;
                         send(app, Command::Start);
                     }
                 }
@@ -201,6 +444,77 @@ unsafe extern "system" fn dialog_proc(
             WM_START => {
                 if let Some(app) = app(hwnd) {
                     start(hwnd, app);
+                    if app.cfg.play_through_website {
+                        let _ = PostMessageW(Some(hwnd), WM_WARM, WPARAM(0), LPARAM(0));
+                    }
+                    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| {
+                        v.starts_with("website:")
+                            || v.ends_with("sign-in")
+                            || v.starts_with("create")
+                            || v.starts_with("remix-")
+                            || v == "upload"
+                            || v == "sound"
+                            || v == "speech"
+                            || v == "stems"
+                            || v.starts_with("stem")
+                            || v == "list"
+                            || v.starts_with("act:")
+                            || v.starts_with("browse:")
+                    }) {
+                        // BLISSTUDIO_PROBE_MS: sooner or later, such as
+                        // while the browser is still opening suno.com.
+                        let ms = std::env::var("BLISSTUDIO_PROBE_MS")
+                            .ok()
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(PROBE_MS);
+                        SetTimer(Some(hwnd), PROBE_TIMER, ms, None);
+                    }
+                }
+                1
+            }
+            WM_WARM => {
+                crate::web::warm(hwnd);
+                1
+            }
+            WM_PLAY_NEW => {
+                if let Some(app) = app(hwnd) {
+                    let songs = std::mem::take(&mut app.play_new);
+                    if !songs.is_empty() && !listen::is_open() {
+                        play_songs(hwnd, app, songs, 0, false);
+                    }
+                }
+                1
+            }
+            WM_TIMER if wparam.0 == PROBE_TIMER => {
+                let _ = KillTimer(Some(hwnd), PROBE_TIMER);
+                if let Some(app) = app(hwnd) {
+                    probe_website(hwnd, app);
+                }
+                0
+            }
+            crate::web::WM_WEB_SIGNED_IN => {
+                if let Some(app) = app(hwnd) {
+                    if lparam.0 == 1 {
+                        signed_in_both(hwnd, app, wparam.0 == 1);
+                    } else {
+                        streaming_checked(hwnd, app, wparam.0 == 1);
+                    }
+                }
+                1
+            }
+            crate::web::WM_WEB_DONE => {
+                if let Some(app) = app(hwnd) {
+                    acted(hwnd, app, wparam.0 == 1);
+                }
+                1
+            }
+            crate::web::WM_WEB_CLOSED => {
+                if let Some(app) = app(hwnd) {
+                    let _ = SetForegroundWindow(hwnd);
+                    focus(hwnd, IDC_LIST);
+                    if let Some(c) = app.signing_in.take() {
+                        c.cancel();
+                    }
                 }
                 1
             }
@@ -213,6 +527,42 @@ unsafe extern "system" fn dialog_proc(
                 }
                 1
             }
+            WM_TIMER if wparam.0 == CHOSEN_TIMER => {
+                let _ = KillTimer(Some(hwnd), CHOSEN_TIMER);
+                if let Some(app) = app(hwnd) {
+                    say(hwnd, &chosen_words(hwnd, app));
+                }
+                0
+            }
+            WM_TIMER if wparam.0 == PREFETCH_TIMER => {
+                let _ = KillTimer(Some(hwnd), PREFETCH_TIMER);
+                if let Some(app) = app(hwnd)
+                    && app.signed_in
+                    && let Some(song) = chosen(hwnd, app).filter(|s| playable(app, s))
+                {
+                    send(
+                        app,
+                        Command::Prefetch {
+                            id: song.id.clone(),
+                        },
+                    );
+                }
+                0
+            }
+            WM_TIMER if wparam.0 == SHOW_TIMER => {
+                let _ = KillTimer(Some(hwnd), SHOW_TIMER);
+                // Only when focus went elsewhere in this window, as with
+                // Tab: not when another window came to the front.
+                let now = GetFocus();
+                if !now.is_invalid()
+                    && now != tree(hwnd)
+                    && IsChild(hwnd, now).as_bool()
+                    && let Some(app) = app(hwnd)
+                {
+                    show_chosen(hwnd, app);
+                }
+                0
+            }
             WM_COMMAND => {
                 let id = (wparam.0 & 0xFFFF) as i32;
                 let code = ((wparam.0 >> 16) & 0xFFFF) as u32;
@@ -220,11 +570,19 @@ unsafe extern "system" fn dialog_proc(
                 match (id, code) {
                     (IDC_STATUS, EN_SETFOCUS) => caret_to_start(hwnd, IDC_STATUS),
                     (IDC_LIST, LBN_DBLCLK) => command(hwnd, app, IDM_PLAY),
-                    (IDC_LIST | IDC_STATUS, _) => return 0,
+                    (IDC_LIST, LBN_SELCHANGE) => {
+                        SetTimer(Some(hwnd), PREFETCH_TIMER, PREFETCH_MS, None);
+                        if GetKeyState(i32::from(VK_SHIFT.0)) < 0 {
+                            SetTimer(Some(hwnd), CHOSEN_TIMER, CHOSEN_MS, None);
+                        }
+                        return 0;
+                    }
+                    (IDC_LIST | IDC_STATUS | IDC_SHOW, _) => return 0,
                     // The buttons do what their menu items do. Enter is Play
                     // anywhere it is the default.
                     (IDC_PLAY, _) => command(hwnd, app, IDM_PLAY),
                     (id, _) if id == IDOK.0 => command(hwnd, app, IDM_PLAY),
+                    (IDC_DOWNLOAD, _) => command(hwnd, app, IDM_DOWNLOAD),
                     (IDC_REFRESH, _) => command(hwnd, app, IDM_REFRESH),
                     (id, _) if id == IDCANCEL.0 => escape(hwnd, app),
                     // Menus and shortcuts: code 0 or 1, no control.
@@ -233,15 +591,29 @@ unsafe extern "system" fn dialog_proc(
                 }
                 1
             }
-            // Shift+F10, the Applications key or a right click on the list.
+            // Shift+F10, the Applications key or a right click on the list
+            // or the Show tree.
             WM_CONTEXTMENU => {
-                if wparam.0 != list(hwnd).0 as usize {
+                let Some(app) = app(hwnd) else { return 0 };
+                if wparam.0 == list(hwnd).0 as usize {
+                    context_menu(hwnd, app, lparam);
+                } else if wparam.0 == tree(hwnd).0 as usize {
+                    tree_menu(hwnd, app, lparam);
+                } else {
                     return 0;
                 }
-                if let Some(app) = app(hwnd) {
-                    context_menu(hwnd, app, lparam);
-                }
                 1
+            }
+            WM_NOTIFY => {
+                let hdr = &*(lparam.0 as *const NMHDR);
+                // A list chosen in the Show tree is fetched on Enter, or
+                // when focus leaves the tree, as with Tab: never as the
+                // arrows go by (milestone 8 test: "each press of the arrow
+                // key in the tree view triggers a refresh").
+                if hdr.idFrom == IDC_SHOW as usize && hdr.code == NM_KILLFOCUS_CODE {
+                    SetTimer(Some(hwnd), SHOW_TIMER, 1, None);
+                }
+                0
             }
             WM_INITMENUPOPUP => {
                 if let Some(app) = app(hwnd) {
@@ -314,7 +686,7 @@ fn start(hwnd: HWND, app: &mut App) {
         if !app.signed_in
             && message::ask(
                 hwnd,
-                "To list your songs, BlisStudio needs you to sign in to Suno. Your browser will open on Suno's sign-in page. Sign in now?",
+                "To list your songs, BlisStudio needs you to sign in to Suno. Suno's sign-in page will open. Sign in now?",
                 "&Sign in",
                 "&Not now",
                 true,
@@ -323,11 +695,103 @@ fn start(hwnd: HWND, app: &mut App) {
             command(hwnd, app, IDM_SIGN_IN);
         }
     }
+    if std::env::args().any(|a| a == crate::newer::UPDATED) {
+        say(
+            hwnd,
+            &format!(
+                "BlisStudio is updated to version {}.",
+                env!("CARGO_PKG_VERSION")
+            ),
+        );
+    } else if std::env::var_os("BLISSTUDIO_PROBE").is_none() {
+        // Said only if there is one: nothing is said of the latest.
+        send(app, Command::Newer { asked: false });
+    }
+    focus(hwnd, IDC_LIST);
+}
+
+/// What GitHub said of a newer BlisStudio; asked, offers to install it.
+/// From VidFetch's `ui.rs`.
+fn newer_found(
+    hwnd: HWND,
+    app: &mut App,
+    asked: bool,
+    answer: std::result::Result<Option<crate::newer::Release>, String>,
+) {
+    let release = match answer {
+        Ok(Some(r)) if asked => r,
+        Ok(Some(r)) => {
+            return say(
+                hwnd,
+                &format!(
+                    "BlisStudio {} is available. Check for a newer version, in the Help menu, installs it.",
+                    r.tag
+                ),
+            );
+        }
+        Ok(None) if asked => return say(hwnd, "This is the latest version of BlisStudio."),
+        Err(_) if asked => {
+            return say(
+                hwnd,
+                "GitHub could not be reached to look for a newer version. Check your internet connection, then try again.",
+            );
+        }
+        _ => return,
+    };
+    let tag = release.tag.clone();
+    let yes = message::ask(
+        hwnd,
+        &format!(
+            "BlisStudio {tag} is available; you have {}. Install it now? It takes a few seconds, then BlisStudio starts again by itself. Your sign-in, settings and downloads stay as they are. Anything being made on Suno goes on, and is in My songs when it is done.",
+            env!("CARGO_PKG_VERSION")
+        ),
+        "&Install now",
+        "&Not now",
+        true,
+    );
+    focus(hwnd, IDC_LIST);
+    if !yes {
+        return say(hwnd, "Not installed.");
+    }
+    say(hwnd, &format!("Fetching BlisStudio {tag}. Please wait."));
+    send(app, Command::Install { release });
+}
+
+/// The new BlisStudio is in place: it is started, and this one closes. If
+/// it could not be, says why and offers its page.
+fn installed(
+    hwnd: HWND,
+    app: &mut App,
+    tag: &str,
+    done: std::result::Result<std::path::PathBuf, String>,
+) {
+    let why = match done.and_then(|exe| crate::newer::restart(&exe)) {
+        Ok(()) => {
+            save(hwnd, app);
+            std::process::exit(0);
+        }
+        Err(why) => why,
+    };
+    if message::ask(
+        hwnd,
+        &format!(
+            "BlisStudio {tag} could not be installed: {why}. This version goes on working. Open the new version's page in your browser, to download it yourself?"
+        ),
+        "&Open the page",
+        "&Not now",
+        true,
+    ) {
+        browse(&format!(
+            "https://github.com/ldefontenay/blisstudio/releases/tag/{tag}"
+        ));
+    }
     focus(hwnd, IDC_LIST);
 }
 
 fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
     match event {
+        UiEvent::Newer { asked, answer } => newer_found(hwnd, app, asked, answer),
+        UiEvent::Installed { tag, done } => installed(hwnd, app, &tag, done),
         UiEvent::Say(text, s) => {
             if let Some(s) = s {
                 play(app, s);
@@ -335,8 +799,11 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             say(hwnd, &text);
         }
         UiEvent::Note(text) => set_text(hwnd, IDC_STATUS, &text),
-        UiEvent::Fetching => app.fetching = true,
-        UiEvent::SignInEnded => app.signing_in = None,
+        UiEvent::SignInEnded => {
+            app.signing_in = None;
+            crate::web::suno_sign_in_over();
+        }
+        UiEvent::SignInPage(url) => suno_sign_in_page(hwnd, app, &url),
         UiEvent::SignedIn(me) => {
             app.signed_in = true;
             app.me = Some(me);
@@ -345,22 +812,54 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.signed_in = false;
             app.me = None;
             app.usage = None;
+            app.downloaded = None;
+            app.playlists.clear();
+            app.workspaces.clear();
             app.songs.clear();
+            app.view = View::Mine;
+            app.greeted = false;
+            fill_show(hwnd, app);
             fill_list(hwnd, app, true);
         }
         UiEvent::SignInNeeded(expired) => {
             app.signed_in = false;
             let text = if expired {
-                "Your Suno sign-in has expired. Sign in again now? Your browser will open on Suno's sign-in page."
+                "Your Suno sign-in has expired. Sign in again now? Suno's sign-in page will open."
             } else {
-                "You are not signed in to Suno. Sign in now? Your browser will open on Suno's sign-in page."
+                "You are not signed in to Suno. Sign in now? Suno's sign-in page will open."
             };
             if app.signing_in.is_none() && message::ask(hwnd, text, "&Sign in", "&Not now", true) {
                 command(hwnd, app, IDM_SIGN_IN);
             }
         }
         UiEvent::Usage(u) => app.usage = Some(u),
-        UiEvent::Songs { songs, first } => {
+        UiEvent::Songs {
+            list,
+            mut songs,
+            first,
+        } => {
+            if list != app.list {
+                return;
+            }
+            // Only someone else's song keeps its creator's handle. Not yet
+            // knowing who the user is, all are taken as theirs, as before.
+            let me = app
+                .me
+                .as_ref()
+                .map(|m| m.handle.clone())
+                .unwrap_or_default();
+            for s in songs.iter_mut() {
+                if me.is_empty() || s.handle.eq_ignore_ascii_case(&me) {
+                    s.handle.clear();
+                }
+            }
+            // Stems made here stay out of My songs (log entry 17, Q1).
+            if matches!(app.view, View::Mine | View::Search(_)) {
+                let stems = crate::stems::all_ids();
+                if !stems.is_empty() {
+                    songs.retain(|s| !stems.contains(&s.id));
+                }
+            }
             if first {
                 app.keep = chosen(hwnd, app).map(|s| s.id.clone()).or(app.keep.take());
                 app.songs = songs;
@@ -369,30 +868,177 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             }
             fill_list(hwnd, app, first);
         }
-        UiEvent::LibraryDone { count, asked, more } => {
+        UiEvent::ListDone {
+            list,
+            count,
+            asked,
+            more,
+            failed,
+        } => {
+            if list != app.list {
+                return;
+            }
             app.fetching = false;
-            let mut text = match count {
-                0 => "Your library is empty. Songs you make on suno.com appear here.".to_string(),
-                1 => "1 song in your library.".to_string(),
-                n => format!("{n} songs in your library."),
-            };
+            if failed {
+                return;
+            }
+            if count == 0 {
+                app.songs.clear();
+                fill_list(hwnd, app, true);
+            }
+            let mut text = list_said(&app.view, count);
             if more {
                 text.push_str(" Only the newest are listed; the rest are on suno.com.");
             }
-            if let Some(me) = app.me.as_ref().filter(|_| !asked) {
-                let name = if me.display_name.is_empty() {
-                    &me.handle
-                } else {
-                    &me.display_name
-                };
-                if !name.is_empty() {
-                    text = format!("Signed in as {name}. {text}");
+            if !app.greeted {
+                app.greeted = true;
+                if let Some(me) = &app.me {
+                    let name = if me.display_name.is_empty() {
+                        &me.handle
+                    } else {
+                        &me.display_name
+                    };
+                    if !name.is_empty() && !asked {
+                        text = format!("Signed in as {name}. {text}");
+                    }
                 }
             }
             if asked {
                 play(app, Sound::Finished);
             }
             say(hwnd, &text);
+            probe_play(hwnd, app);
+        }
+        UiEvent::Groups {
+            playlists,
+            workspaces,
+        } => {
+            app.playlists = playlists;
+            app.workspaces = workspaces;
+            fill_show(hwnd, app);
+        }
+        UiEvent::Voices(v) => app.voices = v,
+        UiEvent::StemsNeedCredit {
+            set,
+            wav,
+            folder,
+            need,
+            credits,
+        } => {
+            let each = if need == 1 {
+                "1 of them needs a download credit".to_string()
+            } else {
+                format!("{need} of them need a download credit each")
+            };
+            let text = format!(
+                "Download the {} stems of {}? Suno counts stems as downloads, and {each}. These are download credits, not song credits: you have {credits}.\n\nThere are two ways. Download {} itself first, for 1 download credit, into your download folder: then all its stems are free. Or spend {need} download credit{} on the stems alone.",
+                set.stems.len(),
+                set.name,
+                set.name,
+                if need == 1 { "" } else { "s" }
+            );
+            let stems = format!(
+                "&Stems alone, {need} credit{}",
+                if need == 1 { "" } else { "s" }
+            );
+            let spend = match message::choose(
+                listen::window().unwrap_or(hwnd),
+                &text,
+                "&Download the song, 1 credit",
+                &stems,
+                "&Not now",
+            ) {
+                1 => crate::worker::StemSpend::Song,
+                2 => crate::worker::StemSpend::Stems,
+                _ => {
+                    return say(hwnd, "Nothing downloaded, and no credits spent.");
+                }
+            };
+            send(
+                app,
+                Command::StemFiles {
+                    set,
+                    wav,
+                    folder,
+                    spend,
+                },
+            );
+        }
+        UiEvent::Lines { id, lines, status } => listen::lines_arrived(&id, lines, &status),
+        UiEvent::Report {
+            said,
+            heading,
+            text,
+        } => {
+            play(app, Sound::Finished);
+            say(hwnd, &said);
+            // Over the Play window, if it is open, so as not to lose it.
+            let owner = listen::window().unwrap_or(hwnd);
+            message::report(owner, &heading, &text);
+        }
+        UiEvent::Downloaded(ids) => {
+            app.downloaded = Some(ids);
+            fill_list(hwnd, app, false);
+        }
+        UiEvent::NeedsCredit {
+            song,
+            name,
+            credits,
+        } => {
+            let title = suno::title_of(&song);
+            if credits <= 0 {
+                return refused(
+                    hwnd,
+                    app,
+                    &format!(
+                        "{title} has not been downloaded before, and you have no download credits left, so it cannot be downloaded now. Account, Get more credits, shows how to get more."
+                    ),
+                );
+            }
+            let question = format!(
+                "{title} has not been downloaded before, so downloading it uses one of your {credits} download credits. After that it can be played in BlisStudio whenever you like, and downloaded again at no cost. Download it?"
+            );
+            play(app, Sound::Attention);
+            if message::ask(hwnd, &question, "&Download", "&Not now", false) {
+                set_text(hwnd, IDC_STATUS, &format!("Downloading {title}."));
+                send(
+                    app,
+                    Command::Download {
+                        song: Box::new(song),
+                        name,
+                        folder: app.cfg.download_folder.clone(),
+                        spend: true,
+                    },
+                );
+            } else {
+                say(hwnd, "Not downloaded. No credit was used.");
+            }
+        }
+        UiEvent::Saved { id, .. } => {
+            app.downloaded.get_or_insert_with(HashSet::new).insert(id);
+            fill_list(hwnd, app, false);
+        }
+        UiEvent::Details(song) => message::details(hwnd, &song.details()),
+        UiEvent::Created { songs, what } => created(hwnd, app, songs, &what),
+        UiEvent::Removed { list, id } => {
+            if list == app.list {
+                remove_row(hwnd, app, &id);
+            }
+        }
+        UiEvent::Published { id, public } => {
+            for s in app.songs.iter_mut().filter(|s| s.id == id) {
+                s.visibility = if public { "public" } else { "private" }.into();
+            }
+            fill_list(hwnd, app, false);
+        }
+        UiEvent::Liked { id, on } => {
+            for s in app.songs.iter_mut().filter(|s| s.id == id) {
+                s.liked = on;
+            }
+            for s in app.web_cache.values_mut().flatten().filter(|s| s.id == id) {
+                s.liked = on;
+            }
+            fill_list(hwnd, app, false);
         }
         UiEvent::Browse(url) => {
             if browse(&url) {
@@ -407,19 +1053,538 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
     }
 }
 
+/// Development only, for checking the Play window with the accessibility
+/// probe, which cannot press keys: `BLISSTUDIO_PROBE=play` plays the first
+/// song that can be played, once, when the list and the downloads are known.
+/// As VidFetch's VF_PROBE.
+fn probe_play(hwnd: HWND, app: &mut App) {
+    if std::env::var("BLISSTUDIO_PROBE").as_deref() != Ok("play") || app.downloaded.is_none() {
+        return;
+    }
+    // SAFETY: removed from this process only, on the window's own thread.
+    unsafe { std::env::remove_var("BLISSTUDIO_PROBE") };
+    if let Some(i) = app.songs.iter().position(|s| playable(app, s)) {
+        unsafe {
+            select_only(list(hwnd), i);
+            let _ = PostMessageW(Some(hwnd), WM_COMMAND, WPARAM(IDM_PLAY as usize), LPARAM(0));
+        }
+    }
+}
+
+/// What a list holds, as said once it has all arrived.
+fn list_said(view: &View, count: usize) -> String {
+    let songs = match count {
+        1 => "1 song".to_string(),
+        n => format!("{n} songs"),
+    };
+    match (view, count) {
+        (View::Mine, 0) => "Your library is empty. Songs you make on suno.com appear here.".into(),
+        (View::Mine, _) => format!("{songs} in your library."),
+        (View::Liked, 0) => {
+            "You have not liked any songs yet. Ctrl+L likes the chosen song.".into()
+        }
+        (View::Downloaded, 0) => {
+            "None of your songs has been downloaded yet. Ctrl+D downloads the chosen song.".into()
+        }
+        (View::Search(q), 0) => format!("No songs found for {q}."),
+        (View::Search(q), _) => format!("{songs} found for {q}."),
+        (v, 0) => format!("{} has no songs.", v.name()),
+        (v, _) => format!("{}: {songs}.", v.name()),
+    }
+}
+
+/// The list's label: which list it is, always with L as its letter.
+fn list_label(view: &View) -> String {
+    let name = view.name().replace('&', "&&");
+    match view {
+        View::Mine | View::Liked | View::Downloaded => format!("&List, {name}, newest first:"),
+        _ => format!("&List, {name}:"),
+    }
+}
+
+/// One line of the Show tree: its words, its depth (0 or 1), and the list
+/// it shows, as a place in `offered`, or None for a branch.
+struct TreeLine {
+    words: String,
+    depth: u8,
+    view: Option<usize>,
+}
+
+/// The Show tree's lines: the user's own lists, then a Playlists branch and
+/// a Workspaces branch, then the songs last found (milestone 3 test: a tree,
+/// so playlists and workspaces are each one step away, found by name).
+fn tree_lines(app: &App) -> (Vec<TreeLine>, Vec<View>) {
+    let mut offered = vec![View::Mine, View::Liked, View::Downloaded];
+    let mut lines: Vec<TreeLine> = ["My songs", "Liked songs", "Downloaded songs"]
+        .iter()
+        .enumerate()
+        .map(|(i, w)| TreeLine {
+            words: w.to_string(),
+            depth: 0,
+            view: Some(i),
+        })
+        .collect();
+    let count = |n: i64| {
+        if n == 1 {
+            "1 song".to_string()
+        } else {
+            format!("{n} songs")
+        }
+    };
+    let branch = |what: &str, n: usize| match n {
+        0 => format!("{what}, none yet"),
+        _ => format!("{what}, {n}"),
+    };
+    // Discover: other people's music, read from suno.com's own pages
+    // (log entry 17, Q3).
+    lines.push(TreeLine {
+        words: "Discover".into(),
+        depth: 0,
+        view: None,
+    });
+    let discover = [
+        View::Web("/explore/feed/for-you".into(), "For you".into()),
+        View::Web("/explore".into(), "Explore".into()),
+        View::Web("following".into(), "Creators you follow".into()),
+    ];
+    for v in discover.into_iter().chain(app.discovered.iter().cloned()) {
+        lines.push(TreeLine {
+            words: v.name(),
+            depth: 1,
+            view: Some(offered.len()),
+        });
+        offered.push(v.clone());
+        // Once read, a list of several kinds has a branch for each, so
+        // that songs, creators and playlists are each one step away.
+        if let View::Web(path, name) = &v
+            && let Some(all) = app.web_cache.get(path)
+        {
+            let parts: Vec<(&str, &str, usize)> = WEB_PARTS
+                .iter()
+                .map(|&(part, words)| {
+                    (part, words, all.iter().filter(|s| in_part(s, part)).count())
+                })
+                .filter(|p| p.2 > 0)
+                .collect();
+            if parts.len() > 1 {
+                for (part, words, n) in parts {
+                    lines.push(TreeLine {
+                        words: format!("{words}, {n}"),
+                        depth: 2,
+                        view: Some(offered.len()),
+                    });
+                    offered.push(View::Web(
+                        format!("{path}#{part}"),
+                        format!("{name}, {}", words.to_lowercase()),
+                    ));
+                }
+            }
+        }
+    }
+    lines.push(TreeLine {
+        words: branch("Playlists", app.playlists.len()),
+        depth: 0,
+        view: None,
+    });
+    for g in &app.playlists {
+        lines.push(TreeLine {
+            words: format!("{}, {}", g.name, count(g.count)),
+            depth: 1,
+            view: Some(offered.len()),
+        });
+        offered.push(View::Playlist(g.id.clone(), g.name.clone()));
+    }
+    lines.push(TreeLine {
+        words: branch("Workspaces", app.workspaces.len()),
+        depth: 0,
+        view: None,
+    });
+    for g in &app.workspaces {
+        lines.push(TreeLine {
+            words: format!("{}, {}", g.name, count(g.count)),
+            depth: 1,
+            view: Some(offered.len()),
+        });
+        offered.push(View::Workspace(g.id.clone(), g.name.clone()));
+    }
+    lines.push(TreeLine {
+        words: "Trash".into(),
+        depth: 0,
+        view: Some(offered.len()),
+    });
+    offered.push(View::Trash);
+    if let View::Search(q) = &app.view {
+        lines.push(TreeLine {
+            words: format!("Songs found for {q}"),
+            depth: 0,
+            view: Some(offered.len()),
+        });
+        offered.push(app.view.clone());
+    }
+    (lines, offered)
+}
+
+fn tree(hwnd: HWND) -> HWND {
+    unsafe { GetDlgItem(Some(hwnd), IDC_SHOW).unwrap_or_default() }
+}
+
+/// Fill the Show tree, if anything in it has changed, and choose the list
+/// shown. A branch holding that list is opened.
+fn fill_show(hwnd: HWND, app: &mut App) {
+    let (lines, offered) = tree_lines(app);
+    let words: Vec<String> = lines
+        .iter()
+        .map(|l| format!("{}{}", l.depth, l.words))
+        .collect();
+    let at = offered.iter().position(|v| *v == app.view).unwrap_or(0);
+    let tv = tree(hwnd);
+    let mut chosen = None;
+    unsafe {
+        if words != app.tree_lines {
+            // Branches open now stay open.
+            let open: Vec<String> = tree_items(tv)
+                .into_iter()
+                .filter(|&(h, _)| {
+                    SendMessageW(
+                        tv,
+                        TVM_GETITEMSTATE,
+                        Some(WPARAM(h.0 as usize)),
+                        Some(LPARAM(TVIS_EXPANDED.0 as isize)),
+                    )
+                    .0 & TVIS_EXPANDED.0 as isize
+                        != 0
+                })
+                .map(|(_, w)| w)
+                .collect();
+            SendMessageW(tv, TVM_DELETEITEM, None, Some(LPARAM(TVI_ROOT.0)));
+            // The last item at each depth: the parent of the next one down.
+            let mut parents = [TVI_ROOT; 3];
+            for l in &lines {
+                let mut t = wide(&l.words);
+                let d = l.depth as usize;
+                let insert = TVINSERTSTRUCTW {
+                    hParent: if d == 0 { TVI_ROOT } else { parents[d - 1] },
+                    hInsertAfter: TVI_LAST,
+                    Anonymous: TVINSERTSTRUCTW_0 {
+                        item: TVITEMW {
+                            mask: TVIF_TEXT | TVIF_PARAM,
+                            pszText: PWSTR(t.as_mut_ptr()),
+                            lParam: LPARAM(l.view.map_or(-1, |v| v as isize)),
+                            ..Default::default()
+                        },
+                    },
+                };
+                let h = HTREEITEM(
+                    SendMessageW(
+                        tv,
+                        TVM_INSERTITEMW,
+                        None,
+                        Some(LPARAM(&insert as *const _ as isize)),
+                    )
+                    .0,
+                );
+                if d < parents.len() {
+                    parents[d] = h;
+                }
+                if l.view == Some(at) {
+                    chosen = Some((h, parents[..d].to_vec()));
+                }
+            }
+            for (h, w) in tree_items(tv) {
+                if open.contains(&w) {
+                    SendMessageW(
+                        tv,
+                        TVM_EXPAND,
+                        Some(WPARAM(TVE_EXPAND.0 as usize)),
+                        Some(LPARAM(h.0)),
+                    );
+                }
+            }
+            // Development only: the tree's lines, for the probe to read.
+            if std::env::var_os("BLISSTUDIO_PROBE").is_some() {
+                let _ = std::fs::write(
+                    crate::config::local_dir().join("tree.txt"),
+                    lines
+                        .iter()
+                        .map(|l| format!("{}{}", "  ".repeat(l.depth as usize), l.words))
+                        .collect::<Vec<_>>()
+                        .join(
+                            "
+",
+                        ),
+                );
+            }
+            app.tree_lines = words;
+        } else {
+            chosen = tree_items(tv)
+                .into_iter()
+                .find(|&(h, _)| item_view(tv, h) == Some(at))
+                .map(|(h, _)| (h, Vec::new()));
+        }
+        if let Some((h, above)) = chosen {
+            for parent in above {
+                SendMessageW(
+                    tv,
+                    TVM_EXPAND,
+                    Some(WPARAM(TVE_EXPAND.0 as usize)),
+                    Some(LPARAM(parent.0)),
+                );
+            }
+            if item_view(tv, selected_item(tv)) != Some(at) {
+                SendMessageW(
+                    tv,
+                    TVM_SELECTITEM,
+                    Some(WPARAM(TVGN_CARET as usize)),
+                    Some(LPARAM(h.0)),
+                );
+            }
+        }
+    }
+    app.offered = offered;
+    set_text(hwnd, IDC_LIST_LABEL, &list_label(&app.view));
+}
+
+/// Every item in the tree, with its words, top to bottom, branches open
+/// or not.
+fn tree_items(tv: HWND) -> Vec<(HTREEITEM, String)> {
+    let mut out = Vec::new();
+    unsafe {
+        let next = |h: HTREEITEM, how: u32| {
+            HTREEITEM(
+                SendMessageW(
+                    tv,
+                    TVM_GETNEXTITEM,
+                    Some(WPARAM(how as usize)),
+                    Some(LPARAM(h.0)),
+                )
+                .0,
+            )
+        };
+        // Depth first, as the tree reads top to bottom.
+        let mut stack = vec![next(HTREEITEM::default(), TVGN_ROOT)];
+        while let Some(h) = stack.pop() {
+            if h.0 == 0 {
+                continue;
+            }
+            out.push((h, item_words(tv, h)));
+            stack.push(next(h, TVGN_NEXT));
+            stack.push(next(h, TVGN_CHILD));
+        }
+    }
+    out
+}
+
+fn item_words(tv: HWND, h: HTREEITEM) -> String {
+    let mut buf = [0u16; 512];
+    let mut item = TVITEMW {
+        mask: TVIF_TEXT,
+        hItem: h,
+        pszText: PWSTR(buf.as_mut_ptr()),
+        cchTextMax: buf.len() as i32,
+        ..Default::default()
+    };
+    unsafe {
+        SendMessageW(
+            tv,
+            TVM_GETITEMW,
+            None,
+            Some(LPARAM(&mut item as *mut _ as isize)),
+        );
+    }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// The list an item shows, as a place in `offered`; None for a branch.
+fn item_view(tv: HWND, h: HTREEITEM) -> Option<usize> {
+    if h.0 == 0 {
+        return None;
+    }
+    let mut item = TVITEMW {
+        mask: TVIF_PARAM,
+        hItem: h,
+        ..Default::default()
+    };
+    unsafe {
+        SendMessageW(
+            tv,
+            TVM_GETITEMW,
+            None,
+            Some(LPARAM(&mut item as *mut _ as isize)),
+        );
+    }
+    usize::try_from(item.lParam.0).ok()
+}
+
+fn selected_item(tv: HWND) -> HTREEITEM {
+    unsafe {
+        HTREEITEM(SendMessageW(tv, TVM_GETNEXTITEM, Some(WPARAM(TVGN_CARET as usize)), None).0)
+    }
+}
+
+/// The Show tree has stayed on a list: fetch it, unless it is the one shown.
+/// A branch shows nothing by itself.
+fn show_chosen(hwnd: HWND, app: &mut App) {
+    let tv = tree(hwnd);
+    let Some(view) = item_view(tv, selected_item(tv))
+        .and_then(|i| app.offered.get(i))
+        .cloned()
+    else {
+        return;
+    };
+    if view != app.view {
+        // Chosen in the tree: a fresh start, with nothing to go back to.
+        app.back.clear();
+        show_view(hwnd, app, view, false);
+    }
+}
+
+/// Backspace in the list, or Escape: back to the list this one was opened
+/// from, on the row that was chosen there. With nothing to go back to,
+/// Backspace goes up to the Show tree, on this list; Escape says nothing.
+fn go_back(hwnd: HWND, app: &mut App, escape: bool) {
+    let Some((view, row)) = app.back.pop() else {
+        if !escape {
+            say(hwnd, &format!("{}, in the Show tree.", app.view.name()));
+            focus(hwnd, IDC_SHOW);
+        }
+        return;
+    };
+    show_view(hwnd, app, view, false);
+    if row.is_empty() {
+        return;
+    }
+    match app.songs.iter().position(|s| s.id == row) {
+        // Shown at once, from what was kept.
+        Some(at) if !app.fetching => select_only(list(hwnd), at),
+        // On its way: chosen when it comes.
+        _ => app.keep = Some(row),
+    }
+}
+
+/// Fetch and show the songs in `view`.
+fn show_view(hwnd: HWND, app: &mut App, view: View, asked: bool) {
+    // Discover is read in the internal browser, which has a sign-in of
+    // its own, and says if it is not signed in.
+    if !matches!(view, View::Web(..)) && needs_sign_in(hwnd, app) {
+        return;
+    }
+    let changed = view != app.view;
+    app.view = view.clone();
+    app.list += 1;
+    app.fetching = true;
+    if changed {
+        app.keep = None;
+        app.songs.clear();
+        fill_list(hwnd, app, true);
+        fill_show(hwnd, app);
+    }
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!("Fetching {} from Suno.", view.name().to_lowercase_first()),
+    );
+    // Discover: read from suno.com's own pages, as Suno gives apps no way
+    // to list other people's music. A list already read is shown again at
+    // once; F5 reads it afresh.
+    if let View::Web(path, name) = &view {
+        let base = web_base(path).to_string();
+        let name = web_name(&app.offered, &base).unwrap_or_else(|| name.clone());
+        if app.web_cache.contains_key(&base) {
+            show_web(hwnd, app, &base, false);
+            return;
+        }
+        let path = &base;
+        let (path, following) = if path == "following" {
+            match app.me.as_ref().filter(|m| !m.handle.is_empty()) {
+                Some(me) => (format!("/@{}", me.handle), true),
+                None => {
+                    app.fetching = false;
+                    return refused(
+                        hwnd,
+                        app,
+                        "Suno has not said who you are yet, so your profile cannot be read. Try again in a moment.",
+                    );
+                }
+            }
+        } else {
+            (path.clone(), false)
+        };
+        let g = Group {
+            id: base.clone(),
+            name: name.clone(),
+            ..Group::default()
+        };
+        return act(
+            hwnd,
+            app,
+            Task::Browse {
+                more: app
+                    .web_more
+                    .get(&base)
+                    .copied()
+                    .unwrap_or(first_rounds(&base)),
+                path,
+                following,
+            },
+            &format!("Fetching {name} from suno.com."),
+            g,
+        );
+    }
+    // Suno gives apps no way to list the trash: it is read from suno.com.
+    if view == View::Trash {
+        let g = Group {
+            name: "Trash".into(),
+            ..Group::default()
+        };
+        return act(
+            hwnd,
+            app,
+            Task::ListTrash,
+            "Fetching the trash from suno.com.",
+            g,
+        );
+    }
+    send(
+        app,
+        Command::Show {
+            view,
+            list: app.list,
+            asked,
+        },
+    );
+}
+
+trait LowerFirst {
+    fn to_lowercase_first(&self) -> String;
+}
+
+impl LowerFirst for String {
+    /// "My songs" as "my songs", but a name is left as it is.
+    fn to_lowercase_first(&self) -> String {
+        match self.as_str() {
+            "My songs" => "your songs".into(),
+            "Liked songs" => "the songs you like".into(),
+            "Downloaded songs" => "your downloaded songs".into(),
+            other => other.to_string(),
+        }
+    }
+}
+
 /// Fill the list from `app.songs`. Afresh: everything again, choosing the
-/// song chosen before; otherwise only the songs not yet shown are added, so
-/// focus stays where it is.
+/// song chosen before; otherwise songs not yet shown are added, and any whose
+/// words have changed are replaced where they are, so focus stays put.
 fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
     let lb = list(hwnd);
+    let empty = HashSet::new();
+    let texts = suno::list_texts(&app.songs, app.downloaded.as_ref().unwrap_or(&empty));
     unsafe {
-        let texts = crate::suno::list_texts(&app.songs);
         if afresh {
             SendMessageW(lb, LB_RESETCONTENT, None, None);
             app.shown.clear();
         }
-        let shown = app.shown.len();
-        let chosen_now = SendMessageW(lb, LB_GETCURSEL, None, None).0;
+        let shown = app.shown.len().min(texts.len());
+        let chosen_now = SendMessageW(lb, LB_GETCARETINDEX, None, None).0;
         for (i, text) in texts.iter().enumerate().take(shown) {
             if app.shown[i] != *text {
                 let t = wide(text);
@@ -431,7 +1596,7 @@ fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
                     Some(LPARAM(t.as_ptr() as isize)),
                 );
                 if chosen_now == i as isize {
-                    SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(i)), None);
+                    select_only(lb, i);
                 }
             }
         }
@@ -446,14 +1611,14 @@ fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
                 .as_ref()
                 .and_then(|id| app.songs.iter().position(|s| &s.id == id))
                 .unwrap_or(0);
-            SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(at)), None);
+            select_only(lb, at);
         } else if !afresh
             && let Some(id) = &app.keep
             && let Some(at) = app.songs.iter().position(|s| &s.id == id)
             && at >= shown
         {
             // The song chosen before the refresh is on a later page.
-            SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(at)), None);
+            select_only(lb, at);
             app.keep = None;
         }
     }
@@ -463,9 +1628,213 @@ fn list(hwnd: HWND) -> HWND {
     unsafe { GetDlgItem(Some(hwnd), IDC_LIST).unwrap_or_default() }
 }
 
+/// The song with the focus in the list. The list allows several songs to
+/// be chosen (Shift with the arrows, Ctrl+Space, Ctrl+A); what acts on one
+/// song acts on this one.
+fn chosen_index(hwnd: HWND) -> Option<usize> {
+    let lb = list(hwnd);
+    unsafe {
+        if SendMessageW(lb, LB_GETCOUNT, None, None).0 <= 0 {
+            return None;
+        }
+        usize::try_from(SendMessageW(lb, LB_GETCARETINDEX, None, None).0).ok()
+    }
+}
+
+/// Every song chosen in the list, in order; the focused one if none is.
+fn chosen_all(hwnd: HWND, app: &App) -> Vec<usize> {
+    let lb = list(hwnd);
+    let n = unsafe { SendMessageW(lb, LB_GETSELCOUNT, None, None).0 };
+    let mut out = Vec::new();
+    if n > 0 {
+        let mut items = vec![0i32; n as usize];
+        unsafe {
+            SendMessageW(
+                lb,
+                LB_GETSELITEMS,
+                Some(WPARAM(n as usize)),
+                Some(LPARAM(items.as_mut_ptr() as isize)),
+            );
+        }
+        out = items
+            .into_iter()
+            .filter_map(|i| usize::try_from(i).ok())
+            .filter(|&i| i < app.songs.len())
+            .collect();
+    }
+    if out.is_empty()
+        && let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len())
+    {
+        out.push(i);
+    }
+    out
+}
+
+/// `i` alone chosen, with the focus, as LB_SETCURSEL would on a list that
+/// allows only one.
+fn select_only(lb: HWND, i: usize) {
+    unsafe {
+        SendMessageW(lb, LB_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+        SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(i as isize)));
+        SendMessageW(lb, LB_SETANCHORINDEX, Some(WPARAM(i)), None);
+        SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(i)), Some(LPARAM(0)));
+    }
+}
+
+/// How many songs are chosen, in words.
+fn chosen_words(hwnd: HWND, app: &App) -> String {
+    match chosen_all(hwnd, app).len() {
+        1 => "1 song chosen.".to_string(),
+        n => format!("{n} songs chosen."),
+    }
+}
+
+/// Ctrl+Space in the list: the focused song chosen or not, as well as the
+/// others.
+fn toggle_chosen(hwnd: HWND, app: &App) {
+    let lb = list(hwnd);
+    let Some(i) = chosen_index(hwnd) else {
+        return;
+    };
+    let on = unsafe { SendMessageW(lb, LB_GETSEL, Some(WPARAM(i)), None).0 } > 0;
+    unsafe {
+        SendMessageW(
+            lb,
+            LB_SETSEL,
+            Some(WPARAM(usize::from(!on))),
+            Some(LPARAM(i as isize)),
+        );
+        SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(i)), Some(LPARAM(0)));
+    }
+    let what = if on { "Not chosen." } else { "Chosen." };
+    say(hwnd, &format!("{what} {}", chosen_words(hwnd, app)));
+}
+
+/// The kind of a row: 0 a song, 1 a creator, 2 a playlist, 3 an album,
+/// 4 a genre.
+fn kind_of(song: &Song) -> usize {
+    match song.status.as_str() {
+        "creator" => 1,
+        "public-playlist" => 2,
+        "album" => 3,
+        "genre" => 4,
+        _ => 0,
+    }
+}
+
+/// A Discover list holding more than one kind, where Ctrl+Up and Ctrl+Down
+/// jump between them (log entry 20, Q1).
+fn mixed(app: &App) -> bool {
+    matches!(app.view, View::Web(..))
+        && app.songs.first().is_some_and(|f| {
+            let k = kind_of(f);
+            app.songs.iter().any(|s| !more_row(s) && kind_of(s) != k)
+        })
+}
+
+/// Ctrl+Down: to the first row of the next kind, such as from the songs to
+/// the first creator; Ctrl+Up: to the first row of this kind, or of the
+/// kind before. The kind and how many are said.
+fn jump_kind(hwnd: HWND, app: &App, down: bool) {
+    const WORDS: [(&str, &str); 5] = [
+        ("song", "Songs"),
+        ("creator", "Creators"),
+        ("playlist", "Playlists"),
+        ("album", "Albums"),
+        ("genre", "Genres"),
+    ];
+    let Some(mut i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
+        return;
+    };
+    // The last row, which fetches more, belongs to the kind before it.
+    if more_row(&app.songs[i]) {
+        let Some(j) = i.checked_sub(1) else {
+            return;
+        };
+        i = j;
+    }
+    let k = kind_of(&app.songs[i]);
+    let start = |mut j: usize| {
+        let k = kind_of(&app.songs[j]);
+        while j > 0 && kind_of(&app.songs[j - 1]) == k {
+            j -= 1;
+        }
+        j
+    };
+    let to = if down {
+        (i + 1..app.songs.len()).find(|&j| !more_row(&app.songs[j]) && kind_of(&app.songs[j]) != k)
+    } else {
+        let s = start(i);
+        if s < i {
+            Some(s)
+        } else if s > 0 {
+            Some(start(s - 1))
+        } else {
+            None
+        }
+    };
+    let Some(to) = to else {
+        let (one, _) = WORDS[k];
+        return say(
+            hwnd,
+            &if down {
+                format!("No more after these {one}s.")
+            } else {
+                format!("These {one}s come first.")
+            },
+        );
+    };
+    select_only(list(hwnd), to);
+    let kind = kind_of(&app.songs[to]);
+    let n = app.songs[to..]
+        .iter()
+        .take_while(|s| kind_of(s) == kind)
+        .count();
+    let (one, many) = WORDS[kind];
+    say(
+        hwnd,
+        &if n == 1 {
+            format!("{many}: 1 {one}.")
+        } else {
+            format!("{many}: {n} {one}s.")
+        },
+    );
+}
+
+/// Ctrl+Up or Ctrl+Down in the list: on to the next song without changing
+/// what is chosen, saying it and whether it is chosen.
+fn move_caret(hwnd: HWND, app: &App, down: bool) {
+    let lb = list(hwnd);
+    let Some(i) = chosen_index(hwnd) else {
+        return;
+    };
+    let n = app.shown.len();
+    let to = if down {
+        (i + 1).min(n.saturating_sub(1))
+    } else {
+        i.saturating_sub(1)
+    };
+    unsafe {
+        SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(to)), Some(LPARAM(0)));
+    }
+    let on = unsafe { SendMessageW(lb, LB_GETSEL, Some(WPARAM(to)), None).0 } > 0;
+    let text = app.shown.get(to).cloned().unwrap_or_default();
+    let state = if on { "chosen" } else { "not chosen" };
+    say(hwnd, &format!("{text}, {state}."));
+}
+
+/// Ctrl+A in the list: every song chosen.
+fn choose_all(hwnd: HWND) {
+    let lb = list(hwnd);
+    unsafe {
+        SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(-1)));
+        // Said after the screen reader has had its say about the list.
+        SetTimer(Some(hwnd), CHOSEN_TIMER, CHOSEN_MS, None);
+    }
+}
+
 fn chosen(hwnd: HWND, app: &App) -> Option<&Song> {
-    let i = unsafe { SendMessageW(list(hwnd), LB_GETCURSEL, None, None).0 };
-    usize::try_from(i).ok().and_then(|i| app.songs.get(i))
+    chosen_index(hwnd).and_then(|i| app.songs.get(i))
 }
 
 /// The song's page on suno.com: the address Suno gave, or one made from its ID.
@@ -477,17 +1846,80 @@ fn page_of(song: &Song) -> String {
     }
 }
 
-fn title_of(song: &Song) -> &str {
-    if song.title.is_empty() {
-        "the untitled song"
-    } else {
-        &song.title
-    }
+/// Whether the song plays in BlisStudio: every song, when songs play
+/// through Suno's website; otherwise those downloaded once.
+fn playable(app: &App, song: &Song) -> bool {
+    !not_a_song(song) && (app.cfg.play_through_website || downloaded(app, song))
+}
+
+/// Whether the song was downloaded once, and so plays in BlisStudio's own
+/// player. Before that is known, every song is tried, and the Play window
+/// says if it cannot.
+fn downloaded(app: &App, song: &Song) -> bool {
+    app.downloaded.as_ref().is_none_or(|d| d.contains(&song.id))
 }
 
 /// Commands from the menus, the buttons and their shortcuts. Every one says
 /// what it did, even when it could not.
 fn command(hwnd: HWND, app: &mut App, id: i32) {
+    // In Discover, what works only on the user's own songs says so.
+    if matches!(app.view, View::Web(..))
+        && [
+            IDM_DOWNLOAD,
+            IDM_SONG_PUBLIC,
+            IDM_TRASH_SONG,
+            IDM_RESTORE,
+            IDM_PURGE,
+            IDM_DELETE_KEY,
+            IDM_WHOLE,
+            IDM_STEMS,
+            IDM_MIDI,
+            IDM_ANALYSIS,
+            IDM_ASK,
+            IDM_STEM_FILES,
+            IDM_NEW_WORKSPACE,
+            IDM_OUT_OF_WORKSPACE,
+            IDM_REMOVE,
+            IDM_WORDS,
+        ]
+        .contains(&id)
+        || (matches!(app.view, View::Web(..))
+            && (IDM_WORKSPACES..IDM_WORKSPACES + MOST_IN_MENU).contains(&id))
+    {
+        return refused(
+            hwnd,
+            app,
+            "That works only on your own songs, and this is Discover: other people's music. Like, Add to playlist, Cover, Extend, Mash up, Songs by this creator and Follow this creator work here.",
+        );
+    }
+    // Someone else's song among the user's own, as in a playlist of theirs.
+    if !matches!(app.view, View::Web(..))
+        && let Some(song) = chosen(hwnd, app).filter(|s| others(s)).cloned()
+        && ([
+            IDM_DOWNLOAD,
+            IDM_SONG_PUBLIC,
+            IDM_TRASH_SONG,
+            IDM_WHOLE,
+            IDM_STEMS,
+            IDM_MIDI,
+            IDM_ANALYSIS,
+            IDM_ASK,
+            IDM_STEM_FILES,
+            IDM_WORDS,
+        ]
+        .contains(&id)
+            || (id == IDM_DELETE_KEY && !matches!(app.view, View::Playlist(..))))
+    {
+        let by = creator_of(&song).map(|(_, name)| name).unwrap_or_default();
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "That works only on your own songs, and {} is by {by}. Like, Add to playlist, Remove from this playlist, Cover, Extend, Mash up, Songs by this creator and Follow this creator work on it.",
+                suno::title_of(&song)
+            ),
+        );
+    }
     match id {
         IDM_SIGN_IN => sign_in(hwnd, app),
         IDM_SIGN_OUT => {
@@ -502,7 +1934,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             // in the browser (milestone 1 test, section 9).
             if !message::ask(
                 hwnd,
-                "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again in your browser to use it.",
+                "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again to use it.",
                 "Sign &out",
                 "&Stay signed in",
                 false,
@@ -515,18 +1947,40 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_EXIT => unsafe {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
         },
-        IDM_PLAY | IDM_OPEN_PAGE => {
+        IDM_FOLDER => open_folder(hwnd, app),
+        IDM_WEB_PLAY => {
+            app.cfg.play_through_website = !app.cfg.play_through_website;
+            if save(hwnd, app) {
+                play(app, Sound::Done);
+                if !app.cfg.play_through_website {
+                    say(
+                        hwnd,
+                        "Songs not downloaded open on suno.com in your browser again.",
+                    );
+                } else if app.web_signed_in {
+                    crate::web::warm(hwnd);
+                    say(
+                        hwnd,
+                        "Every song now plays in BlisStudio. Those not downloaded stream using the internal browser.",
+                    );
+                } else if let Err(why) = crate::web::check(hwnd) {
+                    refused(hwnd, app, &why);
+                } else {
+                    set_text(
+                        hwnd,
+                        IDC_STATUS,
+                        "Checking that the internal browser is signed in to suno.com.",
+                    );
+                }
+                fill_list(hwnd, app, false);
+            }
+        }
+        IDM_PLAY => play_chosen(hwnd, app),
+        IDM_OPEN_PAGE => {
             let Some(song) = chosen(hwnd, app).cloned() else {
                 return no_song(hwnd, app);
             };
-            // Playing inside BlisStudio comes in phase 2. Until then, and
-            // always for a song that cannot be streamed, Enter opens the
-            // song's page without asking (CLAUDE.md, constraint 6).
-            if browse(&page_of(&song)) {
-                say(hwnd, &format!("Opening {} on suno.com.", title_of(&song)));
-            } else {
-                refused(hwnd, app, "Windows could not open your browser.");
-            }
+            open_page(hwnd, app, &song, false);
         }
         IDM_COPY_LINK => {
             let Some(song) = chosen(hwnd, app).cloned() else {
@@ -534,12 +1988,69 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             };
             if copy(hwnd, &page_of(&song)) {
                 play(app, Sound::Done);
-                say(hwnd, &format!("Copied the link to {}.", title_of(&song)));
+                say(
+                    hwnd,
+                    &format!("Copied the link to {}.", suno::title_of(&song)),
+                );
             } else {
                 refused(
                     hwnd,
                     app,
                     "Windows would not let BlisStudio use the clipboard. Try again.",
+                );
+            }
+        }
+        IDM_DOWNLOAD => {
+            let all = chosen_all(hwnd, app);
+            if all.is_empty() {
+                return no_song(hwnd, app);
+            }
+            if !needs_sign_in(hwnd, app) {
+                let names = song_names(&app.songs);
+                if all.len() > 1 {
+                    say(
+                        hwnd,
+                        &format!(
+                            "Downloading {} songs, one after another. A song that needs a download credit asks first.",
+                            all.len()
+                        ),
+                    );
+                }
+                for i in all {
+                    download(hwnd, app, app.songs[i].clone(), names[i].clone());
+                }
+            }
+        }
+        IDM_DETAILS => {
+            let Some(song) = chosen(hwnd, app).cloned() else {
+                return no_song(hwnd, app);
+            };
+            // Someone else's: Suno lets apps read only the user's own, so
+            // what suno.com's page said is shown.
+            if others(&song) {
+                return message::details(hwnd, &song.details());
+            }
+            if !needs_sign_in(hwnd, app) {
+                set_text(
+                    hwnd,
+                    IDC_STATUS,
+                    &format!("Fetching the details of {}.", suno::title_of(&song)),
+                );
+                send(app, Command::Details { id: song.id });
+            }
+        }
+        IDM_LIKE => {
+            let Some(song) = chosen(hwnd, app).cloned() else {
+                return no_song(hwnd, app);
+            };
+            if !needs_sign_in(hwnd, app) {
+                send(
+                    app,
+                    Command::Like {
+                        title: suno::title_of(&song),
+                        id: song.id,
+                        on: !song.liked,
+                    },
                 );
             }
         }
@@ -554,15 +2065,23 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 send(app, Command::MoreCredits);
             }
         }
+        IDM_FIND => find(hwnd, app),
         IDM_REFRESH => {
             if needs_sign_in(hwnd, app) {
                 return;
             }
             if app.fetching {
-                return say(hwnd, "Already fetching your library from Suno.");
+                return say(
+                    hwnd,
+                    "Already fetching from Suno. It will be said when the list has arrived.",
+                );
             }
-            app.fetching = true;
-            send(app, Command::Library { asked: true });
+            if let View::Web(path, _) = &app.view {
+                let base = web_base(path).to_string();
+                app.web_cache.remove(&base);
+            }
+            show_view(hwnd, app, app.view.clone(), true);
+            send(app, Command::Groups);
         }
         IDM_SOUNDS => {
             app.cfg.sounds = !app.cfg.sounds;
@@ -592,17 +2111,3135 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 say(hwnd, &format!("Sound volume {}.{off}", name.to_lowercase()));
             }
         }
+        IDM_CREATE => create_song(hwnd, app),
+        IDM_PLAY_NEW => {
+            app.cfg.play_new_songs = !app.cfg.play_new_songs;
+            if save(hwnd, app) {
+                play(app, Sound::Done);
+                say(
+                    hwnd,
+                    if app.cfg.play_new_songs {
+                        "New songs start playing as soon as they are ready."
+                    } else {
+                        "New songs are announced when they are ready, but do not start playing."
+                    },
+                );
+            }
+        }
+        IDM_PLAY_NEXT => {
+            app.cfg.play_next = !app.cfg.play_next;
+            if save(hwnd, app) {
+                play(app, Sound::Done);
+                say(
+                    hwnd,
+                    if app.cfg.play_next {
+                        "At the end of a song, the next one that can be played here starts."
+                    } else {
+                        "At the end of a song, playing stops."
+                    },
+                );
+            }
+        }
+        IDM_SONG_PUBLIC => publish_song(hwnd, app),
+        IDM_TRASH_SONG => trash_song(hwnd, app),
+        IDM_RESTORE => restore(hwnd, app),
+        IDM_PURGE => purge(hwnd, app),
+        IDM_COVER => remix(hwnd, app, crate::remix::Kind::Cover),
+        IDM_EXTEND => remix(hwnd, app, crate::remix::Kind::Extend),
+        IDM_MASHUP => remix(hwnd, app, crate::remix::Kind::Mashup),
+        IDM_WORDS => remix(hwnd, app, crate::remix::Kind::Words),
+        IDM_WHOLE => whole_song(hwnd, app),
+        IDM_TOGGLE_CHOSEN => toggle_chosen(hwnd, app),
+        IDM_CHOOSE_ALL => choose_all(hwnd),
+        IDM_CARET_UP if mixed(app) => jump_kind(hwnd, app, false),
+        IDM_CARET_DOWN if mixed(app) => jump_kind(hwnd, app, true),
+        IDM_CARET_UP => move_caret(hwnd, app, false),
+        IDM_CARET_DOWN => move_caret(hwnd, app, true),
+        IDM_UPLOAD => upload(hwnd, app),
+        IDM_SOUND => effect(hwnd, app),
+        IDM_STEMS => stems(hwnd, app),
+        IDM_MIDI => midi(hwnd, app),
+        IDM_FROM_MIDI => from_midi(hwnd, app),
+        IDM_ANALYSIS => about_music(hwnd, app),
+        IDM_ASK => ask_about(hwnd, app),
+        IDM_STEM_FILES => stem_files(hwnd, app),
+        IDM_CREATOR => creator_songs(hwnd, app),
+        IDM_BACK => go_back(hwnd, app, false),
+        IDM_FOLLOW => follow(hwnd, app, true),
+        IDM_UNFOLLOW => follow(hwnd, app, false),
+        IDM_MORE => more_songs(hwnd, app),
+        IDM_COMMENTS => comments(hwnd, app),
+        IDM_NOTIFICATIONS => notifications(hwnd, app),
+        IDM_NEWER => {
+            say(hwnd, "Looking on GitHub for a newer version.");
+            send(app, Command::Newer { asked: true });
+        }
+        IDM_WRITE_COMMENT => write_comment(hwnd, app),
+        IDM_FIND_ALL => find_all(hwnd, app),
+        IDM_SPEECH => speech(hwnd, app),
+        IDM_DELETE_KEY => match app.view {
+            View::Playlist(..) => command(hwnd, app, IDM_REMOVE),
+            View::Trash => purge(hwnd, app),
+            _ => trash_song(hwnd, app),
+        },
+        IDM_RENAME_GROUP => rename_group(hwnd, app),
+        IDM_DELETE_GROUP => delete_group(hwnd, app),
+        IDM_PUBLIC => publish_group(hwnd, app),
         IDM_HELP => help(hwnd),
         IDM_ABOUT => message::about(hwnd, &ABOUT.replace("{VERSION}", env!("CARGO_PKG_VERSION"))),
+        IDM_NEW_PLAYLIST | IDM_NEW_WORKSPACE => {
+            if chosen(hwnd, app).is_none() {
+                return no_song(hwnd, app);
+            }
+            let playlist = id == IDM_NEW_PLAYLIST;
+            let (title, label) = if playlist {
+                ("New playlist - BlisStudio", "&Name of the new playlist:")
+            } else {
+                ("New workspace - BlisStudio", "&Name of the new workspace:")
+            };
+            let Some(name) = crate::namebox::ask(hwnd, title, label, "", check_group_name) else {
+                return say(
+                    hwnd,
+                    if playlist {
+                        "No playlist made."
+                    } else {
+                        "No workspace made."
+                    },
+                );
+            };
+            let name = name.trim().to_string();
+            change(
+                hwnd,
+                app,
+                if playlist {
+                    Change::NewPlaylist(name)
+                } else {
+                    Change::NewWorkspace(name)
+                },
+            );
+        }
+        IDM_REMOVE => match app.view.clone() {
+            View::Playlist(id, name) => change(
+                hwnd,
+                app,
+                Change::RemoveFromPlaylist(Group {
+                    id,
+                    name,
+                    ..Group::default()
+                }),
+            ),
+            _ => refused(
+                hwnd,
+                app,
+                "This list is not a playlist, so there is nothing to remove the song from. Choose a playlist in the Show tree first.",
+            ),
+        },
+        IDM_OUT_OF_WORKSPACE => match app.view.clone() {
+            View::Workspace(id, name) => change(
+                hwnd,
+                app,
+                Change::OutOfWorkspace(Group {
+                    id,
+                    name,
+                    ..Group::default()
+                }),
+            ),
+            _ => refused(
+                hwnd,
+                app,
+                "This list is not a workspace. Choose a workspace in the Show tree first, or use Move to workspace.",
+            ),
+        },
+        id if (IDM_PLAYLISTS..IDM_PLAYLISTS + MOST_IN_MENU).contains(&id) => {
+            if let Some(g) = app
+                .menu_playlists
+                .get((id - IDM_PLAYLISTS) as usize)
+                .cloned()
+            {
+                change(hwnd, app, Change::AddToPlaylist(g));
+            }
+        }
+        id if (IDM_WORKSPACES..IDM_WORKSPACES + MOST_IN_MENU).contains(&id) => {
+            if let Some(g) = app
+                .menu_workspaces
+                .get((id - IDM_WORKSPACES) as usize)
+                .cloned()
+            {
+                change(hwnd, app, Change::MoveToWorkspace(g));
+            }
+        }
         _ => {}
     }
+}
+
+/// The playlist or workspace chosen in the Show tree, or else the one shown:
+/// true for a playlist.
+fn group_target(hwnd: HWND, app: &App) -> Option<(bool, Group)> {
+    let tv = tree(hwnd);
+    let picked = item_view(tv, selected_item(tv)).and_then(|i| app.offered.get(i));
+    let view = match picked {
+        Some(v @ (View::Playlist(..) | View::Workspace(..))) => v,
+        _ => &app.view,
+    };
+    let find = |groups: &[Group], id: &str, name: &str| {
+        groups
+            .iter()
+            .find(|g| g.id == id)
+            .cloned()
+            .unwrap_or(Group {
+                id: id.to_string(),
+                name: name.to_string(),
+                ..Group::default()
+            })
+    };
+    match view {
+        View::Playlist(id, name) => Some((true, find(&app.playlists, id, name))),
+        View::Workspace(id, name) => Some((false, find(&app.workspaces, id, name))),
+        _ => None,
+    }
+}
+
+/// The Library items, worded for the playlist or workspace they act on, and
+/// whether each applies.
+fn group_items(target: Option<&(bool, Group)>) -> [(i32, String, bool); 3] {
+    match target {
+        Some((playlist, g)) => {
+            let what = if *playlist { "playlist" } else { "workspace" };
+            let name = g.name.replace('&', "&&");
+            let public = if *playlist && g.public {
+                format!("Make playlist {name} &private")
+            } else if *playlist {
+                format!("Make playlist {name} &public")
+            } else {
+                "Make this playlist &public".to_string()
+            };
+            [
+                (
+                    IDM_RENAME_GROUP,
+                    format!("&Rename {what} {name}...\tF2"),
+                    true,
+                ),
+                (
+                    IDM_DELETE_GROUP,
+                    format!("&Delete {what} {name}...\tDelete"),
+                    true,
+                ),
+                (IDM_PUBLIC, public, *playlist),
+            ]
+        }
+        None => [
+            (
+                IDM_RENAME_GROUP,
+                "&Rename this playlist or workspace...\tF2".into(),
+                false,
+            ),
+            (
+                IDM_DELETE_GROUP,
+                "&Delete this playlist or workspace...\tDelete".into(),
+                false,
+            ),
+            (IDM_PUBLIC, "Make this playlist &public".into(), false),
+        ],
+    }
+}
+
+const NO_GROUP: &str = "This is not a playlist or a workspace. Choose one in the Show tree first: they are in its Playlists and Workspaces branches.";
+
+fn what(playlist: bool) -> &'static str {
+    if playlist { "playlist" } else { "workspace" }
+}
+
+/// Renames the playlist or workspace, on suno.com's own page, as Suno lets
+/// apps do it only there (log entry 6).
+fn rename_group(hwnd: HWND, app: &mut App) {
+    let Some((playlist, g)) = group_target(hwnd, app) else {
+        return refused(hwnd, app, NO_GROUP);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let what = what(playlist);
+    let Some(name) = crate::namebox::ask(
+        hwnd,
+        &format!("Rename {what} - BlisStudio"),
+        &format!("&New name for the {what} {}:", g.name.replace('&', "&&")),
+        &g.name,
+        check_group_name,
+    ) else {
+        return say(hwnd, "Nothing renamed.");
+    };
+    let name = name.trim().to_string();
+    if name == g.name {
+        return say(hwnd, &format!("The {what} is already called {name}."));
+    }
+    let task = if playlist {
+        Task::RenamePlaylist {
+            id: g.id.clone(),
+            name: name.clone(),
+        }
+    } else {
+        Task::RenameWorkspace {
+            id: g.id.clone(),
+            old: g.name.clone(),
+            name: name.clone(),
+        }
+    };
+    let doing = format!("Renaming the {what} {} to {name}, on suno.com.", g.name);
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Moves the playlist or workspace to the trash on suno.com, after asking.
+fn delete_group(hwnd: HWND, app: &mut App) {
+    let Some((playlist, g)) = group_target(hwnd, app) else {
+        return refused(hwnd, app, NO_GROUP);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let what = what(playlist);
+    let songs = if playlist {
+        "Its songs stay in your library."
+    } else {
+        "Its songs may go to the trash with it, as Suno decides; they can be recovered there too."
+    };
+    let question = format!(
+        "Delete the {what} {}? It goes to the trash on suno.com, where it can be recovered. {songs}",
+        g.name
+    );
+    if !message::ask(hwnd, &question, "&Delete", "&Keep it", false) {
+        return say(hwnd, "Nothing deleted.");
+    }
+    let task = if playlist {
+        Task::DeletePlaylist { id: g.id.clone() }
+    } else {
+        Task::DeleteWorkspace {
+            id: g.id.clone(),
+            old: g.name.clone(),
+        }
+    };
+    let doing = format!("Deleting the {what} {}, on suno.com.", g.name);
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Makes the playlist public, after asking, or private again.
+fn publish_group(hwnd: HWND, app: &mut App) {
+    let Some((playlist, g)) = group_target(hwnd, app) else {
+        return refused(hwnd, app, NO_GROUP);
+    };
+    if !playlist {
+        return refused(
+            hwnd,
+            app,
+            "Only a playlist can be made public. Workspaces are always private to you.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let public = !g.public;
+    if public
+        && !message::ask(
+            hwnd,
+            &format!(
+                "Make the playlist {} public? Anyone will be able to find it and play it on suno.com.",
+                g.name
+            ),
+            "Make &public",
+            "&Keep it private",
+            false,
+        )
+    {
+        return say(hwnd, "The playlist stays private.");
+    }
+    let task = Task::Visibility {
+        id: g.id.clone(),
+        public,
+    };
+    let doing = format!(
+        "Making the playlist {} {}, on suno.com.",
+        g.name,
+        if public { "public" } else { "private" }
+    );
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Starts a change on suno.com's own page, out of sight. One runs at a
+/// time; others wait their turn, so several songs can be moved to the trash
+/// one after another.
+fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
+    if app.acting.is_some() {
+        // A list to read replaces any other still waiting: only the one
+        // last chosen is wanted.
+        let reading = |t: &Task| matches!(t, Task::ListTrash | Task::Browse { .. });
+        if reading(&task) {
+            app.queue.retain(|(t, _, _)| !reading(t));
+        }
+        app.queue.push_back((task, g, doing.to_string()));
+        return say(
+            hwnd,
+            &format!("Waiting for the change under way to finish. Then: {doing}"),
+        );
+    }
+    match crate::web::act(hwnd, task.clone()) {
+        Ok(()) => {
+            app.acting = Some((task, g));
+            // One of several asked for at once: said once, before them.
+            if !doing.is_empty() {
+                say(hwnd, doing);
+            }
+        }
+        Err(e) => {
+            if matches!(task, Task::ListTrash | Task::Browse { .. }) {
+                app.fetching = false;
+            }
+            refused(hwnd, app, &e);
+        }
+    }
+}
+
+/// What a change acts on, in words.
+fn noun(task: &Task) -> &'static str {
+    match task {
+        Task::Browse { .. } => "page",
+        Task::Follow { .. } => "creator",
+        Task::RenameWorkspace { .. } | Task::DeleteWorkspace { .. } => "workspace",
+        Task::TrashSong { .. } | Task::RestoreSong { .. } | Task::ListTrash => "song",
+        Task::Purge {
+            playlist: false, ..
+        } => "song",
+        _ => "playlist",
+    }
+}
+
+/// A change on suno.com is over: said, and the lists brought up to date.
+/// The next change waiting then starts.
+fn acted(hwnd: HWND, app: &mut App, ok: bool) {
+    let Some((task, g)) = app.acting.take() else {
+        return;
+    };
+    let why = crate::web::outcome();
+    let found = crate::web::found();
+    let what = noun(&task);
+    if !ok {
+        let first = match &task {
+            Task::RenamePlaylist { .. } | Task::RenameWorkspace { .. } => {
+                format!("Could not rename the {what} {}.", g.name)
+            }
+            Task::DeletePlaylist { .. } | Task::DeleteWorkspace { .. } => {
+                format!("Could not delete the {what} {}.", g.name)
+            }
+            Task::Visibility { public, .. } => format!(
+                "Could not make the playlist {} {}.",
+                g.name,
+                if *public { "public" } else { "private" }
+            ),
+            Task::TrashSong { .. } => format!("Could not move {} to the trash.", g.name),
+            Task::ListTrash => "Could not fetch the trash.".to_string(),
+            Task::RestoreSong { .. } | Task::RecoverPlaylist { .. } => {
+                format!("Could not restore {}.", g.name)
+            }
+            Task::Purge { .. } => format!("Could not delete {} permanently.", g.name),
+            Task::Browse { .. } => format!("Could not fetch {}.", g.name),
+            Task::Comments { .. } => format!("Could not read the comments on {}.", g.name),
+            Task::Notifications => "Could not read your notifications.".to_string(),
+            Task::PostComment { .. } => format!("Could not post your comment on {}.", g.name),
+            Task::Follow { on: true, .. } => format!("Could not follow {}.", g.name),
+            Task::Follow { on: false, .. } => format!("Could not unfollow {}.", g.name),
+        };
+        let reason = match why.as_str() {
+            "offline" => "suno.com could not be reached. Check your internet connection, then try again.".to_string(),
+            "signed-out" => "BlisStudio's internal browser is not signed in to suno.com. Choose Sign in to Suno, in the File menu, then try again.".to_string(),
+            "no-page" | "too-long" => "suno.com did not show its page in time. Try again in a moment.".to_string(),
+            "not-in-trash" => "suno.com's trash no longer holds it. F5 fetches the trash again.".to_string(),
+            "already" if matches!(task, Task::Follow { on: false, .. }) => "suno.com says you do not follow them.".to_string(),
+            "already" => "suno.com says you follow them already.".to_string(),
+            "no-item" if matches!(task, Task::Browse { following: true, .. }) => "Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one.".to_string(),
+            "no-item" if matches!(task, Task::Comments { .. }) => "Its page on suno.com showed no comments. It may have none yet, or be private.".to_string(),
+            "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box. Its creator may have turned comments off. Your words are kept for next time.".to_string(),
+            "unconfirmed" if matches!(task, Task::PostComment { .. }) => "suno.com did not show that it took your comment. Read the comments again to see whether it is there; your words are kept for next time, in case it is not.".to_string(),
+            w if w.starts_with("too-long-comment:") => format!("suno.com takes comments of up to {} characters. Your words are kept for next time: make them shorter.", &w[17..]),
+            w if w.starts_with("refused:") => format!("suno.com refused it (status {}). Your words are kept for next time.", &w[8..]),
+            "no-item" if matches!(task, Task::Follow { .. }) => "Their page on suno.com showed no Follow button. It may be your own page.".to_string(),
+            "no-item" if matches!(task, Task::TrashSong { .. }) => "suno.com offered no Move to trash for it. Only your own songs can be moved to the trash.".to_string(),
+            w if w.starts_with("asked:") => format!("suno.com asked: \"{}\". BlisStudio answered it, but the song did not leave the trash. F5 shows how things are now.", &w[6..]),
+            "no-item" if matches!(task, Task::Purge { .. }) => "suno.com's trash page offered no Delete permanently for it. It can be deleted on suno.com itself; Song, Open on suno.com, opens its page.".to_string(),
+            _ => format!("suno.com's page did not do what BlisStudio expected, so the change may not have been made. Suno may have changed its site. F5 shows how things are now, and the {what} can be changed on suno.com itself."),
+        };
+        if matches!(task, Task::ListTrash | Task::Browse { .. }) {
+            app.fetching = false;
+        }
+        if matches!(
+            task,
+            Task::RenamePlaylist { .. }
+                | Task::RenameWorkspace { .. }
+                | Task::DeletePlaylist { .. }
+                | Task::DeleteWorkspace { .. }
+                | Task::Visibility { .. }
+        ) {
+            send(app, Command::Groups);
+        }
+        refused(hwnd, app, &format!("{first} {reason}"));
+        return next_task(hwnd, app);
+    }
+    let mut gone = false;
+    let mut groups = true;
+    let said = match &task {
+        Task::RenamePlaylist { id, name } | Task::RenameWorkspace { id, name, .. } => {
+            let groups = if what == "playlist" {
+                &mut app.playlists
+            } else {
+                &mut app.workspaces
+            };
+            if let Some(x) = groups.iter_mut().find(|x| &x.id == id) {
+                x.name = name.clone();
+            }
+            if let View::Playlist(v, n) | View::Workspace(v, n) = &mut app.view
+                && v == id
+            {
+                *n = name.clone();
+            }
+            format!("Renamed the {what} {} to {name}.", g.name)
+        }
+        Task::DeletePlaylist { id } | Task::DeleteWorkspace { id, .. } => {
+            app.playlists.retain(|x| &x.id != id);
+            app.workspaces.retain(|x| &x.id != id);
+            gone = matches!(&app.view, View::Playlist(v, _) | View::Workspace(v, _) if v == id);
+            format!(
+                "Deleted the {what} {}. It is in the Trash, in the Show tree, where it can be restored.",
+                g.name
+            )
+        }
+        Task::Visibility { id, public } => {
+            if let Some(x) = app.playlists.iter_mut().find(|x| &x.id == id) {
+                x.public = *public;
+            }
+            let now = if *public { "public" } else { "private" };
+            if why == "already" {
+                format!("The playlist {} was already {now}.", g.name)
+            } else if *public {
+                format!(
+                    "The playlist {} is now public: anyone can find it on suno.com.",
+                    g.name
+                )
+            } else {
+                format!("The playlist {} is now private.", g.name)
+            }
+        }
+        Task::TrashSong { id } => {
+            groups = false;
+            remove_row(hwnd, app, id);
+            format!(
+                "Moved {} to the trash. The Trash, in the Show tree, can restore it.",
+                g.name
+            )
+        }
+        Task::RestoreSong { id, .. } => {
+            groups = false;
+            remove_row(hwnd, app, id);
+            format!("Restored {} to your library.", g.name)
+        }
+        Task::RecoverPlaylist { id } => {
+            remove_row(hwnd, app, id);
+            format!("Restored the playlist {}.", g.name)
+        }
+        Task::Purge { id, playlist } => {
+            groups = false;
+            remove_row(hwnd, app, id);
+            if *playlist {
+                format!("Deleted the playlist {} permanently.", g.name)
+            } else {
+                format!("Deleted {} permanently.", g.name)
+            }
+        }
+        Task::ListTrash => {
+            trash_arrived(hwnd, app, &found, why == "partial");
+            return next_task(hwnd, app);
+        }
+        Task::Browse { .. } => {
+            browse_arrived(hwnd, app, &found, &g.id);
+            return next_task(hwnd, app);
+        }
+        Task::Comments { id, .. } => {
+            play(app, Sound::Finished);
+            let text = comments_text(&found, why == "more");
+            let count = found.as_array().map_or(0, Vec::len);
+            say(hwnd, &format!("{count} comments on {}.", g.name));
+            let write = std::mem::take(&mut app.write_next);
+            let draft = if app.draft.0 == *id {
+                app.draft.1.clone()
+            } else {
+                String::new()
+            };
+            let posted = crate::comments::show(
+                listen::window().unwrap_or(hwnd),
+                &format!("Comments on {} - BlisStudio", g.name),
+                &text,
+                &draft,
+                write,
+            );
+            match posted {
+                Some(words) => {
+                    app.draft = (id.clone(), words.clone());
+                    let name = g.name.clone();
+                    act(
+                        hwnd,
+                        app,
+                        Task::PostComment {
+                            id: id.clone(),
+                            text: words,
+                        },
+                        &format!("Posting your comment on {name}, on suno.com."),
+                        g,
+                    );
+                }
+                None => return next_task(hwnd, app),
+            }
+            return;
+        }
+        Task::Notifications => {
+            play(app, Sound::Finished);
+            let (count, text) = notifications_text(&found);
+            say(
+                hwnd,
+                &match count {
+                    0 => "No notifications.".to_string(),
+                    1 => "1 notification.".to_string(),
+                    n => format!("{n} notifications."),
+                },
+            );
+            message::report(listen::window().unwrap_or(hwnd), "Notifications", &text);
+            return next_task(hwnd, app);
+        }
+        Task::PostComment { id, .. } => {
+            app.draft = Default::default();
+            play(app, Sound::Finished);
+            let name = g.name.clone();
+            // Read again, so the user hears it among the others.
+            act(
+                hwnd,
+                app,
+                Task::Comments {
+                    id: id.clone(),
+                    more: 0,
+                },
+                &format!("Posted your comment on {name}. Reading the comments again."),
+                g,
+            );
+            return;
+        }
+        Task::Follow { handle, on } => {
+            groups = false;
+            // Read afresh next time, and marked where kept.
+            app.web_cache.remove("following");
+            for s in app.web_cache.values_mut().flatten() {
+                if s.status == "creator" && s.id == *handle {
+                    s.liked = *on;
+                }
+            }
+            for s in app.songs.iter_mut() {
+                if s.status == "creator" && s.id == *handle {
+                    s.liked = *on;
+                }
+            }
+            fill_list(hwnd, app, false);
+            if *on {
+                format!(
+                    "You now follow {}. Creators you follow, under Discover, lists them.",
+                    g.name
+                )
+            } else {
+                format!("You no longer follow {}.", g.name)
+            }
+        }
+    };
+    play(app, Sound::Done);
+    if gone {
+        show_view(hwnd, app, View::Mine, false);
+    }
+    fill_show(hwnd, app);
+    say(hwnd, &said);
+    if groups {
+        send(app, Command::Groups);
+    }
+    next_task(hwnd, app);
+}
+
+/// Several changes, asked for at once: queued, each saying nothing as it
+/// starts, as what they are was said before them.
+fn act_many(hwnd: HWND, app: &mut App, items: Vec<(Task, Group, String)>) {
+    app.queue.extend(items);
+    if app.acting.is_none() {
+        next_task(hwnd, app);
+    }
+}
+
+/// The next change waiting, if any, starts.
+fn next_task(hwnd: HWND, app: &mut App) {
+    if let Some((task, g, doing)) = app.queue.pop_front() {
+        act(hwnd, app, task, &doing, g);
+    }
+}
+
+/// A Discover page has been read: shown, if it is still the list wanted.
+fn browse_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, base: &str) {
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+    let num = |v: &serde_json::Value| v.as_f64().unwrap_or(0.0);
+    let all: Vec<Song> = found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| {
+            let id = text(&x["id"]);
+            if id.is_empty() {
+                return None;
+            }
+            let handle = text(&x["handle"]);
+            Some(match x["kind"].as_str() {
+                Some("creator") => Song {
+                    song_url: format!("https://suno.com/@{id}"),
+                    title: text(&x["title"]),
+                    status: "creator".into(),
+                    handle: handle.clone(),
+                    creator: text(&x["title"]),
+                    // Followers and songs, for the row's words.
+                    play_count: num(&x["followers"]) as i64,
+                    like_count: num(&x["count"]) as i64,
+                    liked: x["following"].as_bool().unwrap_or(false),
+                    id,
+                    ..Song::default()
+                },
+                Some("album") => Song {
+                    song_url: format!("https://suno.com/album/{id}"),
+                    title: text(&x["title"]),
+                    status: "album".into(),
+                    handle,
+                    creator: text(&x["creator"]),
+                    like_count: num(&x["count"]) as i64,
+                    duration: num(&x["seconds"]),
+                    id,
+                    ..Song::default()
+                },
+                Some("genre") => Song {
+                    song_url: format!("https://suno.com/genre/{}", percent(&id.to_lowercase())),
+                    title: text(&x["title"]),
+                    status: "genre".into(),
+                    id,
+                    ..Song::default()
+                },
+                Some("playlist") => Song {
+                    song_url: format!("https://suno.com/playlist/{id}"),
+                    title: text(&x["title"]),
+                    status: "public-playlist".into(),
+                    handle,
+                    creator: text(&x["creator"]),
+                    like_count: num(&x["count"]) as i64,
+                    id,
+                    ..Song::default()
+                },
+                _ => Song {
+                    song_url: format!("https://suno.com/song/{id}"),
+                    title: text(&x["title"]),
+                    style: text(&x["style"]),
+                    duration: num(&x["seconds"]),
+                    play_count: num(&x["plays"]) as i64,
+                    like_count: num(&x["likes"]) as i64,
+                    liked: x["liked"].as_bool().unwrap_or(false),
+                    lyrics: text(&x["lyrics"]),
+                    created_at: text(&x["created"]),
+                    // Someone's song, even if the page did not say whose.
+                    handle: if handle.is_empty() {
+                        "unknown".into()
+                    } else {
+                        handle
+                    },
+                    creator: text(&x["creator"]),
+                    status: "complete".into(),
+                    id,
+                    ..Song::default()
+                },
+            })
+        })
+        .collect();
+    // An album's page does not say whose its songs are: its row did.
+    let mut all = all;
+    if let Some(id) = base.strip_prefix("/album/")
+        && let Some(album) = app
+            .web_cache
+            .values()
+            .flatten()
+            .find(|s| s.status == "album" && s.id == id)
+            .cloned()
+    {
+        for s in all.iter_mut().filter(|s| s.handle == "unknown") {
+            s.handle = album.handle.clone();
+            s.creator = album.creator.clone();
+        }
+    }
+    app.web_cache.insert(base.to_string(), all);
+    let wanted = matches!(&app.view, View::Web(p, _) if web_base(p) == base);
+    if wanted {
+        show_web(hwnd, app, base, true);
+    } else {
+        // Read for a list since left: kept, for when it is chosen.
+        fill_show(hwnd, app);
+    }
+}
+
+/// The parts of a Discover list, as branches under it in the tree: the
+/// part's name in the view's path, after "#", and its words.
+const WEB_PARTS: [(&str, &str); 5] = [
+    ("songs", "Songs"),
+    ("creators", "Creators"),
+    ("playlists", "Playlists"),
+    ("albums", "Albums"),
+    ("genres", "Genres"),
+];
+
+/// Whether a row of Discover belongs in a part.
+fn in_part(song: &Song, part: &str) -> bool {
+    match part {
+        "creators" => song.status == "creator",
+        "playlists" => song.status == "public-playlist",
+        "albums" => song.status == "album",
+        "genres" => song.status == "genre",
+        _ => !not_a_song(song),
+    }
+}
+
+/// A Discover view's page, without the part after "#".
+fn web_base(path: &str) -> &str {
+    path.split('#').next().unwrap_or(path)
+}
+
+/// The name of the Discover list whose page is `base`.
+fn web_name(offered: &[View], base: &str) -> Option<String> {
+    offered.iter().find_map(|v| match v {
+        View::Web(p, n) if p == base => Some(n.clone()),
+        _ => None,
+    })
+}
+
+/// The Discover list shown, from what has been read: all of it, or the
+/// part its tree item names. Said in a few words; `arrived` when it has
+/// just come from suno.com, with the earcon.
+fn show_web(hwnd: HWND, app: &mut App, base: &str, arrived: bool) {
+    let Some(all) = app.web_cache.get(base) else {
+        return;
+    };
+    let part = match &app.view {
+        View::Web(p, _) => p.split_once('#').map(|(_, part)| part.to_string()),
+        _ => None,
+    };
+    app.fetching = false;
+    app.songs = match &part {
+        Some(part) => all.iter().filter(|s| in_part(s, part)).cloned().collect(),
+        None => all.clone(),
+    };
+    // A last row that fetches more, as Ctrl+M does (test-milestone-10,
+    // step 10: "more intuitive than ctrl+m, especially for new users").
+    if base != "following" && !app.songs.is_empty() && part.as_deref().is_none_or(|p| p == "songs")
+    {
+        app.songs.push(Song {
+            id: format!("more:{base}"),
+            title: "More from this page".into(),
+            status: "more".into(),
+            ..Song::default()
+        });
+    }
+    fill_show(hwnd, app);
+    fill_list(hwnd, app, true);
+    let count = |n: usize, one: &str, many: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    };
+    const KINDS: [(&str, &str); 5] = [
+        ("song", "songs"),
+        ("creator", "creators"),
+        ("playlist", "playlists"),
+        ("album", "albums"),
+        ("genre", "genres"),
+    ];
+    let mut parts = Vec::new();
+    for (k, (one, many)) in KINDS.iter().enumerate() {
+        let n = app.songs.iter().filter(|s| kind_of(s) == k).count();
+        if n > 0 {
+            parts.push(count(n, one, many));
+        }
+    }
+    let name = web_name(&app.offered, base).unwrap_or_else(|| app.view.name());
+    let said = if parts.is_empty() {
+        format!("{name}: nothing found.")
+    } else {
+        format!("{name}: {}.", parts.join(", "))
+    };
+    let mut said = said;
+    if arrived && let Some((_, had)) = app.more_from.take_if(|(p, _)| p == base) {
+        let now = app.web_cache.get(base).map_or(0, Vec::len);
+        said = if now > had {
+            format!("{} more. {said}", now - had)
+        } else {
+            format!("suno.com sent no more. {said}")
+        };
+    }
+    if arrived {
+        play(app, Sound::Finished);
+    }
+    say(hwnd, &said);
+}
+
+/// A row of Discover that is not a song: a creator or a playlist, or the
+/// last row, which fetches more.
+fn not_a_song(song: &Song) -> bool {
+    matches!(
+        song.status.as_str(),
+        "creator" | "public-playlist" | "album" | "genre" | "more"
+    )
+}
+
+/// The last row of a Discover list, which fetches more.
+fn more_row(song: &Song) -> bool {
+    song.status == "more"
+}
+
+/// Someone else's song, or a creator or playlist, in Discover.
+fn others(song: &Song) -> bool {
+    !song.handle.is_empty() || not_a_song(song)
+}
+
+/// A search, creator or playlist opened from Discover: added under Discover
+/// in the tree, and shown.
+fn open_discovered(hwnd: HWND, app: &mut App, view: View) {
+    if app.view != view {
+        let row = chosen(hwnd, app).map(|s| s.id.clone()).unwrap_or_default();
+        app.back.push((app.view.clone(), row));
+        if app.back.len() > 30 {
+            app.back.remove(0);
+        }
+    }
+    app.discovered.retain(|v| *v != view);
+    app.discovered.push(view.clone());
+    if app.discovered.len() > 12 {
+        app.discovered.remove(0);
+    }
+    show_view(hwnd, app, view, true);
+}
+
+/// The creator of the chosen song, or the chosen creator: their handle
+/// and name.
+fn creator_of(song: &Song) -> Option<(String, String)> {
+    let handle = if song.status == "creator" {
+        song.id.clone()
+    } else {
+        song.handle.clone()
+    };
+    if handle.is_empty() || handle == "unknown" {
+        return None;
+    }
+    let name = if song.creator.is_empty() {
+        handle.clone()
+    } else {
+        song.creator.clone()
+    };
+    Some((handle, name))
+}
+
+/// Song, Songs by this creator: their songs, from their page.
+fn creator_songs(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    let Some((handle, name)) = creator_of(&song) else {
+        return refused(
+            hwnd,
+            app,
+            "This is one of your own songs, or suno.com did not say whose it is. Songs by this creator works on songs in Discover.",
+        );
+    };
+    open_discovered(
+        hwnd,
+        app,
+        View::Web(format!("/@{handle}?page=songs"), format!("Songs by {name}")),
+    );
+}
+
+/// Song, Follow this creator: on their page, as the user would.
+fn follow(hwnd: HWND, app: &mut App, on: bool) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    let Some((handle, name)) = creator_of(&song) else {
+        return refused(
+            hwnd,
+            app,
+            "This is one of your own songs, or suno.com did not say whose it is. Follow and Unfollow work on other people's songs and on creators.",
+        );
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let g = Group {
+        name: name.clone(),
+        ..Group::default()
+    };
+    let doing = if on {
+        format!("Following {name}, on suno.com.")
+    } else {
+        format!("Unfollowing {name}, on suno.com.")
+    };
+    act(hwnd, app, Task::Follow { handle, on }, &doing, g);
+}
+
+/// View, More songs from this page: the Discover page read again, scrolled
+/// further, for more of its songs, such as a creator's older ones. The row
+/// chosen stays chosen.
+fn more_songs(hwnd: HWND, app: &mut App) {
+    let View::Web(path, _) = &app.view else {
+        return refused(
+            hwnd,
+            app,
+            "More songs works in Discover, such as on a creator's songs. Your own lists already hold all their songs.",
+        );
+    };
+    if app.fetching {
+        return say(
+            hwnd,
+            "Already fetching. It will be said when the list has arrived.",
+        );
+    }
+    let base = web_base(path).to_string();
+    if base == "following" {
+        return refused(hwnd, app, "Creators you follow already lists them all.");
+    }
+    let rounds = app
+        .web_more
+        .get(&base)
+        .copied()
+        .unwrap_or(first_rounds(&base))
+        + 5;
+    app.web_more.insert(base.clone(), rounds);
+    let had = app.web_cache.get(&base).map_or(app.songs.len(), Vec::len);
+    app.more_from = Some((base.clone(), had));
+    app.web_cache.remove(&base);
+    // On the last row, the row before it is kept, so Down Arrow goes on
+    // into what came.
+    app.keep = match chosen_index(hwnd) {
+        Some(i) if app.songs.get(i).is_some_and(more_row) => {
+            i.checked_sub(1).map(|j| app.songs[j].id.clone())
+        }
+        Some(i) => app.songs.get(i).map(|s| s.id.clone()),
+        None => None,
+    };
+    // The same list: what is shown stays until the rest has come.
+    show_view(hwnd, app, app.view.clone(), true);
+}
+
+/// The song a comment is read or written on: a real song, not a creator
+/// or a playlist row, nor one in the trash.
+fn comment_song(hwnd: HWND, app: &mut App) -> Option<Song> {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        no_song(hwnd, app);
+        return None;
+    };
+    if not_a_song(&song) || app.view == View::Trash {
+        refused(
+            hwnd,
+            app,
+            "Comments are on songs. Choose a song, not a creator, a playlist or something in the trash.",
+        );
+        return None;
+    }
+    Some(song)
+}
+
+/// Song, Comments on this song, Read the comments: read from the song's
+/// page on suno.com, most liked first, and shown in a window to read with
+/// the arrows (log entry 20, Q2).
+fn comments(hwnd: HWND, app: &mut App) {
+    let Some(song) = comment_song(hwnd, app) else {
+        return;
+    };
+    let name = suno::title_of(&song);
+    let g = Group {
+        id: song.id.clone(),
+        name: name.clone(),
+        ..Group::default()
+    };
+    act(
+        hwnd,
+        app,
+        Task::Comments {
+            id: song.id,
+            more: 4,
+        },
+        &format!("Fetching the comments on {name} from suno.com."),
+        g,
+    );
+}
+
+/// Song, Comments on this song, Write a comment: the comments window, as
+/// for reading, with focus in its box to write in.
+fn write_comment(hwnd: HWND, app: &mut App) {
+    if comment_song(hwnd, app).is_none() {
+        return;
+    }
+    app.write_next = true;
+    comments(hwnd, app);
+}
+
+/// Account, Notifications: read from suno.com's notifications page, and
+/// shown in a window to read with the arrows.
+fn notifications(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    act(
+        hwnd,
+        app,
+        Task::Notifications,
+        "Fetching your notifications from suno.com.",
+        Group {
+            id: "notifications".into(),
+            name: "Notifications".into(),
+            ..Group::default()
+        },
+    );
+}
+
+/// The notifications read from suno.com, as text: who did what, and when.
+/// With none understood, the page's own lines.
+fn notifications_text(found: &serde_json::Value) -> (usize, String) {
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().trim().to_string();
+    let items = found["items"].as_array().cloned().unwrap_or_default();
+    let lines: Vec<String> = found["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if items.is_empty() {
+        if lines.is_empty()
+            || lines
+                .iter()
+                .any(|l| l.to_lowercase().starts_with("no notifications"))
+        {
+            return (0, "No notifications here yet.".into());
+        }
+        return (lines.len(), lines.join("\n"));
+    }
+    let mut out = vec![match items.len() {
+        1 => "1 notification, newest first.".to_string(),
+        n => format!("{n} notifications, newest first."),
+    }];
+    for n in &items {
+        let kind = text(&n["kind"]).to_lowercase();
+        let who = text(&n["who"]);
+        let what = text(&n["what"]);
+        let others = n["others"].as_i64().unwrap_or(0);
+        let mut line = if who.is_empty() {
+            "Someone".to_string()
+        } else {
+            who
+        };
+        if others > 1 {
+            line.push_str(&format!(" and {} others", others - 1));
+        }
+        let quoted = if what.is_empty() {
+            "your song".to_string()
+        } else {
+            format!("\"{what}\"")
+        };
+        line.push(' ');
+        line.push_str(&if kind.contains("follow") {
+            "followed you".to_string()
+        } else if kind.contains("comment") || kind.contains("repl") {
+            format!("commented on {quoted}")
+        } else if kind.contains("like") {
+            format!("liked {quoted}")
+        } else if kind.contains("save") || kind.contains("playlist") {
+            format!("saved {quoted}")
+        } else if kind.contains("remix") || kind.contains("cover") {
+            format!("remixed {quoted}")
+        } else if kind.contains("publish") || kind.contains("release") {
+            format!("released {quoted}")
+        } else if kind.is_empty() {
+            quoted
+        } else {
+            format!("{}: {quoted}", kind.replace('_', " "))
+        });
+        let d = suno::date(&text(&n["when"]));
+        if !d.is_empty() {
+            line.push_str(&format!(", {d}"));
+        }
+        line.push('.');
+        let said = text(&n["text"]);
+        if !said.is_empty() && said != what {
+            line.push_str(&format!(" \"{said}\""));
+        }
+        out.push(line);
+    }
+    if !lines.is_empty() {
+        out.push(String::new());
+        out.push("As suno.com's page words them:".into());
+        out.extend(lines);
+    }
+    (items.len(), out.join("\n"))
+}
+
+/// The comments read from a song's page, as text to read line by line:
+/// who, when, where in the song, how many likes, then the words, and the
+/// replies under each.
+fn comments_text(found: &serde_json::Value, more: bool) -> String {
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().trim().to_string();
+    let head = |c: &serde_json::Value| {
+        let who = text(&c["who"]);
+        let handle = text(&c["handle"]);
+        let mut parts = vec![if handle.is_empty() || handle == who {
+            who
+        } else {
+            format!("{who} (@{handle})")
+        }];
+        let d = suno::date(&text(&c["when"]));
+        if !d.is_empty() {
+            parts.push(d);
+        }
+        if let Some(at) = c["at"].as_f64().filter(|a| *a >= 0.0) {
+            let s = at as u64;
+            parts.push(format!("at {}:{:02} in the song", s / 60, s % 60));
+        }
+        match c["likes"].as_i64().unwrap_or(0) {
+            0 => {}
+            1 => parts.push("1 like".into()),
+            n => parts.push(format!("{n} likes")),
+        }
+        parts.join(", ")
+    };
+    let all = found.as_array().cloned().unwrap_or_default();
+    if all.is_empty() {
+        return "No comments yet.".into();
+    }
+    let mut out = vec![format!(
+        "{} comments, most liked first.{}",
+        all.len(),
+        if more {
+            " suno.com has more than these."
+        } else {
+            ""
+        }
+    )];
+    for c in &all {
+        out.push(String::new());
+        out.push(format!("{}:", head(c)));
+        out.push(text(&c["text"]));
+        for r in c["replies"].as_array().into_iter().flatten() {
+            out.push(format!("    Reply from {}: {}", head(r), text(&r["text"])));
+        }
+        match c["more_replies"].as_i64().unwrap_or(0) {
+            0 => {}
+            1 => out.push("    1 more reply, on suno.com.".into()),
+            n => out.push(format!("    {n} more replies, on suno.com.")),
+        }
+    }
+    out.join("\n")
+}
+
+/// How many times a Discover page is scrolled at first: a creator's songs
+/// come 20 at a time, so about a hundred.
+fn first_rounds(base: &str) -> u32 {
+    if base.starts_with("/@") { 4 } else { 2 }
+}
+
+/// View, Find on suno.com: songs, creators and playlists by anyone.
+fn find_all(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    fn check(words: &str) -> Option<String> {
+        match words.trim().chars().count() {
+            0 => Some(
+                "Type what to find, such as a style, a mood or a creator's name, then press Enter."
+                    .into(),
+            ),
+            n if n > 200 => Some(format!(
+                "That is {n} characters; make it shorter than 200, then press Enter."
+            )),
+            _ => None,
+        }
+    }
+    let asked = crate::namebox::ask(
+        hwnd,
+        "Find on suno.com - BlisStudio",
+        "&Find songs, creators and playlists by anyone, such as jazz piano:",
+        "",
+        check,
+    );
+    focus(hwnd, IDC_LIST);
+    let Some(words) = asked.map(|w| w.trim().to_string()) else {
+        return say(hwnd, "Nothing found, as nothing was asked.");
+    };
+    let path = format!("/search?q={}", percent(&words));
+    open_discovered(
+        hwnd,
+        app,
+        View::Web(path, format!("Found on suno.com: {words}")),
+    );
+}
+
+/// Words for a page's address: letters, digits and "-_.~" as they are,
+/// everything else as %XX of its UTF-8.
+fn percent(words: &str) -> String {
+    let mut out = String::new();
+    for b in words.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// What is in the trash has been read from suno.com: shown, if the Trash is
+/// still the list wanted.
+fn trash_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, partial: bool) {
+    app.fetching = false;
+    if app.view != View::Trash {
+        return;
+    }
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+    app.songs = found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| {
+            let playlist = x["kind"] == "playlist";
+            let id = text(&x["id"]);
+            Song {
+                song_url: if playlist {
+                    format!("https://suno.com/playlist/{id}")
+                } else {
+                    String::new()
+                },
+                id,
+                title: text(&x["title"]),
+                style: text(&x["style"]),
+                status: if playlist {
+                    "playlist".into()
+                } else {
+                    String::new()
+                },
+                ..Song::default()
+            }
+        })
+        .filter(|s| !s.id.is_empty())
+        .collect();
+    fill_list(hwnd, app, true);
+    let songs = app.songs.iter().filter(|s| s.status != "playlist").count();
+    let playlists = app.songs.len() - songs;
+    let count = |n: usize, one: &str, many: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    };
+    let said = match (songs, playlists) {
+        (0, 0) => "The trash is empty.".to_string(),
+        (s, 0) => format!("Trash: {}.", count(s, "song", "songs")),
+        (0, p) => format!("Trash: {}.", count(p, "playlist", "playlists")),
+        (s, p) => format!(
+            "Trash: {} and {}.",
+            count(s, "song", "songs"),
+            count(p, "playlist", "playlists")
+        ),
+    };
+    play(app, Sound::Finished);
+    let more = if partial {
+        " suno.com may hold more than these, as it stopped sending them. F5 fetches the trash again."
+    } else {
+        ""
+    };
+    say(
+        hwnd,
+        &format!("{said}{more} Song, Restore from the trash, puts one back."),
+    );
+}
+
+/// A song or playlist has left the list: its line goes, and the next is
+/// chosen.
+fn remove_row(hwnd: HWND, app: &mut App, id: &str) {
+    if let Some(at) = app.songs.iter().position(|s| s.id == id) {
+        app.songs.remove(at);
+        let lb = self::list(hwnd);
+        unsafe {
+            SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(at)), None);
+            if at < app.shown.len() {
+                app.shown.remove(at);
+            }
+            if !app.songs.is_empty() {
+                let next = at.min(app.songs.len() - 1);
+                select_only(lb, next);
+            }
+        }
+    }
+}
+
+/// The publish item's words for the song: what choosing it does.
+fn public_words(song: &Song) -> &'static str {
+    if song.visibility == "public" {
+        "Make pri&vate"
+    } else {
+        "Make p&ublic..."
+    }
+}
+
+/// A playlist in the trash, shown in the Trash among songs.
+fn trashed_playlist(song: &Song) -> bool {
+    song.status == "playlist"
+}
+
+const IN_TRASH: &str = "This is in the trash. Song, Restore from the trash, puts it back first.";
+
+/// Publishes the chosen song, after asking, or makes it private again,
+/// through Suno's connection for apps.
+fn publish_song(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if app.view == View::Trash {
+        return refused(hwnd, app, IN_TRASH);
+    }
+    let public = song.visibility != "public";
+    let title = suno::title_of(&song);
+    if public
+        && !message::ask(
+            hwnd,
+            &format!(
+                "Publish {title}? Anyone will be able to find it on your profile and in search on suno.com."
+            ),
+            "&Publish",
+            "&Keep it private",
+            false,
+        )
+    {
+        return say(hwnd, &format!("{title} stays private."));
+    }
+    change(hwnd, app, Change::Visibility(public));
+}
+
+/// Moves the chosen song to the trash on suno.com, after asking.
+fn trash_song(hwnd: HWND, app: &mut App) {
+    let all = chosen_all(hwnd, app);
+    let Some(&first) = all.first() else {
+        return no_song(hwnd, app);
+    };
+    let song = app.songs[first].clone();
+    if app.view == View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "This is already in the trash. Song, Restore from the trash, puts it back.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    if all.len() > 1 {
+        let n = all.len();
+        if !message::ask(
+            hwnd,
+            &format!(
+                "Move these {n} songs to the trash on suno.com? The Trash, in the Show tree, can restore them."
+            ),
+            "&Move to trash",
+            "&Keep them",
+            true,
+        ) {
+            return say(hwnd, "Nothing moved to the trash.");
+        }
+        say(
+            hwnd,
+            &format!(
+                "Moving {n} songs to the trash, on suno.com, one after another. You will hear as each goes."
+            ),
+        );
+        let items: Vec<(Task, Group, String)> = all
+            .iter()
+            .map(|&i| {
+                let s = &app.songs[i];
+                (
+                    Task::TrashSong { id: s.id.clone() },
+                    Group {
+                        id: s.id.clone(),
+                        name: suno::title_of(s),
+                        ..Group::default()
+                    },
+                    String::new(),
+                )
+            })
+            .collect();
+        return act_many(hwnd, app, items);
+    }
+    let title = suno::title_of(&song);
+    if !message::ask(
+        hwnd,
+        &format!(
+            "Move {title} to the trash on suno.com? The Trash, in the Show tree, can restore it."
+        ),
+        "&Move to trash",
+        "&Keep it",
+        true,
+    ) {
+        return say(hwnd, "Nothing moved to the trash.");
+    }
+    let doing = format!("Moving {title} to the trash, on suno.com.");
+    let g = Group {
+        id: song.id.clone(),
+        name: title,
+        ..Group::default()
+    };
+    act(hwnd, app, Task::TrashSong { id: song.id }, &doing, g);
+}
+
+/// Puts the chosen song or playlist back from the trash.
+fn restore(hwnd: HWND, app: &mut App) {
+    let all = chosen_all(hwnd, app);
+    let Some(&first) = all.first() else {
+        return no_song(hwnd, app);
+    };
+    let song = app.songs[first].clone();
+    if app.view != View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "This is not in the trash. Choose Trash in the Show tree to see what is.",
+        );
+    }
+    if all.len() > 1 {
+        say(
+            hwnd,
+            &format!(
+                "Restoring {} from the trash, on suno.com, one after another. You will hear as each comes back.",
+                all.len()
+            ),
+        );
+        let items: Vec<(Task, Group, String)> = all
+            .iter()
+            .map(|&i| {
+                let s = &app.songs[i];
+                let task = if trashed_playlist(s) {
+                    Task::RecoverPlaylist { id: s.id.clone() }
+                } else {
+                    Task::RestoreSong {
+                        id: s.id.clone(),
+                        title: s.title.clone(),
+                    }
+                };
+                (
+                    task,
+                    Group {
+                        id: s.id.clone(),
+                        name: suno::title_of(s),
+                        ..Group::default()
+                    },
+                    String::new(),
+                )
+            })
+            .collect();
+        return act_many(hwnd, app, items);
+    }
+    let title = suno::title_of(&song);
+    let (task, doing) = if trashed_playlist(&song) {
+        (
+            Task::RecoverPlaylist {
+                id: song.id.clone(),
+            },
+            format!("Restoring the playlist {title}, on suno.com."),
+        )
+    } else {
+        (
+            Task::RestoreSong {
+                id: song.id.clone(),
+                title: song.title.clone(),
+            },
+            format!("Restoring {title}, on suno.com."),
+        )
+    };
+    let g = Group {
+        id: song.id,
+        name: title,
+        ..Group::default()
+    };
+    act(hwnd, app, task, &doing, g);
+}
+
+/// Deletes the chosen song or playlist in the trash for good, after asking,
+/// with Keep it as the default.
+fn purge(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    // As it cannot be undone, one song at a time: the one with the focus.
+    if chosen_all(hwnd, app).len() > 1 {
+        return refused(
+            hwnd,
+            app,
+            "Delete permanently works on one song at a time, as it cannot be undone. Press Ctrl+Space or an arrow key to choose one song, then try again.",
+        );
+    }
+    if app.view != View::Trash {
+        return refused(
+            hwnd,
+            app,
+            "Only what is in the trash can be deleted permanently. Song, Move to trash, puts a song there first.",
+        );
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let title = suno::title_of(&song);
+    let playlist = trashed_playlist(&song);
+    if playlist {
+        // Its trash page has no Delete permanently for playlists, and its
+        // menu offers only Recover playlist (milestone 4d test).
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "suno.com cannot delete a playlist permanently, only songs. {title} stays in the trash, where Song, Restore from the trash, can put it back."
+            ),
+        );
+    }
+    let what = if playlist {
+        format!("the playlist {title}")
+    } else {
+        title.clone()
+    };
+    if !message::ask(
+        hwnd,
+        &format!("Delete {what} permanently? It cannot be restored afterwards."),
+        "&Delete permanently",
+        "&Keep it",
+        false,
+    ) {
+        return say(hwnd, &format!("{title} stays in the trash."));
+    }
+    let doing = format!("Deleting {what} permanently, on suno.com.");
+    let g = Group {
+        id: song.id.clone(),
+        name: title,
+        ..Group::default()
+    };
+    act(
+        hwnd,
+        app,
+        Task::Purge {
+            id: song.id,
+            playlist,
+        },
+        &doing,
+        g,
+    );
+}
+
+/// The Show tree's context menu: the Library items, for the playlist or
+/// workspace chosen.
+fn tree_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
+    let tv = tree(hwnd);
+    let (x, y) = (
+        (at.0 & 0xFFFF) as i16 as i32,
+        ((at.0 >> 16) & 0xFFFF) as i16 as i32,
+    );
+    let mut point = POINT { x, y };
+    unsafe {
+        if (x, y) == (-1, -1) {
+            // From the keyboard: under the chosen item. TVM_GETITEMRECT is
+            // given the item in the rectangle's place.
+            let mut r = RECT::default();
+            *(&mut r as *mut RECT as *mut isize) = selected_item(tv).0;
+            SendMessageW(
+                tv,
+                TVM_GETITEMRECT,
+                Some(WPARAM(1)),
+                Some(LPARAM(&mut r as *mut RECT as isize)),
+            );
+            point = POINT {
+                x: r.left + 8,
+                y: r.bottom,
+            };
+            let _ = ClientToScreen(tv, &mut point);
+        } else {
+            // A right click chooses the item under it first.
+            let mut hit = TVHITTESTINFO {
+                pt: point,
+                ..Default::default()
+            };
+            let _ = ScreenToClient(tv, &mut hit.pt);
+            let h = SendMessageW(
+                tv,
+                TVM_HITTEST,
+                None,
+                Some(LPARAM(&mut hit as *mut TVHITTESTINFO as isize)),
+            )
+            .0;
+            if h != 0 {
+                SendMessageW(
+                    tv,
+                    TVM_SELECTITEM,
+                    Some(WPARAM(TVGN_CARET as usize)),
+                    Some(LPARAM(h)),
+                );
+            }
+        }
+    }
+    let target = group_target(hwnd, app);
+    if target.is_none() {
+        return refused(hwnd, app, NO_GROUP);
+    }
+    let id = unsafe {
+        let Ok(menu) = CreatePopupMenu() else { return };
+        for (id, text, applies) in group_items(target.as_ref()) {
+            // Only what applies: a context menu is made for the moment.
+            if applies {
+                let t = wide(&text);
+                let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+            }
+        }
+        let id = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            point.x,
+            point.y,
+            None,
+            hwnd,
+            None,
+        )
+        .0;
+        let _ = DestroyMenu(menu);
+        id
+    };
+    if id != 0 {
+        command(hwnd, app, id);
+    }
+}
+
+/// A name Suno will take for a playlist or workspace, or what is wrong.
+fn check_group_name(name: &str) -> Option<String> {
+    match name.trim().chars().count() {
+        0 => Some("Type a name, then press Enter.".into()),
+        n if n > 100 => Some(format!(
+            "That is {n} characters; Suno takes names of up to 100. Make it shorter, then press Enter."
+        )),
+        _ => None,
+    }
+}
+
+/// Asks the worker to make `change` to the chosen song.
+fn change(hwnd: HWND, app: &mut App, change: Change) {
+    let all = chosen_all(hwnd, app);
+    if all.is_empty() {
+        return no_song(hwnd, app);
+    }
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    if all.len() > 1 {
+        say(
+            hwnd,
+            &format!("Changing {} songs, one after another.", all.len()),
+        );
+    }
+    // A new playlist or workspace is made once, with every song put in it.
+    if matches!(change, Change::NewPlaylist(_) | Change::NewWorkspace(_)) {
+        let also: Vec<(String, String)> = all[1..]
+            .iter()
+            .map(|&i| (app.songs[i].id.clone(), suno::title_of(&app.songs[i])))
+            .collect();
+        let song = app.songs[all[0]].clone();
+        return change_one(app, change, song, also);
+    }
+    for i in all {
+        let song = app.songs[i].clone();
+        change_one(app, change.clone(), song, Vec::new());
+    }
+}
+
+/// Sends one song's change to the worker.
+fn change_one(app: &App, change: Change, song: Song, also: Vec<(String, String)>) {
+    // Out of the playlist or workspace shown, the song leaves the list.
+    let leaves = matches!(
+        (&change, &app.view),
+        (Change::RemoveFromPlaylist(_) | Change::OutOfWorkspace(_), _)
+            | (
+                Change::MoveToWorkspace(_) | Change::NewWorkspace(_),
+                View::Workspace(..)
+            )
+    );
+    send(
+        app,
+        Command::Change {
+            change,
+            title: suno::title_of(&song),
+            id: song.id,
+            list: app.list,
+            leaves,
+            also,
+        },
+    );
+}
+
+/// Fills a submenu with `groups`, numbered from `base`, then a separator and
+/// the item that makes a new one. The one shown now (`skip`) is left out.
+fn fill_groups(
+    menu: HMENU,
+    groups: &[Group],
+    skip: Option<&str>,
+    base: i32,
+    new: (i32, &str),
+) -> Vec<Group> {
+    let offered: Vec<Group> = groups
+        .iter()
+        .filter(|g| Some(g.id.as_str()) != skip)
+        .take(MOST_IN_MENU as usize)
+        .cloned()
+        .collect();
+    unsafe {
+        while GetMenuItemCount(Some(menu)) > 0 {
+            let _ = DeleteMenu(menu, 0, MF_BYPOSITION);
+        }
+        for (i, g) in offered.iter().enumerate() {
+            // An ampersand in a name is a letter key in a menu; doubled, it
+            // is just an ampersand.
+            let t = wide(&g.name.replace('&', "&&"));
+            let _ = AppendMenuW(
+                menu,
+                MF_STRING,
+                (base + i as i32) as usize,
+                PCWSTR(t.as_ptr()),
+            );
+        }
+        if !offered.is_empty() {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        }
+        let t = wide(new.1);
+        let _ = AppendMenuW(menu, MF_STRING, new.0 as usize, PCWSTR(t.as_ptr()));
+    }
+    offered
+}
+
+/// The submenu of `menu` that holds command `id`, at any depth below it.
+fn submenu_with(menu: HMENU, id: i32) -> Option<HMENU> {
+    unsafe {
+        for i in 0..GetMenuItemCount(Some(menu)).max(0) {
+            let sub = GetSubMenu(menu, i);
+            if sub.is_invalid() {
+                continue;
+            }
+            if (0..GetMenuItemCount(Some(sub))).any(|j| GetMenuItemID(sub, j) == id as u32) {
+                return Some(sub);
+            }
+            if let Some(found) = submenu_with(sub, id) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// The Add to playlist and Move to workspace submenus, filled afresh.
+fn fill_group_menus(app: &mut App, playlists: HMENU, workspaces: HMENU) {
+    let shown_playlist = match &app.view {
+        View::Playlist(id, _) => Some(id.clone()),
+        _ => None,
+    };
+    let shown_workspace = match &app.view {
+        View::Workspace(id, _) => Some(id.clone()),
+        _ => None,
+    };
+    app.menu_playlists = fill_groups(
+        playlists,
+        &app.playlists,
+        shown_playlist.as_deref(),
+        IDM_PLAYLISTS,
+        (IDM_NEW_PLAYLIST, "&New playlist..."),
+    );
+    app.menu_workspaces = fill_groups(
+        workspaces,
+        &app.workspaces,
+        shown_workspace.as_deref(),
+        IDM_WORKSPACES,
+        (IDM_NEW_WORKSPACE, "&New workspace..."),
+    );
+}
+
+/// Streaming was turned on, and the internal browser checked: signed in to
+/// suno.com, or else Suno's sign-in, in that browser, is offered, which
+/// signs in both (milestone 2c test: one sign-in for everything).
+fn streaming_checked(hwnd: HWND, app: &mut App, yes: bool) {
+    app.web_signed_in = yes;
+    if !app.cfg.play_through_website {
+        return;
+    }
+    if yes {
+        crate::web::warm(hwnd);
+        return say(
+            hwnd,
+            "Every song now plays in BlisStudio. Those not downloaded stream using the internal browser.",
+        );
+    }
+    if message::ask(
+        hwnd,
+        "Every song now plays in BlisStudio. Those not downloaded stream from suno.com, using the internal browser, which needs you to sign in to Suno in it once. Sign in now?",
+        "&Sign in",
+        "&Not now",
+        true,
+    ) {
+        start_sign_in(app);
+    } else {
+        say(
+            hwnd,
+            "Not signed in for streaming yet. File, Sign in to Suno, does it when you are ready.",
+        );
+    }
+}
+
+/// Suno's own sign-in page, for BlisStudio's connection to Suno, in the
+/// browser inside BlisStudio, so that suno.com is signed in for streaming
+/// at the same time. In the user's own browser if that browser cannot start.
+fn suno_sign_in_page(hwnd: HWND, app: &App, url: &str) {
+    if app.signing_in.is_none() {
+        return;
+    }
+    if crate::web::sign_in_suno(hwnd, url).is_ok() {
+        set_text(
+            hwnd,
+            IDC_STATUS,
+            "Suno's sign-in page is open in BlisStudio's own window. It goes away by itself once you are in; Alt+F4 cancels.",
+        );
+    } else if crate::auth::open_in_browser(url).is_ok() {
+        say(
+            hwnd,
+            "Suno's sign-in page is open in your web browser. Sign in there, then come back to BlisStudio. Escape here cancels.",
+        );
+    } else {
+        refused(hwnd, app, "Windows could not open Suno's sign-in page.");
+        if let Some(c) = &app.signing_in {
+            c.cancel();
+        }
+    }
+}
+
+/// After Suno's own sign-in in the browser inside BlisStudio: whether
+/// suno.com is signed in for streaming too. If so, streaming is turned on, as
+/// one sign-in was meant to serve both. If not, nothing is said: streaming
+/// keeps its own sign-in in the File menu.
+fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
+    app.web_signed_in = yes;
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+    }
+    focus(hwnd, IDC_LIST);
+    if !yes {
+        return;
+    }
+    if !app.cfg.play_through_website {
+        app.cfg.play_through_website = true;
+        if !save(hwnd, app) {
+            return;
+        }
+    }
+    crate::web::warm(hwnd);
+    say(
+        hwnd,
+        "Signed in to suno.com for streaming too. Every song now plays in BlisStudio.",
+    );
+}
+
+/// Development only, for trying out the website player unsigned and unheard
+/// (with BLISSTUDIO_SILENT): `BLISSTUDIO_PROBE=website:<id>` opens the Play
+/// window on that song, through suno.com, as BlisStudio starts.
+///
+/// `BLISSTUDIO_PROBE=sign-in` starts Suno's own sign-in instead, in the
+/// internal browser, to see where focus lands in it.
+fn probe_website(hwnd: HWND, app: &mut App) {
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
+        return command(hwnd, app, IDM_SIGN_IN);
+    }
+    // `browse:<path>`: a Discover page, such as /explore, read without
+    // BlisStudio's own sign-in, as Discover reads it.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && let Some(path) = v.strip_prefix("browse:")
+    {
+        let view = View::Web(path.to_string(), "Probe page".into());
+        app.discovered.push(view.clone());
+        app.view = view;
+        app.list += 1;
+        app.fetching = true;
+        fill_show(hwnd, app);
+        let g = Group {
+            id: path.to_string(),
+            name: "Probe page".into(),
+            ..Group::default()
+        };
+        return act(
+            hwnd,
+            app,
+            Task::Browse {
+                path: path.trim_start_matches("following:").to_string(),
+                more: 2,
+                following: path.starts_with("following:"),
+            },
+            "Fetching the probe page from suno.com.",
+            g,
+        );
+    }
+    // `act:<kind>:<id>:<old name>:<new name>`: one change on suno.com's own
+    // page, as the Library menu makes it, without asking and without
+    // BlisStudio's own sign-in. Kinds: rename-playlist, rename-workspace,
+    // delete-playlist, delete-workspace, public, private. It changes the
+    // user's account: development only.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && let Some(rest) = v.strip_prefix("act:")
+    {
+        let parts: Vec<&str> = rest.splitn(4, ':').collect();
+        let [kind, id, old, new] =
+            [0, 1, 2, 3].map(|i| parts.get(i).copied().unwrap_or("").to_string());
+        let task = match kind.as_str() {
+            "rename-playlist" => Task::RenamePlaylist {
+                id: id.clone(),
+                name: new,
+            },
+            "rename-workspace" => Task::RenameWorkspace {
+                id: id.clone(),
+                old: old.clone(),
+                name: new,
+            },
+            "delete-playlist" => Task::DeletePlaylist { id: id.clone() },
+            "delete-workspace" => Task::DeleteWorkspace {
+                id: id.clone(),
+                old: old.clone(),
+            },
+            "trash" => {
+                app.view = View::Trash;
+                Task::ListTrash
+            }
+            "trash-song" => Task::TrashSong { id: id.clone() },
+            "notifications" => Task::Notifications,
+            // Reads only: nothing is posted.
+            "comments" => Task::Comments {
+                id: id.clone(),
+                more: 2,
+            },
+            "restore-song" => Task::RestoreSong {
+                id: id.clone(),
+                title: old.clone(),
+            },
+            "public" | "private" => Task::Visibility {
+                id: id.clone(),
+                public: kind == "public",
+            },
+            _ => return say(hwnd, "Unknown act probe."),
+        };
+        let g = Group {
+            id,
+            name: old,
+            public: kind == "private",
+            ..Group::default()
+        };
+        return act(hwnd, app, task, "Acting, for the probe.", g);
+    }
+    // `list`: made-up songs in the list, signed out, so that the probe can
+    // try choosing several. Nothing is sent.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "list") {
+        app.songs = (1..=6)
+            .map(|i| Song {
+                id: format!("p{i}"),
+                title: format!("Probe song {i}"),
+                status: "complete".into(),
+                duration: 30.0,
+                ..Song::default()
+            })
+            .collect();
+        fill_list(hwnd, app, true);
+        focus(hwnd, IDC_LIST);
+        return;
+    }
+    // `stems`: the Get stems window, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems") {
+        let _ = crate::extras::ask_stems(hwnd, "The probe's song", false, Some(true), Some(100));
+        return;
+    }
+    // `stems-credit`: the question when stems need download credits,
+    // answered by nobody: nothing is sent whatever the answer.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems-credit") {
+        let n = crate::message::choose(
+            hwnd,
+            "Download the 4 stems of The probe's song? Suno counts stems as downloads, and 4 of them need a download credit each. These are download credits, not song credits: you have 25.
+
+There are two ways. Download The probe's song itself first, for 1 download credit, into your download folder: then all its stems are free. Or spend 4 download credits on the stems alone.",
+            "&Download the song, 1 credit",
+            "&Stems alone, 4 credits",
+            "&Not now",
+        );
+        return say(hwnd, &format!("The probe's answer: {n}. Nothing sent."));
+    }
+    // `stem-files`: Download the stems into a folder, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stem-files") {
+        let _ = crate::extras::ask_stem_files(hwnd, "The probe's song", 4, true);
+        return;
+    }
+    // `sound` or `speech`: their windows, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sound") {
+        let _ = crate::extras::ask_effect(hwnd, Default::default(), Some(100));
+        return;
+    }
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "speech") {
+        let voices = [Group {
+            id: "v1".into(),
+            name: "Probe voice".into(),
+            ..Group::default()
+        }];
+        let _ = crate::extras::ask_speech(
+            hwnd,
+            Default::default(),
+            &voices,
+            &app.workspaces,
+            Some(100),
+        );
+        return;
+    }
+    // `upload`: the Open window for audio, sending nothing.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "upload") {
+        let chosen = pick_audio(hwnd);
+        return say(hwnd, &format!("The probe chose {chosen:?}; nothing sent."));
+    }
+    // `create` or `create-custom`: the Create window, sending nothing.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && v.starts_with("create")
+    {
+        let start = crate::create::Request {
+            custom: v == "create-custom",
+            ..Default::default()
+        };
+        let _ = crate::create::ask(hwnd, &start, &["v6".into()], &app.workspaces, Some(100));
+        return;
+    }
+    // `remix-cover`, `remix-extend`, `remix-mashup` or `remix-words`: the
+    // Remix window for a made-up song, sending nothing.
+    if let Some(kind) = std::env::var("BLISSTUDIO_PROBE")
+        .ok()
+        .and_then(|v| v.strip_prefix("remix-").map(str::to_string))
+    {
+        use crate::remix::{Kind, Remix, Source};
+        let kind = match kind.as_str() {
+            "extend" => Kind::Extend,
+            "mashup" => Kind::Mashup,
+            "words" => Kind::Words,
+            _ => Kind::Cover,
+        };
+        let song = |id: &str, name: &str| Source {
+            id: id.into(),
+            name: name.into(),
+            duration: 150.0,
+            style: "warm jazz".into(),
+        };
+        let start = Remix {
+            kind,
+            source: song("p1", "The probe's song"),
+            keep_lyrics: true,
+            style: "warm jazz".into(),
+            ..Default::default()
+        };
+        let others = [song("p2", "Another song"), song("p3", "A third song")];
+        let _ = crate::remix::ask(
+            hwnd,
+            start,
+            &others,
+            &["v6".into()],
+            &app.workspaces,
+            Some(100),
+        );
+        return;
+    }
+    let Some(id) = std::env::var("BLISSTUDIO_PROBE")
+        .ok()
+        .and_then(|v| v.strip_prefix("website:").map(str::to_string))
+    else {
+        return;
+    };
+    // Ctrl+E opens the Extend window, for the probe to read; Create there
+    // would spend credits.
+    let extend = app.worker.clone().map(|w| {
+        let song = Song {
+            id: id.clone(),
+            title: "The probe's song".into(),
+            duration: 30.0,
+            status: "complete".into(),
+            ..Song::default()
+        };
+        extend_from_here(
+            &w,
+            &song,
+            "The probe's song",
+            std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone())),
+            vec!["v6".into()],
+            app.workspaces.clone(),
+            Some(100),
+        )
+    });
+    let mut listen = Listen {
+        track: Track {
+            id: id.clone(),
+            source: Source::Website(id),
+            name: "the probe's song".into(),
+            has_next: false,
+            has_previous: false,
+            download: None,
+            extend,
+            fresh: None,
+            about: None,
+        },
+        // Every song starts at normal speed (milestone 2c test).
+        speed: 1.0,
+        play_next: false,
+        step: None,
+    };
+    listen::show(hwnd, &mut listen);
+}
+
+/// File, Open the download folder: File Explorer at the folder songs are
+/// downloaded to, made first if nothing has been downloaded yet (milestone 2
+/// test, section 6). From VidFetch's Open library in file explorer.
+fn open_folder(hwnd: HWND, app: &App) {
+    let folder = &app.cfg.download_folder;
+    if let Err(e) = std::fs::create_dir_all(folder) {
+        return refused(
+            hwnd,
+            app,
+            &crate::error::disk("create the folder", folder, &e).to_string(),
+        );
+    }
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &HSTRING::from(folder.as_os_str()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if r.0 as isize > 32 {
+        say(
+            hwnd,
+            &format!("Opening {} in File Explorer.", folder.display()),
+        );
+    } else {
+        refused(hwnd, app, "Windows could not open File Explorer.");
+    }
+}
+
+/// Opens the song's page on suno.com. `why`: say that it opens there because
+/// it cannot be played here.
+fn open_page(hwnd: HWND, app: &App, song: &Song, why: bool) {
+    let title = suno::title_of(song);
+    if browse(&page_of(song)) {
+        let said = if why {
+            format!("{title} has not been downloaded, so it opens on suno.com.")
+        } else {
+            format!("Opening {title} on suno.com.")
+        };
+        say(hwnd, &said);
+    } else {
+        refused(hwnd, app, "Windows could not open your browser.");
+    }
+}
+
+/// Enter: the Play window for a song that can be played here; any other
+/// opens on suno.com, without asking (CLAUDE.md, constraint 6).
+/// Create, New song: the Create window, then the worker makes the songs.
+fn create_song(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let mut start = app.last_request.clone();
+    // A workspace shown now is where new songs are wanted, most likely.
+    if let View::Workspace(id, name) = &app.view {
+        start.workspace = Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            ..Group::default()
+        });
+    }
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::create::ask(hwnd, &start, &models, &app.workspaces, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(r) => {
+            app.last_request = r.clone();
+            send(
+                app,
+                Command::Create {
+                    request: Box::new(r),
+                },
+            );
+        }
+        None => say(
+            hwnd,
+            "No song created. What you typed is kept for next time.",
+        ),
+    }
+}
+
+/// The chosen song, if it can be made into another: refused, and None, if
+/// it cannot.
+fn remix_source(hwnd: HWND, app: &mut App) -> Option<usize> {
+    let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
+        no_song(hwnd, app);
+        return None;
+    };
+    if app.view == View::Trash {
+        refused(hwnd, app, IN_TRASH);
+        return None;
+    }
+    if not_a_song(&app.songs[i]) {
+        refused(
+            hwnd,
+            app,
+            "This is a creator or a playlist, not a song. Press Enter to see their songs, then choose one.",
+        );
+        return None;
+    }
+    if needs_sign_in(hwnd, app) {
+        return None;
+    }
+    let song = &app.songs[i];
+    let title = suno::title_of(song);
+    let why = match song.status.as_str() {
+        "submitted" | "queued" | "streaming" => Some(format!(
+            "{title} is still being made. Suno can make something from it once it is finished."
+        )),
+        "error" => Some(format!(
+            "Suno could not make {title}, so nothing can be made from it."
+        )),
+        _ => None,
+    };
+    if let Some(why) = why {
+        refused(hwnd, app, &why);
+        return None;
+    }
+    Some(i)
+}
+
+/// Create, Cover, Extend, Mash up or Edit with words: the Remix window for
+/// the chosen song, then the worker makes the songs.
+fn remix(hwnd: HWND, app: &mut App, kind: crate::remix::Kind) {
+    use crate::remix::{Kind, Source};
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let names = song_names(&app.songs);
+    let source = |j: usize| Source {
+        id: app.songs[j].id.clone(),
+        name: names[j].clone(),
+        duration: app.songs[j].duration,
+        style: app.songs[j].style.clone(),
+    };
+    let me = source(i);
+    // Songs it can be mashed up with: the others here that are finished.
+    let others: Vec<Source> = (0..app.songs.len())
+        .filter(|&j| {
+            j != i
+                && !trashed_playlist(&app.songs[j])
+                && !matches!(
+                    app.songs[j].status.as_str(),
+                    "submitted" | "queued" | "streaming" | "error"
+                )
+        })
+        .map(source)
+        .collect();
+    if kind == Kind::Mashup && others.is_empty() {
+        return refused(
+            hwnd,
+            app,
+            "A mashup needs a second song, from this same list. Show a list with more songs, such as My songs, then try again.",
+        );
+    }
+    let mut start = app.last_remix.carried();
+    start.kind = kind;
+    // The song's own style, to change or keep.
+    if matches!(kind, Kind::Cover | Kind::Extend) {
+        start.style = me.style.clone();
+    }
+    if matches!(kind, Kind::Cover | Kind::Mashup) && app.last_remix.source.id.is_empty() {
+        // The first time: the song keeps its words, as on suno.com.
+        start.keep_lyrics = true;
+    }
+    start.source = me;
+    if let View::Workspace(id, name) = &app.view {
+        start.workspace = Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            ..Group::default()
+        });
+    }
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::remix::ask(hwnd, start, &others, &models, &app.workspaces, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(r) => {
+            app.last_remix = r.clone();
+            send(app, Command::Remix { remix: Box::new(r) });
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Create, Get the whole song: an extension joined with all it continues.
+/// It is free, so nothing is asked.
+fn whole_song(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    send(app, Command::WholeSong { id, name });
+}
+
+/// Song, About the music: tempo, key, sections and what Suno hears.
+fn about_music(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    send(app, Command::Analysis { id, name });
+}
+
+/// Song, Ask Suno about this song: a question, answered by Suno's music
+/// agent, which listens to the song.
+fn ask_about(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    let asked = question(hwnd, &name);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(question) => send(app, Command::Ask { id, name, question }),
+        None => say(hwnd, "Nothing asked."),
+    }
+}
+
+/// The question for Ask Suno about this song, from a box over `owner`.
+fn question(owner: HWND, name: &str) -> Option<String> {
+    fn check(q: &str) -> Option<String> {
+        match q.trim().chars().count() {
+            0 => Some(
+                "Type a question first, such as: what instruments are playing? Then press Enter."
+                    .into(),
+            ),
+            n if n > 2000 => Some(format!(
+                "Suno takes a question of up to 2000 letters, and this has {n}. Shorten it, then press Enter."
+            )),
+            _ => None,
+        }
+    }
+    crate::namebox::ask(
+        owner,
+        &format!("Ask Suno about {name} - BlisStudio"),
+        "&Question, such as: what instruments are playing, or how does the chorus build?",
+        "",
+        check,
+    )
+    .map(|q| q.trim().to_string())
+}
+
+/// Create, Get stems: the chosen song split into its parts, each a song.
+fn stems(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked =
+        crate::extras::ask_stems(hwnd, &name, app.last_twelve, app.last_stem_fetch, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some((twelve, fetch)) => {
+            app.last_twelve = twelve;
+            app.last_stem_fetch = fetch;
+            let folder = app.cfg.download_folder.clone();
+            send(
+                app,
+                Command::Stems {
+                    id,
+                    name,
+                    twelve,
+                    fetch,
+                    folder,
+                },
+            );
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Song, Download the stems into a folder: the stems BlisStudio made of the
+/// chosen song, together in a folder, for a music program.
+fn stem_files(hwnd: HWND, app: &mut App) {
+    let Some(song) = chosen(hwnd, app).cloned() else {
+        return no_song(hwnd, app);
+    };
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let Some(set) = crate::stems::of(&song.id) else {
+        let title = suno::title_of(&song);
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "BlisStudio has not made stems of {title}. Create, Get stems makes them. Stems made on suno.com are in My songs, as songs."
+            ),
+        );
+    };
+    let wav = app.last_stem_fetch.unwrap_or(true);
+    let asked = crate::extras::ask_stem_files(hwnd, &set.name, set.stems.len(), wav);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(wav) => {
+            app.last_stem_fetch = Some(wav);
+            let folder = app.cfg.download_folder.clone();
+            send(
+                app,
+                Command::StemFiles {
+                    set,
+                    wav,
+                    folder,
+                    spend: crate::worker::StemSpend::Nothing,
+                },
+            );
+        }
+        None => say(hwnd, "Nothing downloaded."),
+    }
+}
+
+/// Song, Save as a MIDI file: Suno transcribes the song's notes, for 10 song
+/// credits, once; the file goes to the download folder.
+fn midi(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let name = song_names(&app.songs).swap_remove(i);
+    let id = app.songs[i].id.clone();
+    let text = format!(
+        "Save {name} as a MIDI file, its notes for music software? Suno transcribes it for 10 song credits, or for nothing if it was transcribed before. Suno does this only on its Premier plan, and says so on others."
+    );
+    let go = message::ask(hwnd, &text, "&Transcribe", "&Not now", false);
+    focus(hwnd, IDC_LIST);
+    if !go {
+        return say(hwnd, "Nothing transcribed.");
+    }
+    let folder = std::path::PathBuf::from(&app.cfg.download_folder);
+    send(app, Command::Midi { id, name, folder });
+}
+
+/// Create, New song from a MIDI file: a .mid file chosen, an optional
+/// description, then Suno writes a song that plays it.
+fn from_midi(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let chosen = pick_file(
+        hwnd,
+        "New song from a MIDI file - BlisStudio",
+        "&Choose",
+        ("MIDI files", "*.mid;*.midi"),
+    );
+    focus(hwnd, IDC_LIST);
+    let Some(path) = chosen else {
+        return say(hwnd, "Nothing made.");
+    };
+    let label = "&Describe the song, such as a synthwave track that plays my melody, or leave it blank for Suno to decide. Suno makes two songs, from your song credits:";
+    let Some(description) = crate::namebox::ask(
+        hwnd,
+        "New song from a MIDI file - BlisStudio",
+        label,
+        "",
+        |_| None,
+    ) else {
+        focus(hwnd, IDC_LIST);
+        return say(hwnd, "Nothing made.");
+    };
+    focus(hwnd, IDC_LIST);
+    send(app, Command::FromMidi { path, description });
+}
+
+/// Create, Sound effect: two short sounds from a description.
+fn effect(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let asked = crate::extras::ask_effect(hwnd, app.last_effect.clone(), credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(e) => {
+            app.last_effect = e.clone();
+            send(
+                app,
+                Command::Effect {
+                    effect: Box::new(e),
+                },
+            );
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Create, Speech: spoken words, in a voice.
+fn speech(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let mut start = app.last_speech.carried();
+    if start.workspace.is_none()
+        && let View::Workspace(id, name) = &app.view
+    {
+        start.workspace = Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            ..Group::default()
+        });
+    }
+    let asked = crate::extras::ask_speech(hwnd, start, &app.voices, &app.workspaces, credits);
+    focus(hwnd, IDC_LIST);
+    match asked {
+        Some(s) => {
+            app.last_speech = s.clone();
+            send(
+                app,
+                Command::Speech {
+                    speech: Box::new(s),
+                },
+            );
+        }
+        None => say(hwnd, "Nothing made."),
+    }
+}
+
+/// Create, Upload your own audio: a file chosen, then sent to Suno, where it
+/// becomes a song like any other, to cover, extend or mash up.
+fn upload(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    let chosen = pick_audio(hwnd);
+    focus(hwnd, IDC_LIST);
+    let Some(path) = chosen else {
+        return say(hwnd, "Nothing sent.");
+    };
+    let title = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "your audio".into());
+    send(app, Command::Upload { path, title });
+}
+
+/// Windows' own Open window, for an audio file: its path, or None if
+/// cancelled.
+fn pick_audio(owner: HWND) -> Option<std::path::PathBuf> {
+    pick_file(
+        owner,
+        "Upload your own audio - BlisStudio",
+        "&Upload",
+        (
+            "Audio files",
+            "*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.webm;*.wma;*.aif;*.aiff",
+        ),
+    )
+}
+
+/// Windows' own Open window, titled `title`, with `button` for Open and
+/// `kind` (a name and its patterns) as the first type: the path chosen, or
+/// None if cancelled.
+fn pick_file(
+    owner: HWND,
+    title: &str,
+    button: &str,
+    kind: (&str, &str),
+) -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
+    };
+    let names = [wide(kind.0), wide(kind.1), wide("All files"), wide("*.*")];
+    let types = [
+        COMDLG_FILTERSPEC {
+            pszName: PCWSTR(names[0].as_ptr()),
+            pszSpec: PCWSTR(names[1].as_ptr()),
+        },
+        COMDLG_FILTERSPEC {
+            pszName: PCWSTR(names[2].as_ptr()),
+            pszSpec: PCWSTR(names[3].as_ptr()),
+        },
+    ];
+    unsafe {
+        let d: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        d.SetFileTypes(&types).ok()?;
+        d.SetTitle(&HSTRING::from(title)).ok()?;
+        d.SetOkButtonLabel(&HSTRING::from(button)).ok()?;
+        let options = d.GetOptions().ok()?;
+        d.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
+            .ok()?;
+        d.Show(Some(owner)).ok()?;
+        let item = d.GetResult().ok()?;
+        let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        path.map(std::path::PathBuf::from)
+    }
+}
+
+/// New songs have been made: an earcon, what is ready, the list brought up
+/// to date, and, with Play new songs when ready, the first played.
+fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
+    let ready: Vec<Song> = songs
+        .iter()
+        .filter(|s| matches!(s.status.as_str(), "streaming" | "complete"))
+        .cloned()
+        .collect();
+    if ready.is_empty() {
+        // Suno's reason, such as "Prompt likely malformed" for speech whose
+        // words Suno was to write (log entry 16).
+        let why = songs
+            .iter()
+            .map(|s| s.error.trim())
+            .find(|e| !e.is_empty())
+            .map(|e| {
+                if e.contains("not found") {
+                    " Suno dropped them. A song from a MIDI file is dropped when its notes match a known work, which Suno checks for; nothing is charged for that.".to_string()
+                } else {
+                    format!(" Suno said: {e}. Try again with other words.")
+                }
+            })
+            .unwrap_or_else(|| {
+                " Suno may be taking too long: Refresh, with F5, shows them if they come later."
+                    .into()
+            });
+        return refused(hwnd, app, &format!("Suno could not make {what}.{why}"));
+    }
+    play(app, Sound::Finished);
+    // A line already in the list, put there while the song was being made,
+    // now says it is ready (milestone 5 test).
+    let mut changed = false;
+    for s in &ready {
+        if let Some(old) = app.songs.iter_mut().find(|o| o.id == s.id) {
+            *old = s.clone();
+            changed = true;
+        }
+    }
+    if changed {
+        let at = chosen_index(hwnd);
+        fill_list(hwnd, app, false);
+        if let Some(at) = at {
+            select_only(list(hwnd), at);
+        }
+    }
+    let names = song_names(&ready);
+    let list = match names.as_slice() {
+        [one] => one.clone(),
+        [a, b] => format!("{a} and {b}"),
+        // Twelve stems make 24 songs: their names would take a minute to hear.
+        more if more.len() > 4 => format!("{what}, {} in all, from {}", more.len(), more[0]),
+        more => more.join(", "),
+    };
+    let can_play = playable(app, &ready[0]);
+    let how = if can_play && app.cfg.play_new_songs {
+        "Playing the first."
+    } else if can_play {
+        "They are at the top of My songs."
+    } else {
+        "They are at the top of My songs, where Enter opens them on suno.com, or Options, Stream songs using internal browser, plays them here."
+    };
+    say(hwnd, &format!("Ready: {list}. {how}"));
+    // Put at the top of My songs at once: Suno's own list may not hold
+    // them yet, so fetching it afresh showed nothing new (milestone 4 test).
+    if app.view == View::Mine {
+        let fresh: Vec<Song> = ready
+            .iter()
+            .filter(|s| !app.songs.iter().any(|o| o.id == s.id))
+            .cloned()
+            .collect();
+        if !fresh.is_empty() {
+            let at = chosen_index(hwnd);
+            let n = fresh.len();
+            app.songs.splice(0..0, fresh);
+            fill_list(hwnd, app, false);
+            let lb = self::list(hwnd);
+            select_only(lb, at.map_or(0, |i| i + n));
+        }
+    }
+    send(app, Command::Groups);
+    if can_play && app.cfg.play_new_songs {
+        app.play_new = ready;
+        unsafe {
+            let _ = PostMessageW(Some(hwnd), WM_PLAY_NEW, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+fn play_chosen(hwnd: HWND, app: &mut App) {
+    let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
+        return no_song(hwnd, app);
+    };
+    let song = app.songs[i].clone();
+    if more_row(&song) {
+        return more_songs(hwnd, app);
+    }
+    if trashed_playlist(&song) {
+        return refused(hwnd, app, IN_TRASH);
+    }
+    // In Discover, a creator opens their songs, and a playlist its own.
+    if song.status == "creator" {
+        return creator_songs(hwnd, app);
+    }
+    if song.status == "public-playlist" {
+        let name = format!("{} (playlist)", suno::title_of(&song));
+        return open_discovered(hwnd, app, View::Web(format!("/playlist/{}", song.id), name));
+    }
+    if song.status == "album" {
+        let name = format!("{} (album)", suno::title_of(&song));
+        return open_discovered(hwnd, app, View::Web(format!("/album/{}", song.id), name));
+    }
+    if song.status == "genre" {
+        let name = format!("{} (genre)", suno::title_of(&song));
+        let path = format!("/genre/{}", percent(&song.id.to_lowercase()));
+        return open_discovered(hwnd, app, View::Web(path, name));
+    }
+    if !playable(app, &song) || !app.signed_in {
+        return open_page(hwnd, app, &song, true);
+    }
+    play_songs(hwnd, app, app.songs.clone(), i, true);
+}
+
+/// The Play window on `songs[i]`, with the others before and after it. With
+/// `in_list`, they are the list's, and the list follows what plays.
+fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bool) {
+    let Some(worker) = app.worker.clone() else {
+        return;
+    };
+    // What the Play window needs, copied, so it never reaches into the
+    // window's own state while it is open.
+    let can_play: Vec<bool> = songs.iter().map(|s| playable(app, s)).collect();
+    let here: Vec<bool> = songs.iter().map(|s| downloaded(app, s)).collect();
+    let names = song_names(&songs);
+    let folder = app.cfg.download_folder.clone();
+    let lb = list(hwnd);
+    // For Ctrl+E: what the Extend window needs, and the settings it leaves,
+    // brought back to the main window when the Play window closes.
+    let last_remix = std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone()));
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let credits = app.usage.as_ref().map(|u| u.credits);
+    let workspaces = app.workspaces.clone();
+    let track_at = {
+        let worker = worker.clone();
+        let songs = songs.clone();
+        let can_play = can_play.clone();
+        let names = names.clone();
+        let last_remix = last_remix.clone();
+        move |i: usize| {
+            let mut t = track(
+                &worker, &songs[i], &names[i], &folder, &can_play, here[i], i,
+            );
+            t.extend = Some(extend_from_here(
+                &worker,
+                &songs[i],
+                &names[i],
+                last_remix.clone(),
+                models.clone(),
+                workspaces.clone(),
+                credits,
+            ));
+            // The next one's link fetched meanwhile, so it too starts at once.
+            if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j])
+                && here[j]
+            {
+                worker.send(
+                    Command::Prefetch {
+                        id: songs[j].id.clone(),
+                    },
+                    Cancel::new(),
+                );
+            }
+            t
+        }
+    };
+    let first = track_at(i);
+    let mut at = i;
+    let mut step = move |next: bool| {
+        let found = if next {
+            (at + 1..songs.len()).find(|&j| can_play[j])
+        } else {
+            (0..at).rev().find(|&j| can_play[j])
+        }?;
+        at = found;
+        // The list follows, so the song playing is the one chosen.
+        if in_list {
+            select_only(lb, found);
+        }
+        Some(track_at(found))
+    };
+    let mut listen = Listen {
+        track: first,
+        // Every song starts at normal speed (milestone 2c test).
+        speed: 1.0,
+        play_next: app.cfg.play_next,
+        step: Some(&mut step),
+    };
+    listen::show(hwnd, &mut listen);
+    drop(listen);
+    app.last_remix = last_remix.borrow().clone();
+    focus(hwnd, IDC_LIST);
+}
+
+/// Ctrl+E in the Play window: the Extend window for `song`, from the time
+/// given, then the worker makes the songs.
+fn extend_from_here(
+    worker: &Worker,
+    song: &Song,
+    name: &str,
+    last: std::rc::Rc<std::cell::RefCell<crate::remix::Remix>>,
+    models: Vec<String>,
+    workspaces: Vec<Group>,
+    credits: Option<i64>,
+) -> Box<dyn FnMut(HWND, f64) -> String> {
+    use crate::remix::{Kind, Source};
+    let worker = worker.clone();
+    let source = Source {
+        id: song.id.clone(),
+        name: name.to_string(),
+        duration: song.duration,
+        style: song.style.clone(),
+    };
+    let status = song.status.clone();
+    Box::new(move |owner: HWND, at: f64| {
+        if matches!(status.as_str(), "submitted" | "queued" | "streaming") {
+            return format!(
+                "{} is still being made. Suno can extend it once it is finished.",
+                source.name
+            );
+        }
+        let mut start = last.borrow().carried();
+        start.kind = Kind::Extend;
+        start.style = source.style.clone();
+        start.source = source.clone();
+        start.at = Some(at.max(0.4));
+        match crate::remix::ask(owner, start, &[], &models, &workspaces, credits) {
+            Some(r) => {
+                *last.borrow_mut() = r.clone();
+                worker.send(Command::Remix { remix: Box::new(r) }, Cancel::new());
+                String::new()
+            }
+            None => "Nothing made. Play or pause carries on.".to_string(),
+        }
+    })
+}
+
+/// Each song's name as the Play window says it: its title, with "v1" or
+/// "v2" when the songs beside it share it, as in the list.
+fn song_names(songs: &[Song]) -> Vec<String> {
+    suno::versions(songs)
+        .into_iter()
+        .zip(songs)
+        .map(|(v, s)| match v {
+            Some(v) => format!("{} v{v}", suno::title_of(s)),
+            None => suno::title_of(s),
+        })
+        .collect()
+}
+
+/// Asks the worker for a link to play, answered on the channel returned.
+/// `fresh`: a new one, as the last failed.
+fn ask_link(
+    worker: &Worker,
+    id: &str,
+    fresh: bool,
+) -> std::sync::mpsc::Receiver<Result<String, String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    worker.send(
+        Command::Link {
+            id: id.to_string(),
+            fresh,
+            reply: tx,
+        },
+        Cancel::new(),
+    );
+    rx
+}
+
+fn track(
+    worker: &Worker,
+    song: &Song,
+    name: &str,
+    folder: &Path,
+    can_play: &[bool],
+    here: bool,
+    i: usize,
+) -> Track {
+    let fresh_worker = worker.clone();
+    let fresh_id = song.id.clone();
+    let down_worker = worker.clone();
+    let down_song = song.clone();
+    let about_worker = worker.clone();
+    let about_id = song.id.clone();
+    let about_name = name.to_string();
+    let folder = folder.to_path_buf();
+    let title = suno::title_of(song);
+    let down_name = name.to_string();
+    // Downloaded once, it plays in BlisStudio's own player; otherwise
+    // through suno.com's, and a link to it can never be renewed.
+    let (source, fresh) = if let Some(file) = here.then(|| crate::copies::find(&song.id)).flatten()
+    {
+        // Downloaded here: the file plays, at once, without the internet.
+        (Source::Ready(file.to_string_lossy().into_owned()), None)
+    } else if here {
+        let renew: crate::listen::Fresh =
+            Box::new(move || ask_link(&fresh_worker, &fresh_id, true));
+        (
+            Source::Coming(ask_link(worker, &song.id, false)),
+            Some(renew),
+        )
+    } else {
+        (Source::Website(song.id.clone()), None)
+    };
+    // The timed lyrics, for L in the Play window: asked for once a song.
+    if crate::listen::lines_wanted(&song.id) {
+        worker.send(
+            Command::Lines {
+                id: song.id.clone(),
+            },
+            Cancel::new(),
+        );
+    }
+    Track {
+        id: song.id.clone(),
+        source,
+        extend: None,
+        name: name.to_string(),
+        has_next: can_play.iter().skip(i + 1).any(|&p| p),
+        has_previous: can_play.iter().take(i).any(|&p| p),
+        // Downloaded once, it downloads again at no cost; otherwise the
+        // main window asks first, as Ctrl+D there does.
+        download: Some(Box::new(move || {
+            down_worker.send(
+                Command::Download {
+                    song: Box::new(down_song.clone()),
+                    name: down_name.clone(),
+                    folder: folder.clone(),
+                    spend: false,
+                },
+                Cancel::new(),
+            );
+            format!("Downloading {title}.")
+        })),
+        fresh,
+        // The song menu's About the music and Ask Suno, from the Play
+        // window, as the main window can't be reached while it is open
+        // (milestone 7 test).
+        about: song
+            .handle
+            .is_empty()
+            .then(|| -> Box<dyn FnMut(HWND, bool) -> String> {
+                Box::new(move |owner, ask| {
+                    let (id, name) = (about_id.clone(), about_name.clone());
+                    let command = if ask {
+                        match question(owner, &name) {
+                            Some(question) => Command::Ask { id, name, question },
+                            None => return "Nothing asked.".into(),
+                        }
+                    } else {
+                        Command::Analysis { id, name }
+                    };
+                    about_worker.send(command, Cancel::new());
+                    String::new()
+                })
+            }),
+    }
+}
+
+/// Ctrl+D: download, asking first if a credit would be spent. The worker
+/// finds out, without spending, and the window asks (event NeedsCredit).
+fn download(hwnd: HWND, app: &App, song: Song, name: String) {
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!("Asking Suno for {}.", suno::title_of(&song)),
+    );
+    send(
+        app,
+        Command::Download {
+            song: Box::new(song),
+            name,
+            folder: app.cfg.download_folder.clone(),
+            spend: false,
+        },
+    );
+}
+
+/// Ctrl+F: songs whose title or style holds the words typed.
+fn find(hwnd: HWND, app: &mut App) {
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    fn check(words: &str) -> Option<String> {
+        match words.chars().count() {
+            0 => Some(
+                "Type some words to find, such as part of a title or a style, then press Enter."
+                    .into(),
+            ),
+            n if n > 200 => Some(format!(
+                "That is {n} characters; Suno finds with up to 200. Make it shorter, then press Enter."
+            )),
+            _ => None,
+        }
+    }
+    let Some(words) = crate::namebox::ask(
+        hwnd,
+        "Find songs - BlisStudio",
+        "&Words in the title or style:",
+        &app.last_find.clone(),
+        check,
+    ) else {
+        return say(hwnd, "Not searched.");
+    };
+    app.last_find = words.clone();
+    show_view(hwnd, app, View::Search(words), true);
+    focus(hwnd, IDC_LIST);
 }
 
 fn sign_in(hwnd: HWND, app: &mut App) {
     if app.signing_in.is_some() {
         return say(
             hwnd,
-            "Already signing in. Finish in your browser, or press Escape here to cancel.",
+            "Already signing in. Finish on Suno's sign-in page, or press Escape here to cancel.",
         );
     }
     if app.signed_in {
@@ -623,9 +5260,20 @@ fn sign_in(hwnd: HWND, app: &mut App) {
             return say(hwnd, "Still signed in.");
         }
     }
+    start_sign_in(app);
+}
+
+/// Suno's sign-in, without asking first.
+fn start_sign_in(app: &mut App) {
+    if app.signing_in.is_some() {
+        return;
+    }
     let cancel = Cancel::new();
     app.signing_in = Some(cancel.clone());
-    send_cancellable(app, Command::SignIn, cancel);
+    app.greeted = false;
+    app.view = View::Mine;
+    app.list += 1;
+    send_cancellable(app, Command::SignIn { list: app.list }, cancel);
 }
 
 /// True, after saying so, when there is no sign-in to use.
@@ -643,9 +5291,9 @@ fn needs_sign_in(hwnd: HWND, app: &App) -> bool {
 
 fn no_song(hwnd: HWND, app: &App) {
     let why = if app.songs.is_empty() {
-        "There are no songs in the list yet."
+        "There are no songs in the list."
     } else {
-        "No song is chosen. Choose one in the Library list first."
+        "No song is chosen. Choose one in the list first."
     };
     refused(hwnd, app, why);
 }
@@ -654,6 +5302,10 @@ fn escape(hwnd: HWND, app: &mut App) {
     if let Some(c) = app.signing_in.take() {
         c.cancel();
         set_text(hwnd, IDC_STATUS, "Cancelling sign-in.");
+        return;
+    }
+    if unsafe { GetFocus() } == list(hwnd) {
+        go_back(hwnd, app, true);
     }
 }
 
@@ -667,7 +5319,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
     unsafe {
         if (x, y) == (-1, -1) {
             // From the keyboard: at the chosen song, or the list's corner.
-            let i = SendMessageW(lb, LB_GETCURSEL, None, None).0.max(0) as usize;
+            let i = SendMessageW(lb, LB_GETCARETINDEX, None, None).0.max(0) as usize;
             let mut r = RECT::default();
             SendMessageW(
                 lb,
@@ -683,7 +5335,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         } else {
             // A right click chooses the song under it first.
             let mut p = point;
-            let _ = windows::Win32::Graphics::Gdi::ScreenToClient(lb, &mut p);
+            let _ = ScreenToClient(lb, &mut p);
             let hit = SendMessageW(
                 lb,
                 LB_ITEMFROMPOINT,
@@ -692,28 +5344,91 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
             )
             .0;
             if (hit >> 16) & 0xFFFF == 0 {
-                SendMessageW(
-                    lb,
-                    LB_SETCURSEL,
-                    Some(WPARAM((hit & 0xFFFF) as usize)),
-                    None,
-                );
+                select_only(lb, (hit & 0xFFFF) as usize);
             }
         }
     }
-    if chosen(hwnd, app).is_none() {
+    let Some(song) = chosen(hwnd, app) else {
         return no_song(hwnd, app);
-    }
+    };
+    let play_words = if playable(app, song) {
+        "&Play\tEnter"
+    } else {
+        "&Play on suno.com\tEnter"
+    };
+    let like_words = if song.liked {
+        "Un&like\tCtrl+L"
+    } else {
+        "&Like\tCtrl+L"
+    };
+    let public_words = public_words(song);
     let items = [
-        (IDM_PLAY, "&Play\tEnter"),
+        (IDM_PLAY, play_words),
+        (IDM_DOWNLOAD, "&Download...\tCtrl+D"),
+        (IDM_DETAILS, "Song d&etails\tAlt+Enter"),
+        (IDM_LIKE, like_words),
+        (IDM_SONG_PUBLIC, public_words),
+        (-3, "Remi&x"),
+        (0, ""),
+        (-1, "&Add to playlist"),
+        (IDM_REMOVE, "&Remove from this playlist\tDelete"),
+        (-2, "Move to &workspace"),
+        (IDM_OUT_OF_WORKSPACE, "&Take out of this workspace"),
+        (IDM_TRASH_SONG, "Move to tras&h...\tDelete"),
+        (IDM_RESTORE, "Re&store from the trash"),
+        (IDM_PURGE, "Delete per&manently...\tDelete"),
+        (0, ""),
         (IDM_OPEN_PAGE, "&Open on suno.com"),
         (IDM_COPY_LINK, "&Copy link"),
     ];
+    let in_playlist = matches!(app.view, View::Playlist(..));
+    let in_workspace = matches!(app.view, View::Workspace(..));
+    let in_trash = app.view == View::Trash;
+    let is_playlist = trashed_playlist(song);
     let id = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
+        let (Ok(playlists), Ok(workspaces)) = (CreatePopupMenu(), CreatePopupMenu()) else {
+            let _ = DestroyMenu(menu);
+            return;
+        };
+        fill_group_menus(app, playlists, workspaces);
         for (id, text) in items {
             let t = wide(text);
-            let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+            match id {
+                0 => {
+                    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                }
+                -3..=-1 if in_trash => {}
+                -3 => {
+                    if let Ok(sub) = CreatePopupMenu() {
+                        for (rid, words) in REMIX_ITEMS {
+                            let w = wide(words);
+                            let _ = AppendMenuW(sub, MF_STRING, rid as usize, PCWSTR(w.as_ptr()));
+                        }
+                        let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
+                    }
+                }
+                -1 | -2 => {
+                    let sub = if id == -1 { playlists } else { workspaces };
+                    let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
+                }
+                // Only what applies to this list: a context menu is made
+                // for the moment, unlike the menu bar.
+                IDM_REMOVE if !in_playlist => {}
+                IDM_OUT_OF_WORKSPACE if !in_workspace => {}
+                // In the trash, a song can be heard and restored; a
+                // playlist there can only be restored.
+                IDM_RESTORE | IDM_PURGE if !in_trash => {}
+                IDM_RESTORE | IDM_PURGE => {
+                    let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+                }
+                IDM_PLAY | IDM_DETAILS | IDM_OPEN_PAGE | IDM_COPY_LINK
+                    if in_trash && is_playlist => {}
+                IDM_DOWNLOAD | IDM_LIKE | IDM_SONG_PUBLIC | IDM_TRASH_SONG if in_trash => {}
+                _ => {
+                    let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+                }
+            }
         }
         let id = TrackPopupMenu(
             menu,
@@ -733,10 +5448,17 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
     }
 }
 
-/// As any menu opens: grey what cannot apply, tick what is on. Every item is
-/// in the menu bar, so the whole bar is set each time.
-fn init_menu(hwnd: HWND, app: &App) {
+/// As any menu opens: grey what cannot apply, tick what is on, and word Like
+/// for the chosen song. Every item is in the menu bar, so the whole bar is set
+/// each time.
+fn init_menu(hwnd: HWND, app: &mut App) {
     let bar = unsafe { GetMenu(hwnd) };
+    if let (Some(p), Some(w)) = (
+        submenu_with(bar, IDM_NEW_PLAYLIST),
+        submenu_with(bar, IDM_NEW_WORKSPACE),
+    ) {
+        fill_group_menus(app, p, w);
+    }
     let enable = |id: i32, on: bool| unsafe {
         let _ = EnableMenuItem(
             bar,
@@ -744,25 +5466,118 @@ fn init_menu(hwnd: HWND, app: &App) {
             MF_BYCOMMAND | if on { MF_ENABLED } else { MF_GRAYED },
         );
     };
-    let song = chosen(hwnd, app).is_some();
-    enable(IDM_SIGN_OUT, app.signed_in);
-    enable(IDM_PLAY, song);
-    enable(IDM_OPEN_PAGE, song);
-    enable(IDM_COPY_LINK, song);
-    enable(IDM_CREDITS, app.signed_in);
-    enable(IDM_MORE_CREDITS, app.signed_in);
-    enable(IDM_REFRESH, app.signed_in);
+    let song = chosen(hwnd, app);
+    let signed = app.signed_in;
+    let in_trash = app.view == View::Trash;
+    // A song that can be heard; in the trash, a playlist cannot.
+    let heard = song.is_some_and(|s| !trashed_playlist(s));
+    // A song that can be changed: not one in the trash.
+    let usable = song.is_some() && signed && !in_trash;
+    enable(IDM_SIGN_OUT, signed);
+    enable(IDM_PLAY, heard);
+    enable(IDM_OPEN_PAGE, heard);
+    enable(IDM_COPY_LINK, heard);
+    enable(IDM_DOWNLOAD, usable);
+    enable(IDM_MIDI, usable);
+    enable(IDM_ANALYSIS, usable);
+    enable(IDM_ASK, usable);
+    let discover = matches!(app.view, View::Web(..)) || song.is_some_and(others);
+    let creator = song.is_some_and(|s| creator_of(s).is_some());
+    enable(IDM_CREATOR, creator);
+    enable(IDM_FOLLOW, creator && signed);
+    enable(IDM_UNFOLLOW, creator && signed);
+    let a_song = song.is_some_and(|s| !not_a_song(s)) && !in_trash;
+    enable(IDM_COMMENTS, a_song);
+    enable(IDM_WRITE_COMMENT, a_song && signed);
+    enable(
+        IDM_MORE,
+        matches!(&app.view, View::Web(p, _) if web_base(p) != "following"),
+    );
+    enable(
+        IDM_STEM_FILES,
+        usable && song.is_some_and(|s| crate::stems::of(&s.id).is_some()),
+    );
+    enable(IDM_DETAILS, heard && signed);
+    enable(IDM_NEW_PLAYLIST, usable);
+    enable(IDM_NEW_WORKSPACE, usable);
+    enable(IDM_TRASH_SONG, usable);
+    enable(IDM_RESTORE, song.is_some() && signed && in_trash);
+    enable(IDM_PURGE, song.is_some() && signed && in_trash);
+    for (id, _) in REMIX_ITEMS {
+        enable(id, usable);
+    }
+    // What works only on the user's own songs.
+    for id in [
+        IDM_DOWNLOAD,
+        IDM_MIDI,
+        IDM_ANALYSIS,
+        IDM_ASK,
+        IDM_NEW_WORKSPACE,
+        IDM_TRASH_SONG,
+        IDM_STEM_FILES,
+        IDM_WORDS,
+        IDM_WHOLE,
+        IDM_STEMS,
+    ] {
+        if discover {
+            enable(id, false);
+        }
+    }
+    let usable_own = usable && !discover;
     unsafe {
+        let t = wide(song.map_or("Make p&ublic...", public_words));
+        let _ = ModifyMenuW(
+            bar,
+            IDM_SONG_PUBLIC as u32,
+            MF_BYCOMMAND | MF_STRING | if usable_own { MF_ENABLED } else { MF_GRAYED },
+            IDM_SONG_PUBLIC as usize,
+            PCWSTR(t.as_ptr()),
+        );
+    }
+    enable(
+        IDM_REMOVE,
+        song.is_some() && signed && matches!(app.view, View::Playlist(..)),
+    );
+    enable(
+        IDM_OUT_OF_WORKSPACE,
+        song.is_some() && signed && matches!(app.view, View::Workspace(..)),
+    );
+    for i in 0..app.menu_playlists.len() as i32 {
+        enable(IDM_PLAYLISTS + i, usable);
+    }
+    for i in 0..app.menu_workspaces.len() as i32 {
+        enable(IDM_WORKSPACES + i, usable);
+    }
+    enable(IDM_CREDITS, signed);
+    enable(IDM_MORE_CREDITS, signed);
+    enable(IDM_NOTIFICATIONS, signed);
+    enable(IDM_REFRESH, signed);
+    enable(IDM_FIND, signed);
+    enable(IDM_CREATE, signed);
+    enable(IDM_UPLOAD, signed);
+    enable(IDM_FROM_MIDI, signed);
+    enable(IDM_SOUND, signed);
+    enable(IDM_SPEECH, signed);
+    let like = if song.is_some_and(|s| s.liked) {
+        "Un&like\tCtrl+L"
+    } else {
+        "&Like\tCtrl+L"
+    };
+    let check = |id: i32, on: bool| unsafe {
         let _ = CheckMenuItem(
             bar,
-            IDM_SOUNDS as u32,
-            (MF_BYCOMMAND
-                | if app.cfg.sounds {
-                    MF_CHECKED
-                } else {
-                    MF_UNCHECKED
-                })
-            .0,
+            id as u32,
+            (MF_BYCOMMAND | if on { MF_CHECKED } else { MF_UNCHECKED }).0,
+        );
+    };
+    unsafe {
+        let t = wide(like);
+        let _ = ModifyMenuW(
+            bar,
+            IDM_LIKE as u32,
+            MF_BYCOMMAND | MF_STRING | if usable { MF_ENABLED } else { MF_GRAYED },
+            IDM_LIKE as usize,
+            PCWSTR(t.as_ptr()),
         );
         let at = config::VOLUMES
             .iter()
@@ -776,19 +5591,84 @@ fn init_menu(hwnd: HWND, app: &App) {
             MF_BYCOMMAND.0,
         );
     }
+    let target = group_target(hwnd, app);
+    for (id, text, applies) in group_items(target.as_ref()) {
+        let t = wide(&text);
+        unsafe {
+            let _ = ModifyMenuW(
+                bar,
+                id as u32,
+                MF_BYCOMMAND
+                    | MF_STRING
+                    | if applies && signed {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
+                id as usize,
+                PCWSTR(t.as_ptr()),
+            );
+        }
+    }
+    check(IDM_SOUNDS, app.cfg.sounds);
+    check(IDM_PLAY_NEXT, app.cfg.play_next);
+    check(IDM_PLAY_NEW, app.cfg.play_new_songs);
+    check(IDM_WEB_PLAY, app.cfg.play_through_website);
 }
 
-/// The main window's shortcuts. F1 is the dialog's own, as WM_HELP.
-fn shortcut(key: u16) -> Option<i32> {
+/// The main window's shortcuts. F1 is the dialog's own, as WM_HELP, and
+/// Alt+Enter is caught in the message loop.
+fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
     let down = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+    if down(VK_CONTROL) && down(VK_SHIFT) && !down(VK_MENU) && key == u16::from(b'F') {
+        return Some(IDM_FIND_ALL);
+    }
+    if down(VK_CONTROL) && down(VK_SHIFT) && !down(VK_MENU) && key == u16::from(b'C') {
+        return Some(IDM_COMMENTS);
+    }
+    if down(VK_CONTROL) && down(VK_SHIFT) && !down(VK_MENU) && key == u16::from(b'N') {
+        return Some(IDM_NOTIFICATIONS);
+    }
     if down(VK_MENU) || down(VK_SHIFT) {
         return None;
     }
+    if on_list && down(VK_CONTROL) {
+        if key == 0x20 {
+            return Some(IDM_TOGGLE_CHOSEN);
+        }
+        // A list box moves the choice with Ctrl and an arrow, as without:
+        // these move without changing what is chosen.
+        if key == 0x26 {
+            return Some(IDM_CARET_UP);
+        }
+        if key == 0x28 {
+            return Some(IDM_CARET_DOWN);
+        }
+        if key == u16::from(b'A') {
+            return Some(IDM_CHOOSE_ALL);
+        }
+    }
+    if down(VK_CONTROL) && key == u16::from(b'M') {
+        return Some(IDM_MORE);
+    }
     if !down(VK_CONTROL) {
-        return (key == VK_F5.0).then_some(IDM_REFRESH);
+        return match key {
+            k if k == VK_F5.0 => Some(IDM_REFRESH),
+            0x08 if on_list => Some(IDM_BACK),
+            // Delete on a song takes it out of the playlist; in the Show
+            // tree, it deletes the playlist or workspace, after asking.
+            k if k == VK_DELETE.0 && on_list => Some(IDM_DELETE_KEY),
+            k if k == VK_DELETE.0 && on_tree => Some(IDM_DELETE_GROUP),
+            k if k == VK_F2.0 && on_tree => Some(IDM_RENAME_GROUP),
+            _ => None,
+        };
     }
     match key as u8 {
         b'I' => Some(IDM_CREDITS),
+        b'D' => Some(IDM_DOWNLOAD),
+        b'L' => Some(IDM_LIKE),
+        b'F' => Some(IDM_FIND),
+        b'N' => Some(IDM_CREATE),
         _ => None,
     }
 }
@@ -820,7 +5700,7 @@ fn refused(hwnd: HWND, app: &App, why: &str) {
 /// focus moving: a choice from a menu, a list arriving.
 fn say(hwnd: HWND, text: &str) {
     set_text(hwnd, IDC_STATUS, text);
-    crate::announce::say(hwnd, text);
+    crate::announce::say(listen::window().unwrap_or(hwnd), text);
 }
 
 const HELP: &str = include_str!("help.html");
@@ -973,6 +5853,44 @@ pub fn focus(hwnd: HWND, id: i32) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn notifications_read_as_sentences() {
+        let none = serde_json::json!({ "items": [], "lines": ["No notifications here yet"] });
+        assert_eq!(
+            notifications_text(&none),
+            (0, "No notifications here yet.".into())
+        );
+        let some = serde_json::json!({ "items": [
+            { "kind": "followed_you", "who": "Ana", "others": 3 },
+            { "kind": "liked_your_content", "who": "Bo", "what": "Rain" },
+        ], "lines": [] });
+        let (n, text) = notifications_text(&some);
+        assert_eq!(n, 2);
+        assert!(text.contains("Ana and 2 others followed you."), "{text}");
+        assert!(text.contains("Bo liked \"Rain\"."), "{text}");
+    }
+
+    #[test]
+    fn comments_read_with_replies() {
+        let found = serde_json::json!([{ "who": "Ana", "handle": "ana", "text": "Lovely", "likes": 2, "at": 65.0,
+            "replies": [{ "who": "Bo", "handle": "bo", "text": "Yes", "likes": 0, "at": -1 }], "more_replies": 1 }]);
+        let text = comments_text(&found, true);
+        assert!(text.contains("suno.com has more"), "{text}");
+        assert!(
+            text.contains("Ana (@ana), at 1:05 in the song, 2 likes:\nLovely"),
+            "{text}"
+        );
+        assert!(text.contains("Reply from Bo (@bo): Yes"), "{text}");
+        assert!(text.contains("1 more reply"), "{text}");
+    }
+
+    #[test]
+    fn searches_go_into_the_address_safely() {
+        assert_eq!(percent("jazz piano"), "jazz%20piano");
+        assert_eq!(percent("a&b/c?\"#"), "a%26b%2Fc%3F%22%23");
+        assert_eq!(percent("café"), "caf%C3%A9");
+    }
+
     fn block(rc: &str, start: &str) -> String {
         let b = &rc[rc.find(start).unwrap()..];
         b[..b.find("\nEND").unwrap()].to_string()
@@ -1006,11 +5924,23 @@ mod tests {
                 .filter(|l| l.starts_with("    POPUP"))
                 .filter_map(letter),
         );
-        assert_eq!(letters.len(), 10, "{letters:?}");
+        assert_eq!(letters.len(), 14, "{letters:?}");
         let mut sorted = letters.clone();
         sorted.sort();
         sorted.dedup();
         assert_eq!(sorted.len(), letters.len(), "{letters:?}");
+        // The list's label, set at run time, keeps the template's letter.
+        for v in [
+            View::Mine,
+            View::Playlist("p".into(), "Rock & Roll".into()),
+            View::Search("rain".into()),
+        ] {
+            assert_eq!(
+                letter(&format!("\"{}\"", list_label(&v))),
+                Some('l'),
+                "{v:?}"
+            );
+        }
     }
 
     /// Within each menu and submenu, every item's letter is unique.
@@ -1036,7 +5966,27 @@ mod tests {
         }
     }
 
-    /// The IDs in ui.rs are the template's.
+    /// The Play and text windows' letters are unique too.
+    #[test]
+    fn other_windows_letters_are_unique() {
+        let rc = include_str!("../blisstudio.rc");
+        for start in [
+            "IDD_PLAY DIALOGEX",
+            "IDD_MESSAGE DIALOGEX",
+            "IDD_ASK DIALOGEX",
+            "IDD_NAME DIALOGEX",
+            "IDD_CREATE DIALOGEX",
+            "IDD_REMIX DIALOGEX",
+        ] {
+            let letters: Vec<char> = block(rc, start).lines().filter_map(letter).collect();
+            let mut sorted = letters.clone();
+            sorted.sort();
+            sorted.dedup();
+            assert_eq!(sorted.len(), letters.len(), "{start}: {letters:?}");
+        }
+    }
+
+    /// The IDs in ui.rs, listen.rs and namebox.rs are the template's.
     #[test]
     fn ids_match_the_template() {
         let rc = include_str!("../blisstudio.rc");
@@ -1049,26 +5999,106 @@ mod tests {
         };
         assert_eq!(id("IDD_MAIN"), IDD_MAIN as i32);
         for (name, value) in [
+            ("IDC_LIST_LABEL", IDC_LIST_LABEL),
             ("IDC_STATUS", IDC_STATUS),
             ("IDC_LIST", IDC_LIST),
             ("IDC_PLAY", IDC_PLAY),
             ("IDC_REFRESH", IDC_REFRESH),
+            ("IDC_SHOW", IDC_SHOW),
+            ("IDC_DOWNLOAD", IDC_DOWNLOAD),
             ("IDM_SIGN_IN", IDM_SIGN_IN),
             ("IDM_SIGN_OUT", IDM_SIGN_OUT),
             ("IDM_EXIT", IDM_EXIT),
+            ("IDM_FOLDER", IDM_FOLDER),
+            ("IDM_WEB_PLAY", IDM_WEB_PLAY),
             ("IDM_PLAY", IDM_PLAY),
             ("IDM_OPEN_PAGE", IDM_OPEN_PAGE),
             ("IDM_COPY_LINK", IDM_COPY_LINK),
+            ("IDM_DOWNLOAD", IDM_DOWNLOAD),
+            ("IDM_DETAILS", IDM_DETAILS),
+            ("IDM_LIKE", IDM_LIKE),
+            ("IDM_CREATE", IDM_CREATE),
+            ("IDM_PLAY_NEW", IDM_PLAY_NEW),
+            ("IDM_RENAME_GROUP", IDM_RENAME_GROUP),
+            ("IDM_DELETE_GROUP", IDM_DELETE_GROUP),
+            ("IDM_PUBLIC", IDM_PUBLIC),
+            ("IDM_SONG_PUBLIC", IDM_SONG_PUBLIC),
+            ("IDM_TRASH_SONG", IDM_TRASH_SONG),
+            ("IDM_RESTORE", IDM_RESTORE),
+            ("IDM_PURGE", IDM_PURGE),
+            ("IDM_COVER", IDM_COVER),
+            ("IDM_EXTEND", IDM_EXTEND),
+            ("IDM_MASHUP", IDM_MASHUP),
+            ("IDM_WORDS", IDM_WORDS),
+            ("IDM_WHOLE", IDM_WHOLE),
+            ("IDM_UPLOAD", IDM_UPLOAD),
+            ("IDM_SOUND", IDM_SOUND),
+            ("IDM_STEMS", IDM_STEMS),
+            ("IDM_MIDI", IDM_MIDI),
+            ("IDM_FROM_MIDI", IDM_FROM_MIDI),
+            ("IDM_ANALYSIS", IDM_ANALYSIS),
+            ("IDM_ASK", IDM_ASK),
+            ("IDM_STEM_FILES", IDM_STEM_FILES),
+            ("IDM_CREATOR", IDM_CREATOR),
+            ("IDM_FOLLOW", IDM_FOLLOW),
+            ("IDM_FIND_ALL", IDM_FIND_ALL),
+            ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
+            ("IDM_NEWER", IDM_NEWER),
+            ("IDM_SPEECH", IDM_SPEECH),
+            ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
+            ("IDM_REMOVE", IDM_REMOVE),
+            ("IDM_NEW_WORKSPACE", IDM_NEW_WORKSPACE),
+            ("IDM_OUT_OF_WORKSPACE", IDM_OUT_OF_WORKSPACE),
             ("IDM_CREDITS", IDM_CREDITS),
             ("IDM_MORE_CREDITS", IDM_MORE_CREDITS),
             ("IDM_REFRESH", IDM_REFRESH),
+            ("IDM_FIND", IDM_FIND),
             ("IDM_SOUNDS", IDM_SOUNDS),
             ("IDM_VOLUME_QUIET", IDM_VOLUME_QUIET),
             ("IDM_VOLUME_NORMAL", IDM_VOLUME_NORMAL),
             ("IDM_VOLUME_LOUD", IDM_VOLUME_LOUD),
+            ("IDM_PLAY_NEXT", IDM_PLAY_NEXT),
             ("IDM_HELP", IDM_HELP),
             ("IDM_ABOUT", IDM_ABOUT),
         ] {
+            assert_eq!(id(name), value, "{name}");
+        }
+        for name in [
+            "IDD_PLAY",
+            "IDC_L_WHERE",
+            "IDC_L_PLAY",
+            "IDC_L_BACK",
+            "IDC_L_FORWARD",
+            "IDC_L_KEYS",
+        ] {
+            let src = include_str!("listen.rs");
+            assert!(src.contains(&format!("const {name}: ")), "{name}");
+            let line = src
+                .lines()
+                .find(|l| l.starts_with(&format!("const {name}: ")))
+                .unwrap();
+            let value: i32 = line
+                .rsplit(' ')
+                .next()
+                .unwrap()
+                .trim_end_matches(';')
+                .parse()
+                .unwrap();
+            assert_eq!(id(name), value, "{name}");
+        }
+        for name in ["IDD_NAME", "IDC_N_NAME", "IDC_N_LABEL"] {
+            let src = include_str!("namebox.rs");
+            let line = src
+                .lines()
+                .find(|l| l.starts_with(&format!("const {name}: ")))
+                .unwrap();
+            let value: i32 = line
+                .rsplit(' ')
+                .next()
+                .unwrap()
+                .trim_end_matches(';')
+                .parse()
+                .unwrap();
             assert_eq!(id(name), value, "{name}");
         }
     }
@@ -1088,5 +6118,18 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(page_of(&s), "https://suno.com/song/abc");
+    }
+
+    #[test]
+    fn lists_say_what_they_hold() {
+        assert_eq!(list_said(&View::Mine, 221), "221 songs in your library.");
+        assert_eq!(
+            list_said(&View::Playlist("p".into(), "Calm".into()), 1),
+            "Calm (playlist): 1 song."
+        );
+        assert_eq!(
+            list_said(&View::Search("rain".into()), 0),
+            "No songs found for rain."
+        );
     }
 }

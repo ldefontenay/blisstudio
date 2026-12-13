@@ -36,6 +36,13 @@ pub struct Config {
     /// A new song starts playing as soon as it can be heard (log entry 1,
     /// the user's choice that this be a setting).
     pub play_new_songs: bool,
+    /// At the end of a song, the Play window goes on to the next one in
+    /// the list that can be played.
+    pub play_next: bool,
+    /// Songs never downloaded play through suno.com's own player, in a
+    /// browser hidden inside BlisStudio (log entry 1, option 3: the user's
+    /// choice, an option to turn on, so the decision stays visible).
+    pub play_through_website: bool,
 }
 
 impl Default for Config {
@@ -44,7 +51,9 @@ impl Default for Config {
             download_folder: music_folder().join("BlisStudio"),
             sounds: true,
             sound_volume: Volume::Quiet,
-            play_new_songs: false,
+            play_new_songs: true,
+            play_next: true,
+            play_through_website: false,
         }
     }
 }
@@ -83,6 +92,8 @@ impl Config {
                     .map(|v| c.sound_volume = v.0)
                     .is_some(),
                 "play_new_songs" => set_bool(&mut c.play_new_songs, value),
+                "play_next" => set_bool(&mut c.play_next, value),
+                "play_through_website" => set_bool(&mut c.play_through_website, value),
                 _ => {
                     problems.push(format!(
                         "Line {}: \"{key}\" is not a BlisStudio setting, so it was ignored.",
@@ -119,11 +130,19 @@ impl Config {
              sound_volume = {}\n\
              \n\
              # Start playing a new song as soon as it can be heard.\n\
-             play_new_songs = {}\n",
+             play_new_songs = {}\n\
+             \n\
+             # At the end of a song, go on to the next one in the list.\n\
+             play_next = {}\n\
+             \n\
+             # Play songs never downloaded through Suno's website, inside BlisStudio.\n\
+             play_through_website = {}\n",
             self.download_folder.display(),
             yn(self.sounds),
             volume.to_ascii_lowercase(),
             yn(self.play_new_songs),
+            yn(self.play_next),
+            yn(self.play_through_website),
         )
     }
 
@@ -174,8 +193,8 @@ pub fn roaming_dir() -> PathBuf {
     dev_dir().unwrap_or_else(|| env_dir("APPDATA").join("BlisStudio"))
 }
 
-/// `%LOCALAPPDATA%\BlisStudio`: anything that need not roam.
-#[allow(dead_code)]
+/// `%LOCALAPPDATA%\BlisStudio`: anything that need not roam, such as the
+/// hidden browser's own folder.
 pub fn local_dir() -> PathBuf {
     dev_dir().unwrap_or_else(|| env_dir("LOCALAPPDATA").join("BlisStudio"))
 }
@@ -224,6 +243,8 @@ mod tests {
             sounds: false,
             sound_volume: Volume::Loud,
             play_new_songs: true,
+            play_next: false,
+            play_through_website: true,
         };
         let (back, problems) = Config::parse(&c.to_text());
         assert!(problems.is_empty(), "{problems:?}");

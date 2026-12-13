@@ -1,0 +1,125 @@
+BlisStudio milestone 3 test: playlists and workspaces
+
+This BlisStudio can add songs to playlists, take them out, make new
+playlists, and move songs between workspaces.
+
+Nothing in this test spends a credit. It does change your library: it
+makes one playlist and one workspace, both named "BlisStudio test".
+BlisStudio cannot delete them, so delete them on suno.com afterwards if
+you do not want them.
+
+If you have not done test-milestone-2c.txt yet, do that one first.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: THE MENUS
+
+1. Start BlisStudio as before:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   With focus on a song in My songs, open the Song menu.
+   Expected, after Like: "Add to playlist" (a submenu), "Remove from this
+   playlist" (greyed, as no playlist is shown), "Move to workspace" (a
+   submenu), "Take out of this workspace" (greyed).
+   Arrow to Add to playlist and press Right. Expected: your playlists by
+   name, then "New playlist...". Press Escape twice.
+
+ANSWER: Ok
+
+2. Press Shift+F10 on the song. Expected: the same Add to playlist and
+   Move to workspace submenus. Remove and Take out are not there, as no
+   playlist or workspace is shown. Press Escape.
+
+ANSWER: Ok
+
+ANYTHING ODD: No
+
+
+SECTION 2: A NEW PLAYLIST
+
+3. On a song of your choice, open Song, Add to playlist, New playlist.
+   Expected: a box asking for the name of the new playlist. Type
+   BlisStudio test
+   and press Enter.
+   Expected: "Made the private playlist BlisStudio test, with (the song)
+   in it."
+
+ANSWER: Ok
+
+4. On another song, open Song, Add to playlist. Expected: BlisStudio test
+   is now in the list. Choose it.
+   Expected: "Added (the song) to playlist BlisStudio test."
+
+ANSWER: Ok
+
+5. In the Show box, choose "Playlist BlisStudio test, 2 songs".
+   Expected: the two songs.
+
+ANSWER: Ok
+
+ANYTHING ODD: No
+
+
+SECTION 3: REMOVING
+
+6. In that playlist, on the first song, press Delete.
+   Expected: "Removed (the song) from playlist BlisStudio test. Add to
+   playlist puts it back, at the end." The song leaves the list, and focus
+   is on the other song.
+
+ANSWER: Ok.
+
+7. Open the Song menu. Expected: Remove from this playlist is not greyed
+   now. Add to playlist does not list BlisStudio test, as it is the one
+   shown. Press Escape.
+
+ANSWER: Ok
+
+8. Go back to My songs in the Show box, and press Delete on a song.
+   Expected: a refusal sound, and "This list is not a playlist, so there
+   is nothing to remove the song from."
+
+ANSWER: Ok
+
+ANYTHING ODD: No.
+Request: Make it possible to use first-letter navigation effectively in the "show" combo box by making sure that the entry starts with the actual title and not the word "lpaylist". so something like "BlisStudio Test (playlist)".
+
+SECTION 4: WORKSPACES
+
+9. On a song in My songs, open Song, Move to workspace, New workspace.
+   Name it
+   BlisStudio test
+   Expected: "Made the workspace BlisStudio test, and moved (the song)
+   into it."
+   Note: if the song was in another workspace, it has now left it. To put
+   it back, use Move to workspace with its old workspace afterwards.
+
+ANSWER: Ok
+
+10. In the Show box, choose "Workspace BlisStudio test, 1 song". Expected:
+    that song. Open Song, Take out of this workspace.
+    Expected: "Took (the song) out of workspace BlisStudio test." It leaves
+    the list.
+
+ANSWER: Ok
+
+ANYTHING ODD: No.
+
+
+SECTION 5: THE GUIDE
+
+11. Press F1. Expected: a new part, "Playlists and workspaces", and Delete
+    in the keys table. Does it read well?
+
+ANSWER: Ok for now.
+
+12. If you like, delete the BlisStudio test playlist and workspace on
+    suno.com.
+
+ANSWER: See if you can implement doing this through the internal browser.
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER: This is shaping up very nicely. I wonder, looking at my comment above re first letter navigation in the show combo box, whether it should be a tree view with expandable categories instead?
