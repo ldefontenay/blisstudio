@@ -794,6 +794,7 @@ impl Song {
             t => t.to_string(),
         };
         match self.status.as_str() {
+            "more" => Some("More from this page: press Enter to fetch more".to_string()),
             "creator" => {
                 let mut parts = vec![title, "creator".to_string()];
                 if self.play_count > 0 {

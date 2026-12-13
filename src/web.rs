@@ -127,7 +127,10 @@ const WATCH: &str = r#"
     try {
       const url = typeof input === 'string' ? input : (input && input.url) || '';
       const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      if (/\/api\/gen\/[^/?]+\/comments/.test(url)) {
+      if (method === 'POST' && /comment/i.test(url)) {
+        // The page's own reply when a comment is posted.
+        p.then(r => { heard.posted = r.status; }).catch(() => { heard.posted = 0; });
+      } else if (/\/api\/gen\/[^/?]+\/comments/.test(url)) {
         // A song's comments, 20 at a time as the page scrolls; and the
         // page's own reply when a comment is posted.
         if (method === 'GET') p.then(r => r.clone().json()).then(j => { if (j) heard.comments.push(j); }).catch(() => {});
@@ -746,21 +749,16 @@ const WATCH: &str = r#"
         const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
         set.call(box, t.text);
         box.dispatchEvent(new Event('input', { bubbles: true }));
+        if (box.maxLength > 0 && t.text.length > box.maxLength) return done(false, 'too-long-comment:' + box.maxLength);
         await wait(400);
-        // Its button: the nearest one after the box that names posting.
-        let send = null;
-        for (let r = box.parentElement, i = 0; r && i < 6 && !send; r = r.parentElement, i++) {
-          send = [...r.querySelectorAll('button, [role=button]')]
-            .filter(b => b.offsetParent !== null && !b.disabled)
-            .find(b => /^(post|send|submit|comment|reply)\b/i.test((label(b) || text(b)).trim()) && !/^comment\s*\d/i.test(text(b)));
-        }
-        if (!send) {
-          step('post: buttons near the box: ' + [...(box.closest('form') || box.parentElement.parentElement || document.body).querySelectorAll('button')].map(b => label(b) || text(b)).join(' | '));
-          return done(false, 'no-item');
-        }
+        // The box has no Post button: Enter, without Shift, posts, as the
+        // page's own key handler shows (log entry 22).
         heard.posted = null;
-        step('pressing ' + (label(send) || text(send)));
-        press(send);
+        step('pressing Enter in the comment box');
+        const key = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
+        box.dispatchEvent(new KeyboardEvent('keydown', key));
+        box.dispatchEvent(new KeyboardEvent('keypress', key));
+        box.dispatchEvent(new KeyboardEvent('keyup', key));
         const ok = await until(() => heard.posted !== null || [...document.querySelectorAll('*')].some(e => !e.children.length && text(e) === t.text.trim() && e !== box), 10000);
         if (heard.posted !== null && (heard.posted < 200 || heard.posted >= 300)) return done(false, 'refused:' + heard.posted);
         return done(!!ok, ok ? '' : 'unconfirmed');

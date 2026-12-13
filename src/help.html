@@ -150,11 +150,11 @@
 <p>Each song says who made it, such as "Rain, by Ana, jazz, 3 minutes, 1204 plays". <kbd>Enter</kbd> plays it, when streaming through the internal browser is on; otherwise it opens on suno.com. <kbd>Enter</kbd> on a creator lists their songs, on a playlist or an album its songs, and on a genre suno.com's page for it. Each one you open is added under Discover, so you can come back to it, until BlisStudio closes.</p>
 <p>Going into a playlist or a creator is like going into a folder: <kbd>Backspace</kbd>, or <kbd>Escape</kbd>, goes back to the list you came from, on the row you left. With nowhere to go back to, <kbd>Backspace</kbd> goes up to the Show tree.</p>
 <p>In a list holding songs, creators and playlists, <kbd>Ctrl</kbd>+<kbd>Down</kbd> goes to the first of the next kind, such as from the songs to the first creator, and says how many there are; <kbd>Ctrl</kbd>+<kbd>Up</kbd> goes back to the first of this kind, then of the kind before. Elsewhere, <kbd>Ctrl</kbd> and the arrows move without choosing, as in "Choosing several songs".</p>
-<p>A creator's page brings about a hundred of their songs at first. <strong>View, More songs from this page</strong>, <kbd>Ctrl</kbd>+<kbd>M</kbd>, brings more, and says how many came.</p>
+<p>A creator's page brings about a hundred of their songs at first. <strong>View, More songs from this page</strong>, <kbd>Ctrl</kbd>+<kbd>M</kbd>, brings more, and says how many came. So does <kbd>Enter</kbd> on the list's last row, "More from this page".</p>
 <p>On someone else's song, these work: <kbd>Ctrl</kbd>+<kbd>L</kbd> to like it, <strong>Add to playlist</strong>, <strong>Song details</strong>, Cover, Extend and Mash up when its creator allows remixes, <strong>Songs by this creator</strong>, <strong>Follow this creator</strong> and <strong>Unfollow this creator</strong>, in the Song menu. What works only on your own songs, such as Download or Move to trash, says so. Someone else's song in one of your own playlists, or in Liked songs, works the same way, and says who made it.</p>
 <h3>Comments</h3>
-<p><strong>Song, Comments on this song, Read the comments</strong>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>, reads a song's comments from its page on suno.com, most liked first, and shows them in a window to read with the arrows: who wrote each, when, where in the song if they said, how many likes, then their words, and the replies under it. <kbd>Escape</kbd> closes it.</p>
-<p><strong>Write a comment</strong>, in the same submenu, asks for your words, then asks again before posting them, as anyone can read them and the song's creator is told. If posting fails, your words are kept, and Write a comment starts with them.</p>
+<p><strong>Song, Comments on this song, Read the comments</strong>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>, reads a song's comments from its page on suno.com, most liked first, and shows them in a window to read with the arrows: who wrote each, when, where in the song if they said, how many likes, then their words, and the replies under it.</p>
+<p>Under the comments, in the same window, is a box for your own: <kbd>Tab</kbd> to it, or <kbd>Alt</kbd>+<kbd>Y</kbd>, type, and press <kbd>Enter</kbd>, or the Post button. Anyone can read a comment, and the song's creator is told. Once it is posted, the comments are read again, so you hear yours among them. If posting fails, your words are kept, and the box starts with them next time. <strong>Write a comment</strong>, in the same submenu, opens the window with focus in that box. <kbd>Escape</kbd> closes the window.</p>
 <h3>Notifications</h3>
 <p><strong>Account, Notifications</strong>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>, reads your notifications from suno.com, such as who followed you, or liked or commented on your songs, and shows them in a window to read with the arrows.</p>
 
@@ -215,6 +215,9 @@
 
 <h2>Where BlisStudio keeps things</h2>
 <p>Your settings are in <code>%APPDATA%\BlisStudio\blisstudio.conf</code>, a plain text file you can edit while BlisStudio is closed. Your sign-in is in the same folder, encrypted so only your Windows account can read it. The internal browser keeps its own sign-in and pages in <code>%LOCALAPPDATA%\BlisStudio\Browser</code>; deleting that folder, with BlisStudio closed, signs it out.</p>
+
+<h2>Newer versions</h2>
+<p>When BlisStudio starts, it looks on GitHub for a newer version, and says so if there is one. <strong>Help, Check for a newer version</strong> looks again, and offers to install it: it takes a few seconds, then BlisStudio starts again by itself, with your sign-in, settings and downloads as they were.</p>
 
 <h2>Credits</h2>
 <p>BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Suno is a trademark of Suno, Inc. BlisStudio is not made or endorsed by Suno.</p>

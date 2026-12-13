@@ -91,6 +91,7 @@ const IDM_MORE: i32 = 2080;
 const IDM_COMMENTS: i32 = 2081;
 const IDM_WRITE_COMMENT: i32 = 2082;
 const IDM_NOTIFICATIONS: i32 = 2083;
+const IDM_NEWER: i32 = 2084;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 6] = [
     (IDM_COVER, "&Cover this song..."),
@@ -243,8 +244,11 @@ struct App {
     /// the row that was chosen: Backspace goes back to them, like a folder
     /// (milestone 9 test).
     back: Vec<(View, String)>,
-    /// A comment being written: kept if posting fails, to start from.
-    draft: String,
+    /// A comment being written, and the song it is on: kept if posting
+    /// fails, to start from.
+    draft: (String, String),
+    /// The comments window opens with focus in its box to write in.
+    write_next: bool,
     /// How many times a Discover page is scrolled for more, by page, once
     /// More songs has asked for more than the first.
     web_more: std::collections::HashMap<String, u32>,
@@ -296,7 +300,8 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         discovered: Vec::new(),
         web_cache: std::collections::HashMap::new(),
         back: Vec::new(),
-        draft: String::new(),
+        draft: Default::default(),
+        write_next: false,
         web_more: std::collections::HashMap::new(),
         more_from: None,
         tree_lines: Vec::new(),
@@ -690,11 +695,103 @@ fn start(hwnd: HWND, app: &mut App) {
             command(hwnd, app, IDM_SIGN_IN);
         }
     }
+    if std::env::args().any(|a| a == crate::newer::UPDATED) {
+        say(
+            hwnd,
+            &format!(
+                "BlisStudio is updated to version {}.",
+                env!("CARGO_PKG_VERSION")
+            ),
+        );
+    } else if std::env::var_os("BLISSTUDIO_PROBE").is_none() {
+        // Said only if there is one: nothing is said of the latest.
+        send(app, Command::Newer { asked: false });
+    }
+    focus(hwnd, IDC_LIST);
+}
+
+/// What GitHub said of a newer BlisStudio; asked, offers to install it.
+/// From VidFetch's `ui.rs`.
+fn newer_found(
+    hwnd: HWND,
+    app: &mut App,
+    asked: bool,
+    answer: std::result::Result<Option<crate::newer::Release>, String>,
+) {
+    let release = match answer {
+        Ok(Some(r)) if asked => r,
+        Ok(Some(r)) => {
+            return say(
+                hwnd,
+                &format!(
+                    "BlisStudio {} is available. Check for a newer version, in the Help menu, installs it.",
+                    r.tag
+                ),
+            );
+        }
+        Ok(None) if asked => return say(hwnd, "This is the latest version of BlisStudio."),
+        Err(_) if asked => {
+            return say(
+                hwnd,
+                "GitHub could not be reached to look for a newer version. Check your internet connection, then try again.",
+            );
+        }
+        _ => return,
+    };
+    let tag = release.tag.clone();
+    let yes = message::ask(
+        hwnd,
+        &format!(
+            "BlisStudio {tag} is available; you have {}. Install it now? It takes a few seconds, then BlisStudio starts again by itself. Your sign-in, settings and downloads stay as they are. Anything being made on Suno goes on, and is in My songs when it is done.",
+            env!("CARGO_PKG_VERSION")
+        ),
+        "&Install now",
+        "&Not now",
+        true,
+    );
+    focus(hwnd, IDC_LIST);
+    if !yes {
+        return say(hwnd, "Not installed.");
+    }
+    say(hwnd, &format!("Fetching BlisStudio {tag}. Please wait."));
+    send(app, Command::Install { release });
+}
+
+/// The new BlisStudio is in place: it is started, and this one closes. If
+/// it could not be, says why and offers its page.
+fn installed(
+    hwnd: HWND,
+    app: &mut App,
+    tag: &str,
+    done: std::result::Result<std::path::PathBuf, String>,
+) {
+    let why = match done.and_then(|exe| crate::newer::restart(&exe)) {
+        Ok(()) => {
+            save(hwnd, app);
+            std::process::exit(0);
+        }
+        Err(why) => why,
+    };
+    if message::ask(
+        hwnd,
+        &format!(
+            "BlisStudio {tag} could not be installed: {why}. This version goes on working. Open the new version's page in your browser, to download it yourself?"
+        ),
+        "&Open the page",
+        "&Not now",
+        true,
+    ) {
+        browse(&format!(
+            "https://github.com/ldefontenay/blisstudio/releases/tag/{tag}"
+        ));
+    }
     focus(hwnd, IDC_LIST);
 }
 
 fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
     match event {
+        UiEvent::Newer { asked, answer } => newer_found(hwnd, app, asked, answer),
+        UiEvent::Installed { tag, done } => installed(hwnd, app, &tag, done),
         UiEvent::Say(text, s) => {
             if let Some(s) = s {
                 play(app, s);
@@ -1631,7 +1728,7 @@ fn mixed(app: &App) -> bool {
     matches!(app.view, View::Web(..))
         && app.songs.first().is_some_and(|f| {
             let k = kind_of(f);
-            app.songs.iter().any(|s| kind_of(s) != k)
+            app.songs.iter().any(|s| !more_row(s) && kind_of(s) != k)
         })
 }
 
@@ -1646,9 +1743,16 @@ fn jump_kind(hwnd: HWND, app: &App, down: bool) {
         ("album", "Albums"),
         ("genre", "Genres"),
     ];
-    let Some(i) = chosen_index(hwnd) else {
+    let Some(mut i) = chosen_index(hwnd).filter(|&i| i < app.songs.len()) else {
         return;
     };
+    // The last row, which fetches more, belongs to the kind before it.
+    if more_row(&app.songs[i]) {
+        let Some(j) = i.checked_sub(1) else {
+            return;
+        };
+        i = j;
+    }
     let k = kind_of(&app.songs[i]);
     let start = |mut j: usize| {
         let k = kind_of(&app.songs[j]);
@@ -1658,7 +1762,7 @@ fn jump_kind(hwnd: HWND, app: &App, down: bool) {
         j
     };
     let to = if down {
-        (i + 1..app.songs.len()).find(|&j| kind_of(&app.songs[j]) != k)
+        (i + 1..app.songs.len()).find(|&j| !more_row(&app.songs[j]) && kind_of(&app.songs[j]) != k)
     } else {
         let s = start(i);
         if s < i {
@@ -2066,6 +2170,10 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_MORE => more_songs(hwnd, app),
         IDM_COMMENTS => comments(hwnd, app),
         IDM_NOTIFICATIONS => notifications(hwnd, app),
+        IDM_NEWER => {
+            say(hwnd, "Looking on GitHub for a newer version.");
+            send(app, Command::Newer { asked: true });
+        }
         IDM_WRITE_COMMENT => write_comment(hwnd, app),
         IDM_FIND_ALL => find_all(hwnd, app),
         IDM_SPEECH => speech(hwnd, app),
@@ -2447,8 +2555,10 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "already" => "suno.com says you follow them already.".to_string(),
             "no-item" if matches!(task, Task::Browse { following: true, .. }) => "Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one.".to_string(),
             "no-item" if matches!(task, Task::Comments { .. }) => "Its page on suno.com showed no comments. It may have none yet, or be private.".to_string(),
-            "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box that BlisStudio could use. Song, Open on suno.com, opens its page, where you can comment.".to_string(),
-            w if w.starts_with("refused:") => format!("suno.com refused it (status {}). Your words are not lost: Write a comment again starts with them.", &w[8..]),
+            "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box. Its creator may have turned comments off. Your words are kept for next time.".to_string(),
+            "unconfirmed" if matches!(task, Task::PostComment { .. }) => "suno.com did not show that it took your comment. Read the comments again to see whether it is there; your words are kept for next time, in case it is not.".to_string(),
+            w if w.starts_with("too-long-comment:") => format!("suno.com takes comments of up to {} characters. Your words are kept for next time: make them shorter.", &w[17..]),
+            w if w.starts_with("refused:") => format!("suno.com refused it (status {}). Your words are kept for next time.", &w[8..]),
             "no-item" if matches!(task, Task::Follow { .. }) => "Their page on suno.com showed no Follow button. It may be your own page.".to_string(),
             "no-item" if matches!(task, Task::TrashSong { .. }) => "suno.com offered no Move to trash for it. Only your own songs can be moved to the trash.".to_string(),
             w if w.starts_with("asked:") => format!("suno.com asked: \"{}\". BlisStudio answered it, but the song did not leave the trash. F5 shows how things are now.", &w[6..]),
@@ -2549,17 +2659,42 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             browse_arrived(hwnd, app, &found, &g.id);
             return next_task(hwnd, app);
         }
-        Task::Comments { .. } => {
+        Task::Comments { id, .. } => {
             play(app, Sound::Finished);
             let text = comments_text(&found, why == "more");
             let count = found.as_array().map_or(0, Vec::len);
             say(hwnd, &format!("{count} comments on {}.", g.name));
-            message::report(
+            let write = std::mem::take(&mut app.write_next);
+            let draft = if app.draft.0 == *id {
+                app.draft.1.clone()
+            } else {
+                String::new()
+            };
+            let posted = crate::comments::show(
                 listen::window().unwrap_or(hwnd),
-                &format!("Comments on {}", g.name),
+                &format!("Comments on {} - BlisStudio", g.name),
                 &text,
+                &draft,
+                write,
             );
-            return next_task(hwnd, app);
+            match posted {
+                Some(words) => {
+                    app.draft = (id.clone(), words.clone());
+                    let name = g.name.clone();
+                    act(
+                        hwnd,
+                        app,
+                        Task::PostComment {
+                            id: id.clone(),
+                            text: words,
+                        },
+                        &format!("Posting your comment on {name}, on suno.com."),
+                        g,
+                    );
+                }
+                None => return next_task(hwnd, app),
+            }
+            return;
         }
         Task::Notifications => {
             play(app, Sound::Finished);
@@ -2575,10 +2710,22 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             message::report(listen::window().unwrap_or(hwnd), "Notifications", &text);
             return next_task(hwnd, app);
         }
-        Task::PostComment { .. } => {
-            groups = false;
-            app.draft.clear();
-            format!("Posted your comment on {}.", g.name)
+        Task::PostComment { id, .. } => {
+            app.draft = Default::default();
+            play(app, Sound::Finished);
+            let name = g.name.clone();
+            // Read again, so the user hears it among the others.
+            act(
+                hwnd,
+                app,
+                Task::Comments {
+                    id: id.clone(),
+                    more: 0,
+                },
+                &format!("Posted your comment on {name}. Reading the comments again."),
+                g,
+            );
+            return;
         }
         Task::Follow { handle, on } => {
             groups = false;
@@ -2788,6 +2935,17 @@ fn show_web(hwnd: HWND, app: &mut App, base: &str, arrived: bool) {
         Some(part) => all.iter().filter(|s| in_part(s, part)).cloned().collect(),
         None => all.clone(),
     };
+    // A last row that fetches more, as Ctrl+M does (test-milestone-10,
+    // step 10: "more intuitive than ctrl+m, especially for new users").
+    if base != "following" && !app.songs.is_empty() && part.as_deref().is_none_or(|p| p == "songs")
+    {
+        app.songs.push(Song {
+            id: format!("more:{base}"),
+            title: "More from this page".into(),
+            status: "more".into(),
+            ..Song::default()
+        });
+    }
     fill_show(hwnd, app);
     fill_list(hwnd, app, true);
     let count = |n: usize, one: &str, many: &str| match n {
@@ -2829,12 +2987,18 @@ fn show_web(hwnd: HWND, app: &mut App, base: &str, arrived: bool) {
     say(hwnd, &said);
 }
 
-/// A row of Discover that is not a song: a creator or a playlist.
+/// A row of Discover that is not a song: a creator or a playlist, or the
+/// last row, which fetches more.
 fn not_a_song(song: &Song) -> bool {
     matches!(
         song.status.as_str(),
-        "creator" | "public-playlist" | "album" | "genre"
+        "creator" | "public-playlist" | "album" | "genre" | "more"
     )
+}
+
+/// The last row of a Discover list, which fetches more.
+fn more_row(song: &Song) -> bool {
+    song.status == "more"
 }
 
 /// Someone else's song, or a creator or playlist, in Discover.
@@ -2956,7 +3120,15 @@ fn more_songs(hwnd: HWND, app: &mut App) {
     let had = app.web_cache.get(&base).map_or(app.songs.len(), Vec::len);
     app.more_from = Some((base.clone(), had));
     app.web_cache.remove(&base);
-    app.keep = chosen(hwnd, app).map(|s| s.id.clone());
+    // On the last row, the row before it is kept, so Down Arrow goes on
+    // into what came.
+    app.keep = match chosen_index(hwnd) {
+        Some(i) if app.songs.get(i).is_some_and(more_row) => {
+            i.checked_sub(1).map(|j| app.songs[j].id.clone())
+        }
+        Some(i) => app.songs.get(i).map(|s| s.id.clone()),
+        None => None,
+    };
     // The same list: what is shown stays until the rest has come.
     show_view(hwnd, app, app.view.clone(), true);
 }
@@ -3004,61 +3176,14 @@ fn comments(hwnd: HWND, app: &mut App) {
     );
 }
 
-/// Song, Comments on this song, Write a comment: typed, then posted on the
-/// song's page, after asking, as it reaches a real person. Untested.
+/// Song, Comments on this song, Write a comment: the comments window, as
+/// for reading, with focus in its box to write in.
 fn write_comment(hwnd: HWND, app: &mut App) {
-    let Some(song) = comment_song(hwnd, app) else {
+    if comment_song(hwnd, app).is_none() {
         return;
-    };
-    fn check(words: &str) -> Option<String> {
-        match words.trim().chars().count() {
-            0 => Some("Type your comment, then press Enter.".into()),
-            n if n > 500 => Some(format!(
-                "That is {n} characters; make it no longer than 500, then press Enter."
-            )),
-            _ => None,
-        }
     }
-    let name = suno::title_of(&song);
-    let draft = app.draft.clone();
-    let asked = crate::namebox::ask(
-        hwnd,
-        "Write a comment - BlisStudio",
-        &format!("&Your comment on {name}, which anyone can read:"),
-        &draft,
-        check,
-    );
-    focus(hwnd, IDC_LIST);
-    let Some(text) = asked.map(|w| w.trim().to_string()) else {
-        return say(hwnd, "Nothing posted.");
-    };
-    app.draft = text.clone();
-    if !message::ask(
-        hwnd,
-        &format!(
-            "Post this comment on {name}? Anyone can read it, and its creator is told.\n\n{text}"
-        ),
-        "&Post",
-        "&Not now",
-        false,
-    ) {
-        return say(
-            hwnd,
-            "Nothing posted. Write a comment again starts with your words.",
-        );
-    }
-    let g = Group {
-        id: song.id.clone(),
-        name: name.clone(),
-        ..Group::default()
-    };
-    act(
-        hwnd,
-        app,
-        Task::PostComment { id: song.id, text },
-        &format!("Posting your comment on {name}, on suno.com."),
-        g,
-    );
+    app.write_next = true;
+    comments(hwnd, app);
 }
 
 /// Account, Notifications: read from suno.com's notifications page, and
@@ -4782,6 +4907,9 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
         return no_song(hwnd, app);
     };
     let song = app.songs[i].clone();
+    if more_row(&song) {
+        return more_songs(hwnd, app);
+    }
     if trashed_playlist(&song) {
         return refused(hwnd, app, IN_TRASH);
     }
@@ -5915,6 +6043,7 @@ mod tests {
             ("IDM_FOLLOW", IDM_FOLLOW),
             ("IDM_FIND_ALL", IDM_FIND_ALL),
             ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
+            ("IDM_NEWER", IDM_NEWER),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

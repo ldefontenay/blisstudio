@@ -64,6 +64,7 @@ END
 #define IDD_SOUND           131
 #define IDD_SPEECH          132
 #define IDD_STEMS           133
+#define IDD_COMMENTS        134
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -157,6 +158,8 @@ END
 #define IDC_T_WAV           1343
 #define IDC_T_MP3           1344
 #define IDC_T_LEAVE         1345
+#define IDC_C_TEXT          1350
+#define IDC_C_WRITE         1351
 #define IDC_T_TWELVE        1342
 #define IDC_R_MAX           1227
 
@@ -198,6 +201,7 @@ END
 #define IDM_COMMENTS        2081
 #define IDM_WRITE_COMMENT   2082
 #define IDM_NOTIFICATIONS   2083
+#define IDM_NEWER           2084
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -356,6 +360,7 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "BlisStudio &guide\tF1", IDM_HELP
+        MENUITEM "Check for a &newer version", IDM_NEWER
         MENUITEM "&About BlisStudio", IDM_ABOUT
     END
 END
@@ -370,6 +375,23 @@ BEGIN
                ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     PUSHBUTTON "C&opy all text", IDC_MESSAGE_COPY, 167, 223, 74, 14, WS_GROUP | WS_TABSTOP
     DEFPUSHBUTTON "OK", IDOK, 247, 223, 50, 14, WS_TABSTOP
+END
+
+// A song's comments, to read, and a box to write one's own (comments.rs).
+// Enter in the box posts; Enter while reading does nothing.
+IDD_COMMENTS DIALOGEX 0, 0, 304, 260
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Comments - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Comments:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_C_TEXT, 7, 19, 290, 170,
+               ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    LTEXT      "&Your comment, which anyone can read; Enter posts it:", -1, 7, 195, 290, 8
+    EDITTEXT   IDC_C_WRITE, 7, 207, 290, 26,
+               ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    DEFPUSHBUTTON "&Post", IDOK, 191, 239, 50, 14, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 247, 239, 50, 14, WS_TABSTOP
 END
 
 // A question with two answers. The answers' wording, and which is the default

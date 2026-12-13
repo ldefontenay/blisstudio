@@ -136,6 +136,12 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `Task::Notifications`, `/a/api/notification/v3`): none seen yet, so items are read loosely and
   the page's lines are kept. Probe kinds `act:comments:<id>:<name>`, `act:notifications:x:x:`.
   Phase 6's self-update and release workflow wait on GitHub (entry 21, Q1).
+- Then (log entry 22, `test-milestone-12.txt`): comments are read and written in one window
+  (`src\comments.rs`, IDD_COMMENTS; Enter in the box posts, Enter on the comments does nothing).
+  suno.com's comment box has no Post button: its onKeyDown posts on Enter without Shift, so
+  `postComment` types the words and sends Enter; still untested. After posting, the comments are
+  read again. Discover lists end with a "More from this page" row (status "more", `more_row`;
+  Enter does Ctrl+M; not for following). Stems say at once that they may take a minute or two.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
@@ -144,9 +150,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   signs nothing in. `spike\web-probe` shows how suno.com's page is built.
 - The probe's own sign-in in `test-data` was renewed by the user on 3 December; it refreshes
   itself. If a refresh is refused, `cargo run -- login` needs the user in the browser.
-- Committed locally only. The repository is not on GitHub yet; the user wants it public, like
-  VidFetch. Never put private details in anything committed; the user's name in LICENSE and the exe's
-  version information is agreed (log entry 2, Q4).
+- Public on GitHub, github.com/ldefontenay/blisstudio (log entry 22), with `phase-2` merged into
+  `main`. `.github/workflows/build.yml` builds and tests each push; a tag `vX.Y.Z` makes a draft
+  release (blisstudio.exe, blisstudio.zip). `guide.yml` puts `src\help.html` on GitHub Pages.
+  Help, Check for a newer version (`src
+ewer.rs`, from VidFetch, reqwest) installs a release;
+  started with `--updated`, the new copy waits for the old one to close. Ask before pushing, and
+  before any release. Never put private details in anything committed; the user's name in LICENSE
+  and the exe's version information is agreed (log entry 2, Q4).
 - Playback: the MCP gives no stream address. A song downloaded once streams free from fresh
   `audio-download` links (proven); any other plays through suno.com's player, when the user turns
   that on (log entries 1 and 4). suno.com streams in pieces through its own service worker, so

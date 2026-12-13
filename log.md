@@ -2,6 +2,86 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 22 — Your answers: comments in one window, More row, stems message, GitHub (2026-12-13)
+
+Thank you for the answers to entry 21 and the two tests. The test is `test-milestone-12.txt`. No
+credits were spent: still 54 of the 200 song credits.
+
+### Posting a comment (your test, step 4)
+
+It failed because suno.com's comment box has no Post button. I looked at the page's own code for
+the box: pressing Enter in it posts, and Shift+Enter starts a new line. BlisStudio now types your
+words into the box and presses Enter, as you would. It then waits for suno.com's reply, or for your
+comment to show on the page.
+
+**Still untested**, as posting reaches a real person: please try it again (test step 3). If it
+fails, the message now says what happened, and your words are kept.
+
+### Reading and writing in one window (entry 21, Q2)
+
+Ctrl+Shift+C now opens one window with both:
+
+- **Comments**, to read with the arrows, as before. Focus starts here.
+- **Your comment** (Alt+Y): type, then press Enter, or the Post button. Enter while you are reading
+  the comments does nothing, so you cannot post by mistake from there.
+- **Close**, or Escape.
+
+Once your comment is posted, BlisStudio says so and reads the comments again, so you hear yours
+among them. Song, Comments on this song, Write a comment, opens the same window with focus in the
+box.
+
+I checked the window with the accessibility probe: every control has its name, the letters are
+unique, and focus starts on the comments.
+
+### "More from this page", at the end of the list (your test 10, step 10)
+
+Your idea. Discover lists now end with a row, "More from this page: press Enter to fetch more".
+Enter on it does what Ctrl+M does. The song before it stays chosen, so Down Arrow goes on into what
+came. Ctrl+M still works anywhere in the list. Creators you follow has no such row, as it already
+lists them all. Tried on Explore: the row is last, and Enter on it fetches.
+
+### Stems take a while (your test 10, step 12)
+
+Downloading stems now starts by saying: "Downloading the 4 stems of ... This may take a minute or
+two, as suno.com sends them a few at a time. You will hear when they are done."
+
+### GitHub (entry 21, Q1: "Yes, go ahead")
+
+- **Merged.** Phase 2 and everything since is merged into main, as you had tested it.
+- **Checked.** I searched every commit for anything private: tokens, signed links, your email,
+  your Suno name. None was found. Commits carry your name and email as their author, as
+  VidFetch's do.
+- **Published.** BlisStudio is now public on GitHub, at github.com/ldefontenay/blisstudio, with a
+  README in VidFetch's form.
+- **Build workflow.** It builds, tests and checks each push, as VidFetch's does. A version tag such
+  as v0.1.0 makes a draft release with blisstudio.exe and blisstudio.zip, for you to check and
+  publish.
+- **Guide workflow.** It puts the guide on the web, at ldefontenay.github.io/blisstudio/userguide.
+- **Help, Check for a newer version** (new), from VidFetch. It looks on GitHub, and offers to
+  install a newer version. It checks the file against the checksum GitHub publishes, puts it in
+  place of the old one, and starts BlisStudio again. BlisStudio also looks once when it starts,
+  and only speaks if there is something newer.
+
+There is no release yet, so the update check can only say "This is the latest version". It can be
+tested properly once there are two releases (Q1).
+
+### Next
+
+The plan's phase 6 is done, apart from a first release (Q1). Phase 7 is Visuals: images, videos,
+characters and Sequences. They spend Visuals credits, so I would ask before any test (Q2).
+
+### Questions
+
+Q1. Shall I make a first release, v0.1.0-beta.1, as a draft for you to check and publish? Then a
+second small one, so that Check for a newer version can be tried for real.
+
+ANSWER:
+
+Q2. Phase 7, Visuals, next? I would start with what Suno's tools offer for a song's cover image and
+video, and ask before spending any Visuals credits.
+
+ANSWER:
+
 ## Entry 21 — Comments, albums and genres, notifications (2026-12-13)
 
 You had to go before finishing the tests, so I carried on with the plan from entry 20 as far as I
@@ -67,12 +147,12 @@ Q1. Shall I put BlisStudio on GitHub now, public like VidFetch, so that self-upd
 release workflow can be built? I would check that nothing private is in it first, and I would ask
 again before pushing. Or should it wait until phase 2 is merged into main?
 
-ANSWER:
+ANSWER: Yes, go ahead, whichever way round makes most sense.
 
 Q2. Comments are in a window you read, and writing one goes through two small questions. Would you
 rather write in the same window as you read, with a Post button?
 
-ANSWER:
+ANSWER: Yes, both reading and writing in the same window would be best.
 
 ## Entry 20 — Your answers: going back, jumping between kinds, stems, Unfollow (2026-12-13)
 
@@ -141,7 +221,7 @@ Comments, then albums, genre and style pages and hooks, then notifications. Then
 Q1. Is Backspace going up to the Show tree, when there is nowhere to go back to, what you
 expected?
 
-ANSWER:
+ANSWER: Yes, very good.
 
 Q2. Comments next. My plan: **Song, Comments...** opens a window with the song's comments, one a
 line, such as "Ana: love the bass line, 2 days ago, 3 likes", read from suno.com's page, and a
@@ -149,7 +229,7 @@ box to write your own, with a Post button. Reading costs nothing. Posting reache
 so I would not post from my tests: you would try it. Does that suit you, or would you like the
 comments in the main list instead, like songs?
 
-ANSWER:
+ANSWER: The window is good.
 
 ## Entry 19 — Your answers: the tree, restoring, others' songs and stems (2026-12-13)
 

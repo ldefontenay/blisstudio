@@ -1,0 +1,97 @@
+BlisStudio milestone 12 test: comments in one window, More row, stems, newer versions
+
+A test of what is new since test-milestone-11.txt. See log entry 22.
+
+SPENDING: nothing here spends credits, unless you choose to in step 7.
+
+Please write your answers after each ANSWER line. Leave any you cannot do
+blank. Save the file when you are done.
+
+
+SECTION 1: COMMENTS IN ONE WINDOW
+
+1. Start BlisStudio:
+   %USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+   In Explore, go to a song with comments and press Ctrl+Shift+C.
+   Expected: a window titled "Comments on ...", with focus on the
+   comments. Read them with the arrows. Press Enter while there.
+   Expected: nothing happens.
+
+ANSWER:
+
+2. Press Tab. Expected: "Your comment, which anyone can read; Enter posts
+   it", an empty box. Press Enter with it empty. Expected: "Type your
+   comment here first, then press Enter." Press Escape to close.
+
+ANSWER:
+
+3. Only if you are happy to post a real comment: on a song by you or a
+   friend, press Ctrl+Shift+C, Tab to the box (or Alt+Y), type a few
+   words and press Enter. Expected: "Posted your comment on ...", then
+   the window opens again, and your comment is among the others.
+   Untested: posting reaches a real person.
+
+ANSWER:
+
+4. Use Song, Comments on this song, Write a comment, on any song.
+   Expected: the same window, with focus in the box. Escape closes it.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: MORE FROM THIS PAGE
+
+5. Choose Explore, or open a creator. Press End in the list. Expected:
+   the last row is "More from this page: press Enter to fetch more".
+   Press Enter. Expected: after some seconds, "N more", and focus on the
+   row before it. Down Arrow goes on into the new ones.
+
+ANSWER:
+
+6. Choose Creators you follow. Expected: no such row at the end.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: STEMS
+
+7. Only if you want to spend download credits, or on a song whose stems
+   are free: Song, Download the stems into a folder. Expected: at once,
+   "Downloading the N stems of ... This may take a minute or two...".
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: NEWER VERSIONS
+
+8. Use Help, Check for a newer version. Expected: "Looking on GitHub for
+   a newer version", then "This is the latest version of BlisStudio",
+   as there is no release yet.
+
+ANSWER:
+
+9. If you like, visit github.com/ldefontenay/blisstudio. Does the page
+   read well?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: THE GUIDE
+
+10. Press F1. Changed: Comments (one window), the last row under
+    Discover, and a new part, Newer versions. Do they read well?
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:

@@ -16,31 +16,31 @@ SECTION 1: GOING BACK
    one of its playlists and press Enter. Expected: its songs.
    Press Backspace. Expected: Explore again, at once, on that playlist.
 
-ANSWER:
+ANSWER: Ok. Focus is back on that playlist, in the list, which is perfect.
 
 2. Press Enter on the playlist again, then press Escape. Expected: back
    to Explore, the same way.
 
-ANSWER:
+ANSWER: Ok. Also nice that backspace goes back multiple steps.
 
 3. Find something with Ctrl+Shift+F. Press Enter on a creator: their
    songs. Press Backspace. Expected: the results again, on that creator.
    Press Backspace again. Expected: Explore, where you were before the
    search.
 
-ANSWER:
+ANSWER: Ok
 
 4. Press Backspace once more. Expected: "Explore, in the Show tree", and
    you are in the tree, on Explore.
 
-ANSWER:
+ANSWER: Ok
 
 5. Choose one of your own playlists in the tree, Tab to the list, and
    press Backspace. Expected: up to the tree, on that playlist.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 2: JUMPING BETWEEN KINDS
@@ -50,14 +50,14 @@ SECTION 2: JUMPING BETWEEN KINDS
    Ctrl+Down again: "Playlists: N playlists". Again: "No more after these
    playlists."
 
-ANSWER:
+ANSWER: Ok
 
 7. Press Ctrl+Up. Expected: back to the first creator, then, pressed
    again, the first song, then "These songs come first."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: UNFOLLOW AND MORE SONGS
@@ -67,20 +67,20 @@ SECTION 3: UNFOLLOW AND MORE SONGS
    creator (Alt+S, then N). Expected: "You no longer follow ...".
    Untested: this is the first time it reaches suno.com.
 
-ANSWER:
+ANSWER: Ok
 
 9. On the same creator, use Song, Follow this creator, to follow them
    again, if you like. Expected: "You now follow ...".
 
-ANSWER:
+ANSWER: Ok
 
 10. Open a creator with many songs (Enter on them). At the end of their
     songs, press Ctrl+M. Expected: after some seconds, "N more", and the
     same row still chosen. Down Arrow goes on into the new ones.
 
 ANSWER:
-
-ANYTHING ODD:
+Ok
+ANYTHING ODD: Wondering if a "load more" option at the bottom of the list of songs may be more intuitive than ctrl+m, especially for new users.
 
 
 SECTION 4: THE STEMS QUESTION
@@ -91,13 +91,13 @@ SECTION 4: THE STEMS QUESTION
     credit, and Stems alone, N credits. Does it read clearly? Press Not
     now: nothing is spent.
 
-ANSWER:
+ANSWER: Ok
 
 12. Only if you want to spend download credits: try one of the other two.
 
-ANSWER:
+ANSWER: Tried downloading the song and the 4 stems, worked well. Took a little while, so a message saying that it may take a minute could be helpful.
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 5: THE GUIDE
@@ -106,9 +106,9 @@ SECTION 5: THE GUIDE
     Discover, in the keys table, and the stems question. Do they read
     well?
 
-ANSWER:
+ANSWER: Good
 
 
-ANYTHING ELSE you noticed, liked or missed:
+ANYTHING ELSE you noticed, liked or missed: 
 
-ANSWER:
+ANSWER: No, very good.

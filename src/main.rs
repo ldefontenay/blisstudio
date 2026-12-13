@@ -6,6 +6,7 @@
 mod announce;
 mod auth;
 mod cancel;
+mod comments;
 mod config;
 mod copies;
 mod create;
@@ -16,6 +17,7 @@ mod mcp;
 mod media;
 mod message;
 mod namebox;
+mod newer;
 mod player;
 mod remix;
 mod sound;
@@ -37,9 +39,13 @@ use windows::core::w;
 use crate::error::{Error, Result};
 
 fn main() {
-    let Some(_one) = one_copy() else {
+    let updated = std::env::args().any(|a| a == newer::UPDATED);
+    let Some(_one) = one_copy(updated) else {
         return;
     };
+    if updated {
+        newer::tidy_after_update();
+    }
     // The interface thread is a single-threaded apartment, as the shell's
     // pickers and the JAWS programming interface insist.
     unsafe {
@@ -60,15 +66,23 @@ fn main() {
 
 /// Only one BlisStudio runs at a time, as two would share one sign-in, whose
 /// refresh token may change with each renewal. Started again, BlisStudio
-/// brings the one running to the front and closes. Held for as long as it
-/// runs. From VidFetch's `main.rs`.
-fn one_copy() -> Option<HANDLE> {
-    unsafe {
-        let h = CreateMutexW(None, false, w!("Local\\BlisStudio.OneCopy")).ok()?;
-        if GetLastError() != ERROR_ALREADY_EXISTS {
-            return Some(h);
+/// brings the one running to the front and closes. Started by an update, it
+/// waits for the old one to close. Held for as long as it runs. From
+/// VidFetch's `main.rs`.
+fn one_copy(updated: bool) -> Option<HANDLE> {
+    for _ in 0..if updated { 60 } else { 1 } {
+        unsafe {
+            let h = CreateMutexW(None, false, w!("Local\\BlisStudio.OneCopy")).ok()?;
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                return Some(h);
+            }
+            let _ = CloseHandle(h);
         }
-        let _ = CloseHandle(h);
+        if updated {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    }
+    unsafe {
         if let Ok(main) = FindWindowW(w!("#32770"), w!("BlisStudio")) {
             if IsIconic(main).as_bool() {
                 let _ = ShowWindow(main, SW_RESTORE);

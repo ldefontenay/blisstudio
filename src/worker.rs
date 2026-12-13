@@ -54,6 +54,14 @@ pub enum Change {
 }
 
 pub enum Command {
+    /// Looks on GitHub for a newer BlisStudio; `asked`: the user chose to.
+    Newer {
+        asked: bool,
+    },
+    /// Installs a newer BlisStudio in place of this one.
+    Install {
+        release: crate::newer::Release,
+    },
     /// Connect with the saved sign-in, then fetch the account, the user's
     /// songs, their playlists and workspaces, and which songs can be played.
     Start,
@@ -195,6 +203,16 @@ pub enum Command {
 }
 
 pub enum UiEvent {
+    /// What GitHub said of a newer BlisStudio.
+    Newer {
+        asked: bool,
+        answer: std::result::Result<Option<crate::newer::Release>, String>,
+    },
+    /// A newer BlisStudio is in place, to be started; or why not.
+    Installed {
+        tag: String,
+        done: std::result::Result<PathBuf, String>,
+    },
     /// For the Status box and the screen reader, with a sound if one fits.
     Say(String, Option<Sound>),
     /// For the Status box alone.
@@ -433,6 +451,19 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             let _ = shared.link(&id, false).await;
             return;
         }
+        Command::Newer { asked } => {
+            let answer = crate::newer::latest()
+                .await
+                .map(|r| r.filter(|r| crate::newer::is_newer(&r.tag, env!("CARGO_PKG_VERSION"))));
+            sink.send(UiEvent::Newer { asked, answer });
+            return;
+        }
+        Command::Install { release } => {
+            let tag = release.tag.clone();
+            let done = crate::newer::install(&release).await;
+            sink.send(UiEvent::Installed { tag, done });
+            return;
+        }
         _ => {}
     }
     let Some(client) = client(&shared, &sink).await else {
@@ -578,7 +609,9 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         Command::SignIn { .. }
         | Command::SignOut
         | Command::Link { .. }
-        | Command::Prefetch { .. } => {}
+        | Command::Prefetch { .. }
+        | Command::Newer { .. }
+        | Command::Install { .. } => {}
     }
 }
 
@@ -971,6 +1004,13 @@ async fn stem_files(
     spend: StemSpend,
 ) {
     let ext = if wav { "wav" } else { "mp3" };
+    // Said first, as it is slow (test-milestone-10, step 12: "a message
+    // saying that it may take a minute could be helpful").
+    sink.send(UiEvent::Note(format!(
+        "Downloading the {} stems of {}. This may take a minute or two, as suno.com sends them a few at a time. You will hear when they are done.",
+        set.stems.len(),
+        set.name
+    )));
     if spend == StemSpend::Song {
         let url = match suno::link(client, &set.parent, true).await {
             Ok(Link::Ready(url)) => url,
