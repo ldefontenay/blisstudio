@@ -380,6 +380,32 @@ pub async fn voices(client: &Client) -> Result<Vec<Group>> {
     Ok(out)
 }
 
+/// The user's custom models, their own then those shared with them, for
+/// the Model boxes; none is an empty list, as only some plans have them.
+pub async fn custom_models(client: &Client) -> Result<Vec<Group>> {
+    let mut out: Vec<Group> = Vec::new();
+    for collection in ["own", "shared"] {
+        let v = client
+            .call_tool(
+                "custom-models-list",
+                json!({ "collection": collection, "limit": 100 }),
+            )
+            .await?;
+        for g in parse_groups(&v, "custom_models") {
+            if !out.iter().any(|o| o.id == g.id) {
+                out.push(g);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The address of suno.com's page for making a voice of the user's own.
+pub async fn voice_page(client: &Client) -> Result<String> {
+    let v = client.call_tool("voices-start", json!({})).await?;
+    Ok(text(&v["url"]))
+}
+
 /// The user's playlists, or their workspaces, every page of them.
 pub async fn groups(client: &Client, playlists: bool) -> Result<Vec<Group>> {
     let (tool, key) = if playlists {

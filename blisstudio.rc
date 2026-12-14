@@ -166,6 +166,8 @@ END
 #define IDC_E_CAPTION       1362
 #define IDC_T_TWELVE        1342
 #define IDC_R_MAX           1227
+#define IDC_R_VOICE_LABEL   1228
+#define IDC_R_VOICE         1229
 
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_OUT        2002
@@ -208,6 +210,7 @@ END
 #define IDM_NEWER           2084
 #define IDM_EDIT_SONG       2085
 #define IDM_REUSE           2086
+#define IDM_MAKE_VOICE      2087
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -333,6 +336,8 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Sound &effect...", IDM_SOUND
         MENUITEM "S&peech...", IDM_SPEECH
+        MENUITEM SEPARATOR
+        MENUITEM "Make your own &voice, on suno.com...", IDM_MAKE_VOICE
     END
 
     POPUP "&Account"
@@ -492,7 +497,7 @@ BEGIN
     COMBOBOX   IDC_C_MODEL, 185, 63, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 79, 158, 16
     EDITTEXT   IDC_C_LENGTH, 185, 96, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT      "Vocal &gender:", -1, 185, 112, 158, 16
+    LTEXT      "Vocal &gender, or your own voice:", -1, 185, 112, 158, 16
     COMBOBOX   IDC_C_GENDER, 185, 129, 158, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "&Weirdness, 0 to 100, or blank for the default:", -1, 185, 145, 158, 16
     EDITTEXT   IDC_C_WEIRD, 185, 162, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
@@ -531,6 +536,8 @@ BEGIN
     LTEXT      "&Title:", IDC_R_TITLE_LABEL, 7, 220, 170, 16
     EDITTEXT   IDC_R_TITLE, 7, 237, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
     AUTOCHECKBOX "&Instrumental, no singing in what is added", IDC_R_INSTRUMENTAL, 7, 255, 170, 10, WS_TABSTOP
+    LTEXT      "V&oice: Suno's own, or your own voice:", IDC_R_VOICE_LABEL, 7, 270, 170, 8
+    COMBOBOX   IDC_R_VOICE, 7, 280, 170, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "&Model:", -1, 185, 36, 158, 8
     COMBOBOX   IDC_R_MODEL, 185, 46, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 62, 158, 16

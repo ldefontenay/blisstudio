@@ -94,6 +94,7 @@ const IDM_NOTIFICATIONS: i32 = 2083;
 const IDM_NEWER: i32 = 2084;
 const IDM_EDIT_SONG: i32 = 2085;
 const IDM_REUSE: i32 = 2086;
+const IDM_MAKE_VOICE: i32 = 2087;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 7] = [
     (IDM_REUSE, "Make this song &again, with changes..."),
@@ -219,6 +220,11 @@ struct App {
     last_speech: crate::extras::Speech,
     /// The user's suno.com voices.
     voices: Vec<Group>,
+    /// The user's custom models.
+    custom_models: Vec<Group>,
+    /// suno.com's voice page was opened: voices are fetched again when
+    /// BlisStudio is next used.
+    voices_stale: bool,
     /// The last Get stems was twelve parts.
     last_twelve: bool,
     /// Get stems: then downloaded as WAV (true) or MP3, or left.
@@ -294,6 +300,8 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         last_effect: crate::extras::Effect::default(),
         last_speech: crate::extras::Speech::default(),
         voices: Vec::new(),
+        custom_models: Vec::new(),
+        voices_stale: false,
         last_twelve: false,
         last_stem_fetch: Some(true),
         play_new: Vec::new(),
@@ -629,6 +637,17 @@ unsafe extern "system" fn dialog_proc(
                 help(hwnd);
                 1
             }
+            WM_ACTIVATEAPP if wparam.0 != 0 => {
+                // Back from suno.com's voice page: a new voice may be ready.
+                if let Some(app) = app(hwnd)
+                    && app.voices_stale
+                    && app.signed_in
+                {
+                    app.voices_stale = false;
+                    send(app, Command::Voices);
+                }
+                0
+            }
             WM_CLOSE => {
                 // Escape can arrive as WM_CLOSE; only Alt+F4 and the close
                 // button should end the app.
@@ -922,6 +941,18 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_show(hwnd, app);
         }
         UiEvent::Voices(v) => app.voices = v,
+        UiEvent::CustomModels(m) => app.custom_models = m,
+        UiEvent::VoicePage(url) => {
+            if browse(&url) {
+                app.voices_stale = true;
+                say(
+                    hwnd,
+                    "suno.com's Create page is opening in your browser, signed in as you are there. Choose Voice, then Create Voice, and record or upload at least 10 seconds of your singing; suno.com then asks you to verify it is you. Once your voice is ready, it is offered in New song, under Vocal gender, and in Cover, Extend and Speech.",
+                );
+            } else {
+                refused(hwnd, app, "Windows could not open your browser.");
+            }
+        }
         UiEvent::StemsNeedCredit {
             set,
             wav,
@@ -2222,6 +2253,12 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_NOTIFICATIONS => notifications(hwnd, app),
         IDM_EDIT_SONG => edit_song(hwnd, app),
         IDM_REUSE => reuse(hwnd, app),
+        IDM_MAKE_VOICE => {
+            if !needs_sign_in(hwnd, app) {
+                set_text(hwnd, IDC_STATUS, "Asking Suno for its voice page.");
+                send(app, Command::VoicePage);
+            }
+        }
         IDM_NEWER => {
             say(hwnd, "Looking on GitHub for a newer version.");
             send(app, Command::Newer { asked: true });
@@ -4313,7 +4350,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             custom: v == "create-custom",
             ..Default::default()
         };
-        let _ = crate::create::ask(hwnd, &start, &["v6".into()], &app.workspaces, Some(100));
+        let _ = crate::create::ask(hwnd, &start, &probe_offer(), &app.workspaces, Some(100));
         return;
     }
     // `remix-cover`, `remix-extend`, `remix-mashup` or `remix-words`: the
@@ -4347,7 +4384,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             hwnd,
             start,
             &others,
-            &["v6".into()],
+            &probe_offer(),
             &app.workspaces,
             Some(100),
         );
@@ -4374,7 +4411,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             &song,
             "The probe's song",
             std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone())),
-            vec!["v6".into()],
+            probe_offer(),
             app.workspaces.clone(),
             Some(100),
         )
@@ -4458,14 +4495,38 @@ fn create_song(hwnd: HWND, app: &mut App) {
     create_from(hwnd, app, start);
 }
 
+/// A made-up offer for the probes, with a voice and a custom model of
+/// each, so their boxes can be checked.
+fn probe_offer() -> crate::create::Offer {
+    let made_up = |id: &str, name: &str| Group {
+        id: id.into(),
+        name: name.into(),
+        ..Group::default()
+    };
+    crate::create::Offer {
+        models: vec!["v6".into()],
+        custom: vec![made_up("m1", "Probe model")],
+        voices: vec![made_up("v1", "Probe voice")],
+    }
+}
+
+/// What the Model and voice boxes offer.
+fn offer(app: &App) -> crate::create::Offer {
+    crate::create::Offer {
+        models: app
+            .usage
+            .as_ref()
+            .map(|u| u.models.clone())
+            .unwrap_or_default(),
+        custom: app.custom_models.clone(),
+        voices: app.voices.clone(),
+    }
+}
+
 /// The Create window, starting from `start`, then the worker makes the
 /// songs. Nothing is spent until the user presses Create in it.
 fn create_from(hwnd: HWND, app: &mut App, mut start: crate::create::Request) {
-    let models = app
-        .usage
-        .as_ref()
-        .map(|u| u.models.clone())
-        .unwrap_or_default();
+    let offer = offer(app);
     // A workspace shown now is where new songs are wanted, most likely.
     if let View::Workspace(id, name) = &app.view {
         start.workspace = Some(Group {
@@ -4475,7 +4536,7 @@ fn create_from(hwnd: HWND, app: &mut App, mut start: crate::create::Request) {
         });
     }
     let credits = app.usage.as_ref().map(|u| u.credits);
-    let asked = crate::create::ask(hwnd, &start, &models, &app.workspaces, credits);
+    let asked = crate::create::ask(hwnd, &start, &offer, &app.workspaces, credits);
     focus(hwnd, IDC_LIST);
     match asked {
         Some(r) => {
@@ -4650,13 +4711,9 @@ fn remix(hwnd: HWND, app: &mut App, kind: crate::remix::Kind) {
             ..Group::default()
         });
     }
-    let models = app
-        .usage
-        .as_ref()
-        .map(|u| u.models.clone())
-        .unwrap_or_default();
+    let offer = offer(app);
     let credits = app.usage.as_ref().map(|u| u.credits);
-    let asked = crate::remix::ask(hwnd, start, &others, &models, &app.workspaces, credits);
+    let asked = crate::remix::ask(hwnd, start, &others, &offer, &app.workspaces, credits);
     focus(hwnd, IDC_LIST);
     match asked {
         Some(r) => {
@@ -5117,11 +5174,7 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
     // For Ctrl+E: what the Extend window needs, and the settings it leaves,
     // brought back to the main window when the Play window closes.
     let last_remix = std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone()));
-    let models = app
-        .usage
-        .as_ref()
-        .map(|u| u.models.clone())
-        .unwrap_or_default();
+    let models = offer(app);
     let credits = app.usage.as_ref().map(|u| u.credits);
     let workspaces = app.workspaces.clone();
     let track_at = {
@@ -5192,7 +5245,7 @@ fn extend_from_here(
     song: &Song,
     name: &str,
     last: std::rc::Rc<std::cell::RefCell<crate::remix::Remix>>,
-    models: Vec<String>,
+    models: crate::create::Offer,
     workspaces: Vec<Group>,
     credits: Option<i64>,
 ) -> Box<dyn FnMut(HWND, f64) -> String> {
@@ -5728,6 +5781,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_FROM_MIDI, signed);
     enable(IDM_SOUND, signed);
     enable(IDM_SPEECH, signed);
+    enable(IDM_MAKE_VOICE, signed);
     let like = if song.is_some_and(|s| s.liked) {
         "Un&like\tCtrl+L"
     } else {
@@ -6248,6 +6302,7 @@ la"
             ("IDM_NEWER", IDM_NEWER),
             ("IDM_EDIT_SONG", IDM_EDIT_SONG),
             ("IDM_REUSE", IDM_REUSE),
+            ("IDM_MAKE_VOICE", IDM_MAKE_VOICE),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

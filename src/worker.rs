@@ -119,6 +119,10 @@ pub enum Command {
     EditSong {
         id: String,
     },
+    /// The user's voices and custom models, fetched again.
+    Voices,
+    /// suno.com's page for making a voice of the user's own.
+    VoicePage,
     /// The song's text changed: only what is given.
     SaveSong {
         id: String,
@@ -259,8 +263,12 @@ pub enum UiEvent {
         playlists: Vec<Group>,
         workspaces: Vec<Group>,
     },
-    /// The user's suno.com voices, for Speech.
+    /// The user's suno.com voices, for Speech, Create and Remix.
     Voices(Vec<Group>),
+    /// The user's custom models, for Create and Remix.
+    CustomModels(Vec<Group>),
+    /// The address of suno.com's page for making a voice.
+    VoicePage(String),
     /// A song's timed lyrics, or none, with Suno's status, such as
     /// "unavailable".
     Lines {
@@ -517,6 +525,12 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         } => download(&client, &sink, *song, name, &folder, spend).await,
         Command::Reuse { id } => match suno::song(&client, &id).await {
             Ok(s) => sink.send(UiEvent::Reuse(s)),
+            Err(e) => sink.error(e),
+        },
+        Command::Voices => voices(&client, &sink).await,
+        Command::VoicePage => match suno::voice_page(&client).await {
+            Ok(url) if url.starts_with("https://") => sink.send(UiEvent::VoicePage(url)),
+            Ok(_) => sink.send(UiEvent::VoicePage("https://suno.com/create/voice".into())),
             Err(e) => sink.error(e),
         },
         Command::EditSong { id } => match suno::song(&client, &id).await {
@@ -1720,9 +1734,17 @@ async fn groups(client: &Client, sink: &Sink) {
         }),
         (Err(e), _) | (_, Err(e)) => sink.error(e),
     }
-    // Not every plan has voices; without them, Speech offers Suno's own.
+    voices(client, sink).await;
+}
+
+/// The user's voices and custom models. Not every plan has them; without
+/// them, the windows offer Suno's own.
+async fn voices(client: &Client, sink: &Sink) {
     if let Ok(v) = suno::voices(client).await {
         sink.send(UiEvent::Voices(v));
+    }
+    if let Ok(m) = suno::custom_models(client).await {
+        sink.send(UiEvent::CustomModels(m));
     }
 }
 
