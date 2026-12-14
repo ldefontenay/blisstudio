@@ -2604,6 +2604,8 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "no-item" if matches!(task, Task::Browse { following: true, .. }) => "Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one.".to_string(),
             "no-item" if matches!(task, Task::Comments { .. }) => "Its page on suno.com showed no comments. It may have none yet, or be private.".to_string(),
             "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box. Its creator may have turned comments off. Your words are kept for next time.".to_string(),
+            "no-request" if matches!(task, Task::PostComment { .. }) => "suno.com's page took your words but sent nothing to suno.com, so nothing was posted. Your words are kept for next time. Song, Open on suno.com, opens its page, where you can comment.".to_string(),
+            w if w.starts_with("page-said:") => format!("suno.com said: \"{}\". Your words are kept for next time.", &w[10..]),
             "not-typed" if matches!(task, Task::PostComment { .. }) => "BlisStudio could not type your words into suno.com's comment box, so nothing was posted. Your words are kept for next time.".to_string(),
             "unconfirmed" if matches!(task, Task::PostComment { .. }) => "suno.com did not show that it took your comment. Read the comments again to see whether it is there; your words are kept for next time, in case it is not.".to_string(),
             w if w.starts_with("too-long-comment:") => format!("suno.com takes comments of up to {} characters. Your words are kept for next time: make them shorter.", &w[17..]),
