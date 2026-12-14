@@ -151,6 +151,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   (F2 on the list, `src\songedit.rs`, IDD_EDIT_SONG, `audio-edit`; caption cannot be read, so it
   is sent only when typed), tried on a song and undone. Probe `edit-song` opens it. Visuals wait
   until after v1 (user, entry 22).
+- Then (log entry 24, `test-milestone-14.txt`, branch `v1-features`): Make this song again, with
+  changes (IDM_REUSE, `reuse_request`; Create in Custom, filled in); section tags in every lyrics
+  box (`src\lyricskeys.rs`: Ctrl+T menu, `placing`; Ctrl+Shift+T, `whereabouts`); the guide's
+  Getting started, three worked examples; Make your own voice (IDM_MAKE_VOICE, `voices-start`,
+  opened in the user's browser; voices fetched again on WM_ACTIVATEAPP); voices and custom models
+  in New song (Vocal gender box) and Cover/Extend (IDC_R_VOICE), through `create::Offer`;
+  probes use `probe_offer` (made-up voice and model). The user's account has no voices or custom
+  models. Comment sending and Make again are untested against Suno.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

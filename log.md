@@ -2,6 +2,130 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 24 — Your answers: Make again, section tags, a worked example, your own voice (2026-12-14)
+
+Thank you for the answers to entry 23 and `test-milestone-13.txt`. The test is
+`test-milestone-14.txt`. No song credits were spent: still 54 of the 200.
+
+### Can you change the words of a song? (your question)
+
+Partly. **Edit the song's text** changes the lyrics Suno keeps with the song: those shown on its
+suno.com page, those L and Shift+L read in the Play window, and those a cover sings by default.
+It does **not** change what is sung: the audio stays as it was made. To have new words sung:
+
+- **Edit this song with words** (Remix menu), such as "change the second line of the chorus to
+  ...": Suno makes a new song that keeps the rest of the old one's audio. It costs song credits.
+- **Cover this song**, with your new lyrics typed in: the whole song sung again, in its style.
+- **Make this song again, with changes** (new, below): a new song from the old one's words.
+
+### The releases, and updating (test steps 1 to 3)
+
+I published both drafts for you, as you asked: **v0.1.0-beta.2** is now the latest release, and
+the README's Download links reach it. I then tried updating for real, in a scratch folder: beta.1
+said "BlisStudio v0.1.0-beta.2 is available", installed it, started again by itself with
+"BlisStudio is updated to version 0.1.0-beta.2", and the next check said "This is the latest
+version". The new copy matched the release exactly. So steps 1 to 3 need nothing more from you.
+
+For next time, I can publish drafts for you whenever you say so in the log, as I did this time,
+so you need not find GitHub's Edit control at all.
+
+### Comments (test step 5)
+
+Thank you for trying. I think the copy you tried was built before my last change to posting,
+made early on 14 December. I found why posting failed, and changed it; the copy you test now has
+the change:
+
+- suno.com's comment box belongs to the page's own code, which keeps the words as a draft and
+  posts that draft on Enter. BlisStudio's scripts could not reach that code at all, so the page
+  never knew about the words, whether typed or not.
+- BlisStudio now has the browser run a small fixed script of its own inside the page's code. It
+  gives the draft your words, checks they arrived, and asks the page to send them, as Enter does.
+  If the page's code has not yet taken the box over, it waits for it, up to 10 seconds.
+- It knows a comment was posted only from suno.com's reply, or from the box emptying.
+
+I tried it twice with a dry run, which posts nothing: the draft took the words and was cleared
+again. Sending is still **untested**, as only a real comment proves it. Please try test step 4,
+on a song of your own if you can; if it fails, BlisStudio now quotes what suno.com said.
+
+### New: Make this song again, with changes (idea 1)
+
+**Create, Make this song again, with changes**, also first in the context menu's Remix submenu,
+opens the New song window in Custom, with the song's title, lyrics, style and model filled in.
+Change what you like, then Create. It makes a new song from those words, not from the old
+one's sound; suno.com calls this "reuse prompt". It works on other people's songs too, from what
+their page shows. Untested against Suno, as it spends credits; filling in the window is checked
+by a test.
+
+### New: section tags in every lyrics box (idea 2)
+
+In the lyrics boxes of New song, Cover, Extend, Mash up and Edit the song's text:
+
+- **Ctrl+T** opens a short menu of the tags Suno reads: Intro, Verse, Pre-chorus, Chorus, Bridge,
+  Hook, Instrumental break, Outro and End, each with its letter, such as V for Verse. The one
+  chosen goes on a line of its own: after the line, if you are at the end of one, with you on a
+  new line below it; before the line, if you are in it; or on an empty line, there. BlisStudio
+  says "Verse added", or "No tag added" if you press Escape.
+- **Ctrl+Shift+T** says where you are, such as "Chorus 2, line 3", "On the tag Verse", or "A
+  blank line, in Bridge".
+
+I checked the menu and where tags go with the probe, in the Edit window; what is said is checked
+by tests, but not by ear.
+
+### New: Getting started, in the guide (idea 5)
+
+The guide (F1) now begins with three worked examples, as NoteFetch's tutorials do: a song from a
+few words, your own lyrics with section tags, and making it again with changes. Each says what
+you will learn, the steps with what you will hear, and what just happened.
+
+### New: your own voice (idea 3)
+
+**Create, Make your own voice, on suno.com...** asks Suno for its voice page and opens it in your
+own browser. Suno lets apps use voices, but making one is done on suno.com: it needs a recording
+of you singing, at least 10 seconds, then a check that the voice is yours. I read the page,
+signed in, without pressing anything: it is suno.com's Create page, whose Voice button opens
+"Create a Voice" with three buttons, Record, Upload Audio and Select from library, and Suno's
+advice (a quiet spot, at least 10 seconds, sing in the style you want). Those buttons have
+names; I cannot tell from here how well recording goes with JAWS.
+
+When you come back to BlisStudio, it asks Suno for your voices again. Your voices, and those you
+have loved on suno.com, are then offered:
+
+- in New song, in **Vocal gender, or your own voice**, after Male and Female;
+- in Cover and Extend, in a new **Voice** box (Alt+O);
+- in Speech, as before.
+
+A voice always sings, so with Instrumental ticked, BlisStudio says so and takes you to the box.
+Your account has no voices yet, so this is checked with made-up ones in the probe, and
+**untested** against Suno.
+
+### Custom models (idea 4, explored)
+
+On suno.com, some plans can train a **custom model** on your own songs, so that new songs sound
+more like yours. Suno lets apps list them and make songs with them, but not train them; training
+is done on suno.com. Your account has none, own or shared. As it cost little, the Model boxes of
+New song and the Remix windows now offer any you have, after Suno's own, as "Your model" and its
+name. Nothing more is planned unless you would like it (Q3).
+
+### Questions
+
+Q1. Shall I make **v0.1.0-beta.3** from this round, a draft as before, so that you can update to
+it from beta.2 with Help, Check for a newer version? That would also try updating once more, from
+your own copy.
+
+ANSWER:
+
+Q2. For **v1.0.0**: what is left, as I see it, is a comment posted for real (test step 4), and
+anything you find in this test. Once those are settled, I will make v1.0.0 as a draft, with
+release notes in plain words, as you agreed in entry 23. Is there anything else you would like in
+version 1?
+
+ANSWER:
+
+Q3. Custom models: is this worth more for you, such as a page in the guide on training one on
+suno.com, or is listing them enough?
+
+ANSWER:
+
 ## Entry 23 — Your answers: posting comments, the first releases, towards version 1 (2026-12-13)
 
 Thank you for the answers to entry 22 and `test-milestone-12.txt`. The test is
