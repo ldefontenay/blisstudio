@@ -93,8 +93,10 @@ const IDM_WRITE_COMMENT: i32 = 2082;
 const IDM_NOTIFICATIONS: i32 = 2083;
 const IDM_NEWER: i32 = 2084;
 const IDM_EDIT_SONG: i32 = 2085;
+const IDM_REUSE: i32 = 2086;
 /// The remix items, in the Create menu and the context menu's Remix.
-const REMIX_ITEMS: [(i32, &str); 6] = [
+const REMIX_ITEMS: [(i32, &str); 7] = [
+    (IDM_REUSE, "Make this song &again, with changes..."),
     (IDM_COVER, "&Cover this song..."),
     (IDM_EXTEND, "E&xtend this song..."),
     (IDM_MASHUP, "&Mash up this song with another..."),
@@ -1021,6 +1023,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_list(hwnd, app, false);
         }
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
+        UiEvent::Reuse(song) => reuse_song(hwnd, app, &song),
         UiEvent::EditSong(song) => {
             let name = suno::title_of(&song);
             let asked = crate::songedit::ask(hwnd, &song.title, &song.lyrics);
@@ -2218,6 +2221,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_COMMENTS => comments(hwnd, app),
         IDM_NOTIFICATIONS => notifications(hwnd, app),
         IDM_EDIT_SONG => edit_song(hwnd, app),
+        IDM_REUSE => reuse(hwnd, app),
         IDM_NEWER => {
             say(hwnd, "Looking on GitHub for a newer version.");
             send(app, Command::Newer { asked: true });
@@ -4450,12 +4454,18 @@ fn create_song(hwnd: HWND, app: &mut App) {
     if needs_sign_in(hwnd, app) {
         return;
     }
+    let start = app.last_request.clone();
+    create_from(hwnd, app, start);
+}
+
+/// The Create window, starting from `start`, then the worker makes the
+/// songs. Nothing is spent until the user presses Create in it.
+fn create_from(hwnd: HWND, app: &mut App, mut start: crate::create::Request) {
     let models = app
         .usage
         .as_ref()
         .map(|u| u.models.clone())
         .unwrap_or_default();
-    let mut start = app.last_request.clone();
     // A workspace shown now is where new songs are wanted, most likely.
     if let View::Workspace(id, name) = &app.view {
         start.workspace = Some(Group {
@@ -4482,6 +4492,70 @@ fn create_song(hwnd: HWND, app: &mut App) {
             "No song created. What you typed is kept for next time.",
         ),
     }
+}
+
+/// Create, Make this song again, with changes: the Create window, filled
+/// in with the song's own title, lyrics, style and model, to change and
+/// send. suno.com calls it "reuse prompt", which blind users found hard
+/// there (log entry 23).
+fn reuse(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let song = app.songs[i].clone();
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    // Someone else's: Suno lets apps read only the user's own, so what
+    // suno.com's page said is used.
+    if others(&song) {
+        return reuse_song(hwnd, app, &song);
+    }
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!("Fetching the words and style of {}.", suno::title_of(&song)),
+    );
+    send(app, Command::Reuse { id: song.id });
+}
+
+/// The request to start from, to make `song` again.
+fn reuse_request(
+    song: &Song,
+    models: &[String],
+    last: &crate::create::Request,
+) -> crate::create::Request {
+    let lyrics = song.lyrics.trim().to_string();
+    crate::create::Request {
+        custom: true,
+        title: song.title.trim().to_string(),
+        instrumental: lyrics.is_empty(),
+        lyrics,
+        style: song.style.trim().to_string(),
+        description: song.description.trim().to_string(),
+        model: models.iter().find(|m| **m == song.model).cloned(),
+        workspace: None,
+        ..last.clone()
+    }
+}
+
+/// The Create window, filled in from `song`.
+fn reuse_song(hwnd: HWND, app: &mut App, song: &Song) {
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let start = reuse_request(song, &models, &app.last_request);
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!(
+            "Making {} again: its title, lyrics and style are filled in. Change what you like, then press Create.",
+            suno::title_of(song)
+        ),
+    );
+    create_from(hwnd, app, start);
 }
 
 /// The chosen song, if it can be made into another: refused, and None, if
@@ -5951,6 +6025,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reuse_starts_from_the_song() {
+        let song = Song {
+            title: "Rain".into(),
+            lyrics: "[Verse]
+la"
+            .into(),
+            style: "jazz".into(),
+            model: "v6".into(),
+            ..Song::default()
+        };
+        let last = crate::create::Request {
+            weirdness: Some(40),
+            ..Default::default()
+        };
+        let r = reuse_request(&song, &["v6".into(), "v6-mini".into()], &last);
+        assert!(r.custom && !r.instrumental);
+        assert_eq!((r.title.as_str(), r.style.as_str()), ("Rain", "jazz"));
+        assert_eq!(r.model.as_deref(), Some("v6"));
+        assert_eq!(r.weirdness, Some(40));
+        // A model no longer offered falls back to the plan's default; no
+        // lyrics, an instrumental.
+        let old = Song {
+            model: "v3".into(),
+            ..Song::default()
+        };
+        let r = reuse_request(&old, &["v6".into()], &last);
+        assert_eq!(r.model, None);
+        assert!(r.instrumental);
+    }
+
+    #[test]
     fn notifications_read_as_sentences() {
         let none = serde_json::json!({ "items": [], "lines": ["No notifications here yet"] });
         assert_eq!(
@@ -6142,6 +6247,7 @@ mod tests {
             ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
             ("IDM_NEWER", IDM_NEWER),
             ("IDM_EDIT_SONG", IDM_EDIT_SONG),
+            ("IDM_REUSE", IDM_REUSE),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

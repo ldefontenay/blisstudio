@@ -79,7 +79,7 @@ BlisStudio stands:
   BlisStudio: every control is named, which the probe checks each round.
 - **The model menu and the instrumental and custom checkboxes cannot be reached** with NVDA or
   VoiceOver. BlisStudio: ordinary Windows controls in the Create window.
-- **Focus jumps away from dialogs**, such as while lyrics are written. BlisStudio: focus stays
+	- **Focus jumps away from dialogs**, such as while lyrics are written. BlisStudio: focus stays
   where you are.
 - **Filters with no word of which is chosen.** BlisStudio: the Show tree and Find.
 - **Choosing several songs is made for a mouse.** BlisStudio: Shift and Ctrl with the arrows.
@@ -111,12 +111,12 @@ So BlisStudio already covers most of it. Ideas of my own for version 1, for you 
 Q1. Which of ideas 1 to 5 would you like in version 1? My suggestion: 1, 2 and 5, which help most.
 3 and 4 can wait.
 
-ANSWER:
+ANSWER: Good, but have 3 as the next priority, then we can explore 4.
 
 Q2. For version 1 itself: once these are done and tested, shall I make v1.0.0, a draft as before,
 with release notes in plain words, as VidFetch's are?
 
-ANSWER:
+ANSWER: Yes.
 
 ## Entry 22 — Your answers: comments in one window, More row, stems message, GitHub (2026-12-13)
 

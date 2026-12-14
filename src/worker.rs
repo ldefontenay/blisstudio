@@ -111,6 +111,10 @@ pub enum Command {
     Details {
         id: String,
     },
+    /// A song, fetched to make again with changes.
+    Reuse {
+        id: String,
+    },
     /// A song, fetched to edit its text.
     EditSong {
         id: String,
@@ -309,6 +313,8 @@ pub enum UiEvent {
         id: String,
     },
     Details(Song),
+    /// A song to make again with changes, as Suno has it.
+    Reuse(Song),
     /// A song to edit the text of, as Suno has it.
     EditSong(Song),
     /// A song's text is changed.
@@ -509,6 +515,10 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             folder,
             spend,
         } => download(&client, &sink, *song, name, &folder, spend).await,
+        Command::Reuse { id } => match suno::song(&client, &id).await {
+            Ok(s) => sink.send(UiEvent::Reuse(s)),
+            Err(e) => sink.error(e),
+        },
         Command::EditSong { id } => match suno::song(&client, &id).await {
             Ok(s) => sink.send(UiEvent::EditSong(s)),
             Err(e) => sink.error(e),

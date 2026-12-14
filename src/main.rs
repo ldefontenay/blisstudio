@@ -13,6 +13,7 @@ mod create;
 mod error;
 mod extras;
 mod listen;
+mod lyricskeys;
 mod mcp;
 mod media;
 mod message;

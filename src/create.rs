@@ -322,6 +322,7 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     check(hwnd, IDC_C_CUSTOM, r.custom);
     set_text(hwnd, IDC_C_DESC, &r.description);
     set_text(hwnd, IDC_C_LYRICS, &r.lyrics);
+    crate::lyricskeys::attach(item(hwnd, IDC_C_LYRICS));
     set_text(hwnd, IDC_C_STYLE, &r.style);
     set_text(hwnd, IDC_C_TITLE, &r.title);
     check(hwnd, IDC_C_INSTRUMENTAL, r.instrumental);

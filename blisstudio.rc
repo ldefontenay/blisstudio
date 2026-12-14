@@ -207,6 +207,7 @@ END
 #define IDM_NOTIFICATIONS   2083
 #define IDM_NEWER           2084
 #define IDM_EDIT_SONG       2085
+#define IDM_REUSE           2086
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -318,6 +319,7 @@ BEGIN
     POPUP "&Create"
     BEGIN
         MENUITEM "New &song...\tCtrl+N", IDM_CREATE
+        MENUITEM "Make this song &again, with changes...", IDM_REUSE
         MENUITEM SEPARATOR
         MENUITEM "&Cover this song...", IDM_COVER
         MENUITEM "E&xtend this song...", IDM_EXTEND

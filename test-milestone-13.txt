@@ -16,7 +16,7 @@ SECTION 1: THE RELEASES AND UPDATING
    folder of its own, such as Documents\BlisStudio, and start it there.
    Expected: it starts as usual, with your sign-in and settings.
 
-ANSWER:
+I can't find how to edit it -- I had to click on the tagged tab and then on the top link to bring the app's page up with the downloads, but can't edit it to release it. Please give me more precise jaws-friendly steps or do it for me.
 
 2. Publish the draft v0.1.0-beta.2 the same way. In the BlisStudio from
    step 1, use Help, Check for a newer version. Expected: "BlisStudio
@@ -25,12 +25,12 @@ ANSWER:
    starts again by itself and says "BlisStudio is updated to version
    0.1.0-beta.2."
 
-ANSWER:
+ANSWER: Same as above.
 
 3. Use Help, Check for a newer version again. Expected: "This is the
    latest version of BlisStudio."
 
-ANSWER:
+ANSWER: TBC
 
 ANYTHING ODD:
 
@@ -42,7 +42,7 @@ SECTION 2: COMMENTS
    Press Ctrl+Shift+C on a song with comments. Expected: focus on the
    comments, at the top, not in the box below.
 
-ANSWER:
+ANSWER: Ok
 
 5. Only if you are happy to post a real comment: on a song of yours,
    press Ctrl+Shift+C, Alt+Y, type a few words and press Enter.
@@ -50,9 +50,9 @@ ANSWER:
    your comment in it. If it says something went wrong, please copy
    what it says here. Untested: the first time Enter reaches suno.com.
 
-ANSWER:
+ANSWER: Comments still not appearing, tried on somebody's published song in my liked songs list.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: EDITING A SONG
@@ -63,21 +63,21 @@ SECTION 3: EDITING A SONG
    Expected: "Saved the changes to ...", and the list shows the new
    title.
 
-ANSWER:
+ANSWER: Ok
 
 7. Press F2 on it again and put the old title back, if you like. Try
    the lyrics box: Enter makes a new line there; Tab goes on to the
    description, then Save. Press Escape to leave without changing.
    Expected: "Not changed."
 
-ANSWER:
+ANSWER: Ok
 
 8. Press F2 in Explore, on someone else's song. Expected: a message
    saying it works only on your own songs.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 4: THE GUIDE
@@ -85,9 +85,10 @@ SECTION 4: THE GUIDE
 9. Press F1. New: Edit the song's text, under More about a song, and F2
    in the keys table. Do they read well?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: No, very good. Just for clarity, does this mean I can actually change the words of a song?
+
