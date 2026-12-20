@@ -95,6 +95,7 @@ const IDM_NEWER: i32 = 2084;
 const IDM_EDIT_SONG: i32 = 2085;
 const IDM_REUSE: i32 = 2086;
 const IDM_MAKE_VOICE: i32 = 2087;
+const IDM_VOICES: i32 = 2088;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 7] = [
     (IDM_REUSE, "Make this song &again, with changes..."),
@@ -470,6 +471,9 @@ unsafe extern "system" fn dialog_proc(
                             || v.starts_with("stem")
                             || v == "list"
                             || v == "edit-song"
+                            || v == "web-check"
+                            || v == "forget"
+                            || v == "voices"
                             || v.starts_with("act:")
                             || v.starts_with("browse:")
                     }) {
@@ -832,6 +836,17 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.me = Some(me);
         }
         UiEvent::SignedOut => {
+            // The internal browser is signed out of suno.com too, so the
+            // next sign-in can be another account.
+            if let Err(why) = crate::web::forget_suno(hwnd) {
+                say(
+                    hwnd,
+                    &format!(
+                        "{why} Before signing in with another account, close BlisStudio, then delete the Browser folder in {}.",
+                        crate::config::local_dir().display()
+                    ),
+                );
+            }
             app.signed_in = false;
             app.me = None;
             app.usage = None;
@@ -942,6 +957,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         }
         UiEvent::Voices(v) => app.voices = v,
         UiEvent::CustomModels(m) => app.custom_models = m,
+        UiEvent::VoiceList(list) => your_voices(hwnd, app, &list),
         UiEvent::VoicePage(url) => {
             if browse(&url) {
                 app.voices_stale = true;
@@ -2253,6 +2269,12 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_NOTIFICATIONS => notifications(hwnd, app),
         IDM_EDIT_SONG => edit_song(hwnd, app),
         IDM_REUSE => reuse(hwnd, app),
+        IDM_VOICES => {
+            if !needs_sign_in(hwnd, app) {
+                set_text(hwnd, IDC_STATUS, "Asking Suno for your voices.");
+                send(app, Command::VoiceList);
+            }
+        }
         IDM_MAKE_VOICE => {
             if !needs_sign_in(hwnd, app) {
                 set_text(hwnd, IDC_STATUS, "Asking Suno for its voice page.");
@@ -4175,6 +4197,42 @@ fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
 /// `BLISSTUDIO_PROBE=sign-in` starts Suno's own sign-in instead, in the
 /// internal browser, to see where focus lands in it.
 fn probe_website(hwnd: HWND, app: &mut App) {
+    // `voices`: the Your voices window, with made-up voices; nothing opens.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "voices") {
+        let made_up = |id: &str, name: &str, owned: bool| crate::voices::Voice {
+            id: id.into(),
+            name: name.into(),
+            description: "A made-up voice.".into(),
+            owned,
+            public: !owned,
+        };
+        let pick = crate::voices::show(
+            hwnd,
+            &[
+                made_up("v1", "Probe voice", true),
+                made_up("v2", "Loved voice", false),
+            ],
+        );
+        return say(hwnd, &format!("The probe chose {pick:?}; nothing opened."));
+    }
+    // `web-check`: whether the internal browser is signed in to suno.com,
+    // said as streaming being turned on is. `forget`: the browser forgets
+    // suno.com, as Sign out does; check it with `web-check` after.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && (v == "web-check" || v == "forget")
+    {
+        app.cfg.play_through_website = true;
+        if v == "forget" {
+            return match crate::web::forget_suno(hwnd) {
+                Ok(()) => say(hwnd, "The probe: the internal browser forgot suno.com."),
+                Err(why) => say(hwnd, &why),
+            };
+        }
+        if let Err(why) = crate::web::check(hwnd) {
+            say(hwnd, &why);
+        }
+        return;
+    }
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
         return command(hwnd, app, IDM_SIGN_IN);
     }
@@ -4493,6 +4551,45 @@ fn create_song(hwnd: HWND, app: &mut App) {
     }
     let start = app.last_request.clone();
     create_from(hwnd, app, start);
+}
+
+/// Create, Your voices: the list, then a voice's page on suno.com, or the
+/// page for making a new one.
+fn your_voices(hwnd: HWND, app: &mut App, list: &[crate::voices::Voice]) {
+    let n = list.len();
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &match n {
+            0 => "You have no voices yet.".to_string(),
+            1 => "You have 1 voice.".to_string(),
+            n => format!("You have {n} voices."),
+        },
+    );
+    let pick = crate::voices::show(hwnd, list);
+    focus(hwnd, IDC_LIST);
+    match pick {
+        Some(crate::voices::Pick::Open(v)) => match crate::voices::page(&v) {
+            Some(url) if browse(&url) => {
+                app.voices_stale = true;
+                say(
+                    hwnd,
+                    &format!(
+                        "Opening {} on suno.com in your browser. There, its Public switch makes it public or private, Favorite this Voice loves it, Create with Voice makes a song in it, and More actions has more.",
+                        v.name
+                    ),
+                );
+            }
+            Some(_) => refused(hwnd, app, "Windows could not open your browser."),
+            None => refused(
+                hwnd,
+                app,
+                "Suno gave this voice an ID BlisStudio does not understand.",
+            ),
+        },
+        Some(crate::voices::Pick::New) => command(hwnd, app, IDM_MAKE_VOICE),
+        None => say(hwnd, "Closed your voices."),
+    }
 }
 
 /// A made-up offer for the probes, with a voice and a custom model of
@@ -5782,6 +5879,7 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_SOUND, signed);
     enable(IDM_SPEECH, signed);
     enable(IDM_MAKE_VOICE, signed);
+    enable(IDM_VOICES, signed);
     let like = if song.is_some_and(|s| s.liked) {
         "Un&like\tCtrl+L"
     } else {
@@ -6303,6 +6401,7 @@ la"
             ("IDM_EDIT_SONG", IDM_EDIT_SONG),
             ("IDM_REUSE", IDM_REUSE),
             ("IDM_MAKE_VOICE", IDM_MAKE_VOICE),
+            ("IDM_VOICES", IDM_VOICES),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

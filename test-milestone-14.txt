@@ -20,14 +20,14 @@ SECTION 1: POSTING A COMMENT
    comments window again, with your comment in it. If anything else is
    said, please copy it here. Untested: the first comment sent this way.
 
-ANSWER:
+ANSWER: Ok.
 
 2. If step 1 worked, and you are happy to: the same on someone else's
    song, such as one in your liked songs.
 
-ANSWER:
+ANSWER: Ok.
 
-ANYTHING ODD:
+ANYTHING ODD: No, very pleased with this.
 
 
 SECTION 2: SECTION TAGS
@@ -38,21 +38,21 @@ SECTION 2: SECTION TAGS
    Outro, End. Press C. Expected: "Chorus added", and a line [Chorus]
    above the first line.
 
-ANSWER:
+ANSWER: Ok
 
 4. Press Down Arrow a few times, then Ctrl+Shift+T. Expected: where you
    are, such as "Chorus, line 2", or "Verse 2, line 1" if the song has
    tags of its own. Try it on a tag line and on a blank line too.
 
-ANSWER:
+ANSWER: Ok.
 
 5. Press Ctrl+End, then Ctrl+T, then O for Outro. Expected: [Outro] on
    a new line after the last line, and you on an empty line below it.
    Then press Escape to leave without saving. Expected: "Not changed."
 
-ANSWER:
+ANSWER: Ok.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: MAKE THIS SONG AGAIN
@@ -65,9 +65,9 @@ SECTION 3: MAKE THIS SONG AGAIN
    as with any Create. If you would rather not spend, press Escape
    instead: "No song created. What you typed is kept for next time."
 
-ANSWER:
+ANSWER: Ok.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 4: YOUR OWN VOICE
@@ -78,20 +78,20 @@ SECTION 4: YOUR OWN VOICE
    and, after pressing it, a Create Voice button? You need not make a
    voice; if you do, please say how the recording went with JAWS.
 
-ANSWER:
+ANSWER: I created a test voice. The process is accessible when wearing a headset to ensure that Jaws speech doesn't interfere with the voice recording or the verification recording. After experimenting with the workflow a few times, most users should be ok with it.
 
 8. Back in BlisStudio, press Ctrl+N and Alt+G. Expected: "Vocal gender,
    or your own voice", with Suno chooses, Male and Female, and then your
    own voices, if you have made or loved any. Press Escape.
 
-ANSWER:
+ANSWER: Ok.
 
 9. Choose a song and open Create, Cover this song. Expected: a Voice box,
    Alt+O, after the Title box. Press Escape. Expected: "Nothing made."
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No. Should the voice options in "cover this song" also include male or female? Currently its just "suno chooses" or my own voice. Just checking.
 
 
 SECTION 5: THE GUIDE
@@ -101,9 +101,10 @@ SECTION 5: THE GUIDE
     "Your own voice, and your own models". Do they read well? Would you
     like more examples, and of what?
 
-ANSWER:
+ANSWER: Good for now.
 
 
 ANYTHING ELSE you noticed, liked or missed:
 
-ANSWER:
+ANSWER: Does Suno offer features to manage recorded voices, e.g. renaming or deleting or previewing them? I also got the impression, maybe incorrectly,  that its possible to "love" a voice from another creater and use that in my songs?
+

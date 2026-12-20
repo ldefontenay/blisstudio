@@ -400,6 +400,32 @@ pub async fn custom_models(client: &Client) -> Result<Vec<Group>> {
     Ok(out)
 }
 
+/// The user's voices, own then loved, as the Your voices window lists them.
+pub async fn voice_list(client: &Client) -> Result<Vec<crate::voices::Voice>> {
+    let mut out: Vec<crate::voices::Voice> = Vec::new();
+    for collection in ["own", "loved"] {
+        let v = client
+            .call_tool(
+                "voices-list",
+                json!({ "collection": collection, "limit": 100 }),
+            )
+            .await?;
+        for g in v["voices"].as_array().into_iter().flatten() {
+            let voice = crate::voices::Voice {
+                id: text(&g["id"]),
+                name: text(&g["name"]),
+                description: text(&g["description"]),
+                owned: g["is_owned"].as_bool().unwrap_or(collection == "own"),
+                public: g["is_public"].as_bool().unwrap_or(false),
+            };
+            if !voice.id.is_empty() && !out.iter().any(|o| o.id == voice.id) {
+                out.push(voice);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The address of suno.com's page for making a voice of the user's own.
 pub async fn voice_page(client: &Client) -> Result<String> {
     let v = client.call_tool("voices-start", json!({})).await?;

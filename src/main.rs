@@ -27,6 +27,7 @@ mod stems;
 mod stretch;
 mod suno;
 mod ui;
+mod voices;
 mod web;
 mod worker;
 

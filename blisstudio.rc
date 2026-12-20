@@ -66,6 +66,9 @@ END
 #define IDD_STEMS           133
 #define IDD_COMMENTS        134
 #define IDD_EDIT_SONG       135
+#define IDD_VOICES          136
+#define IDC_V_LIST          1370
+#define IDC_V_NEW           1371
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -211,6 +214,7 @@ END
 #define IDM_EDIT_SONG       2085
 #define IDM_REUSE           2086
 #define IDM_MAKE_VOICE      2087
+#define IDM_VOICES          2088
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -337,6 +341,7 @@ BEGIN
         MENUITEM "Sound &effect...", IDM_SOUND
         MENUITEM "S&peech...", IDM_SPEECH
         MENUITEM SEPARATOR
+        MENUITEM "Your v&oices...", IDM_VOICES
         MENUITEM "Make your own &voice, on suno.com...", IDM_MAKE_VOICE
     END
 
@@ -429,6 +434,18 @@ END
 // A question with two answers. The answers' wording, and which is the default
 // for Enter, are set at run time: the safe answer is the default, and when it
 // is "no" the buttons swap so that it comes first (message.rs).
+IDD_VOICES DIALOGEX 0, 0, 304, 170
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Your voices - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Voices, yours and those you have loved; Enter opens one on suno.com:", -1, 7, 7, 290, 8
+    LISTBOX    IDC_V_LIST, 7, 18, 290, 124, LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "&Open its page on suno.com", IDOK, 7, 149, 110, 14, WS_TABSTOP
+    PUSHBUTTON "&Make a new voice...", IDC_V_NEW, 122, 149, 90, 14, WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 247, 149, 50, 14, WS_TABSTOP
+END
+
 IDD_ASK DIALOGEX 0, 0, 304, 180
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "BlisStudio"

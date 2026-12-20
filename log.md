@@ -112,19 +112,19 @@ Q1. Shall I make **v0.1.0-beta.3** from this round, a draft as before, so that y
 it from beta.2 with Help, Check for a newer version? That would also try updating once more, from
 your own copy.
 
-ANSWER:
+ANSWER: No, you've tested the functionality and I trust that it works.
 
 Q2. For **v1.0.0**: what is left, as I see it, is a comment posted for real (test step 4), and
 anything you find in this test. Once those are settled, I will make v1.0.0 as a draft, with
 release notes in plain words, as you agreed in entry 23. Is there anything else you would like in
 version 1?
 
-ANSWER:
+ANSWER: I'd like to test what works on a free Suno account.
 
 Q3. Custom models: is this worth more for you, such as a page in the guide on training one on
 suno.com, or is listing them enough?
 
-ANSWER:
+ANSWER: I'd be interested in exploring the usecase. Maybe after releasing v1?
 
 ## Entry 23 — Your answers: posting comments, the first releases, towards version 1 (2026-12-13)
 

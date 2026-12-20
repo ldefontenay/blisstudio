@@ -38,9 +38,10 @@ use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler,
-    CallDevToolsProtocolMethodCompletedHandler, CoreWebView2EnvironmentOptions,
-    CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    CallDevToolsProtocolMethodCompletedHandler, ClearBrowsingDataCompletedHandler,
+    CoreWebView2EnvironmentOptions, CreateCoreWebView2ControllerCompletedHandler,
+    CreateCoreWebView2EnvironmentCompletedHandler, ExecuteScriptCompletedHandler,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler,
     WebMessageReceivedEventHandler,
 };
 use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -1937,6 +1938,41 @@ pub fn outcome() -> String {
 /// ("song" or "playlist"), id, title and style.
 pub fn found() -> serde_json::Value {
     with(|b| b.found.take()).unwrap_or_default()
+}
+
+/// Sign out: the internal browser forgets suno.com, its sign-in and all
+/// it kept, so that the next sign-in can be another account (log entry 25).
+/// Err: the browser could not start, or would not forget, in words.
+pub fn forget_suno(owner: HWND) -> Result<(), String> {
+    ensure(owner)?;
+    with(|b| {
+        b.doing = Doing::Nothing;
+        b.task = None;
+        go(&b.view, "about:blank");
+        let profile = b
+            .view
+            .cast::<ICoreWebView2_13>()
+            .and_then(|v| unsafe { v.Profile() })
+            .and_then(|p| p.cast::<ICoreWebView2Profile2>());
+        match profile {
+            Ok(p) => unsafe {
+                p.ClearBrowsingDataAll(&ClearBrowsingDataCompletedHandler::create(Box::new(|_| {
+                    Ok(())
+                })))
+                .map_err(|e| {
+                    format!(
+                        "The internal browser would not forget suno.com: {}",
+                        e.message()
+                    )
+                })
+            },
+            Err(e) => Err(format!(
+                "The internal browser would not forget suno.com: {}",
+                e.message()
+            )),
+        }
+    })
+    .unwrap_or_else(|| Err("The internal browser did not start.".into()))
 }
 
 /// Opens Suno's own sign-in page, for BlisStudio's connection to Suno, in

@@ -123,6 +123,8 @@ pub enum Command {
     Voices,
     /// suno.com's page for making a voice of the user's own.
     VoicePage,
+    /// The user's voices, for the Your voices window.
+    VoiceList,
     /// The song's text changed: only what is given.
     SaveSong {
         id: String,
@@ -269,6 +271,8 @@ pub enum UiEvent {
     CustomModels(Vec<Group>),
     /// The address of suno.com's page for making a voice.
     VoicePage(String),
+    /// The user's voices, for the Your voices window.
+    VoiceList(Vec<crate::voices::Voice>),
     /// A song's timed lyrics, or none, with Suno's status, such as
     /// "unavailable".
     Lines {
@@ -528,6 +532,10 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             Err(e) => sink.error(e),
         },
         Command::Voices => voices(&client, &sink).await,
+        Command::VoiceList => match suno::voice_list(&client).await {
+            Ok(v) => sink.send(UiEvent::VoiceList(v)),
+            Err(e) => sink.error(e),
+        },
         Command::VoicePage => match suno::voice_page(&client).await {
             Ok(url) if url.starts_with("https://") => sink.send(UiEvent::VoicePage(url)),
             Ok(_) => sink.send(UiEvent::VoicePage("https://suno.com/create/voice".into())),
