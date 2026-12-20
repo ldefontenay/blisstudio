@@ -162,7 +162,7 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 - Then (log entry 25, `test-milestone-15.txt`): comments post (proven by the user). Sign out
   also makes the internal browser forget suno.com (`web::forget_suno`, ClearBrowsingDataAll;
   proven on a copied browser folder with probes `forget` then `web-check`), so a free account
-  can be tried. Create, Your voices (`srcoices.rs`, IDD_VOICES; `suno::voice_list`; Enter
+  can be tried. Create, Your voices (`src\voices.rs`, IDD_VOICES; `suno::voice_list`; Enter
   opens suno.com/voice/<id>; probe `voices`). Plan refusals get a plain hint
   (`mcp::tool_error_words`). Cover/Extend take no vocal gender, only `voice_id`. Next: the
   user's free-account test, then v1.0.0 (merge, push, draft release; entry 25, Q1).
