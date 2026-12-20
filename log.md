@@ -2,6 +2,77 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 25 — Your answers: your own voice, a free account, towards version 1 (2026-12-20)
+
+Thank you for the answers to entry 24 and `test-milestone-14.txt`, and for the comments working at
+last. The test is `test-milestone-15.txt`: trying BlisStudio with a free Suno account. No song
+credits were spent: still 54 of the 200.
+
+### Your answers, in short
+
+- Q1, beta.3: none, as you said. The next release is v1.0.0.
+- Q2, before version 1: you would like to try what works on a free Suno account. That is the new
+  test, and I have made it possible (below).
+- Q3, custom models: we explore them after version 1.
+
+### Male or female in Cover (your test, step 9)
+
+Cover and Extend offer only "Suno chooses" or your own voices, because Suno's tools for cover and
+extend take no vocal gender, only a voice. New song is the only one where Suno takes Male or
+Female. For a cover sung by a man or a woman, say so in Style, such as "female vocals". The guide
+now says so.
+
+### Managing your voices (your question)
+
+What Suno lets apps do with voices is only to list them, with each one's name, description, and
+whether it is yours and public, and to sing in them. There is no way for an app to play, rename or
+delete one. So:
+
+- **New: Create, Your voices...** lists your voices and those you have loved, such as
+  "Accessibility test My Voice - Dec 20, yours, private. Just testing the recording workflow with
+  Jaws." Enter on one opens its own page on suno.com, in your browser. "Make a new voice" is in
+  the same window.
+- I read your test voice's page, signed in, pressing nothing that changes anything. It has a
+  **Public** switch (off), **Create with Voice**, **Favorite this Voice**, **More actions**, and a
+  player. I could not open More actions from a script, so I cannot say what is in it; renaming and
+  deleting are most likely there. If you look, please say what you find (test step 9).
+
+**Loving other creators' voices:** yes, I think your impression is right. A voice made public has
+its own page with "Favorite this Voice", and Suno lists the voices you have loved alongside your
+own; its tool for finding voices also finds "any public one they may sing in". suno.com's own
+Voices page also says "For your use only... only you can use it to create" of your own recording,
+so a voice stays yours unless you make it public. I have not seen a public voice of someone else
+to prove it.
+
+Your note on headsets is now in the guide: a headset keeps JAWS's speech out of the recording and
+out of the check that the voice is yours.
+
+### Found and fixed: Sign out left suno.com signed in
+
+To try a free account, you sign out and sign in with the other account. I found that this would
+have gone wrong: **Sign out** forgot BlisStudio's own sign-in to Suno, but BlisStudio's internal
+browser stayed signed in to suno.com. Signing in again then goes through that browser, so it
+would most likely have signed you straight back in to your own account, without asking.
+
+Now Sign out also makes the internal browser forget suno.com. I proved it on a copy of
+BlisStudio's browser folder, while BlisStudio was closed: signed in before, then forgotten, then
+signed out when BlisStudio started again. The copy is deleted.
+
+### Plan refusals said plainly
+
+A free account will meet refusals, such as Male or Female needing a paid plan. BlisStudio already
+says these in Suno's own words. When those words are about the plan, it now adds: "Your Suno plan
+may not include this. Account, Get more credits on suno.com, shows Suno's plans." I do not know
+Suno's exact words for these, so your test will show whether this catches them.
+
+### Questions
+
+Q1. After the free-account test, and anything it finds, I will make **v1.0.0**: merge this work
+into main, push it to GitHub, and make the release as a draft, with release notes in plain words,
+for you to publish, or for me to publish if you say so here. Is that right?
+
+ANSWER:
+
 ## Entry 24 — Your answers: Make again, section tags, a worked example, your own voice (2026-12-14)
 
 Thank you for the answers to entry 23 and `test-milestone-13.txt`. The test is

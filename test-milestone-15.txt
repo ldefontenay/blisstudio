@@ -1,0 +1,147 @@
+BlisStudio milestone 15 test: a free Suno account, and your voices
+
+A test of BlisStudio with a free Suno account, before version 1. See log
+entry 25.
+
+SPENDING: the free account's own credits only, which Suno gives free
+each day. Nothing here spends your own account's credits. Sections 3 and
+4 spend some of the free account's; skip any step you like.
+
+You will need a free Suno account, with its own email address. Please
+write your answers after each ANSWER line. Leave any you cannot do blank. For anything refused, please copy what
+BlisStudio says: that is what this test is most for. Save the file when
+you are done.
+
+Use the copy built for this test:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: YOUR VOICES (your own account, before switching)
+
+1. Open the Create menu and choose "Your voices". Expected: a list with
+   your test voice, saying "yours, private", and its description; then
+   the buttons Open its page on suno.com, Make a new voice, and Close.
+
+ANSWER:
+
+2. Press Enter on your voice. Expected: its suno.com page opens in your
+   browser. If you like, look at "More actions" there and say what it
+   offers, such as rename or delete. Change nothing you want to keep.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: SWITCHING TO THE FREE ACCOUNT
+
+3. In BlisStudio, choose File, Sign out, and answer Sign out. Expected:
+   "Signed out of Suno", and an empty list.
+
+ANSWER:
+
+4. Choose File, Sign in to Suno. Expected: Suno's sign-in page, asking
+   you to sign in, not signing you in by itself. Sign in with the free
+   account, and allow BlisStudio in. Expected: "Signed in", and the free
+   account's songs, if it has any.
+
+ANSWER:
+
+5. Choose Account, Credits and plan (Ctrl+I). Please copy what it says.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: MAKING ON A FREE ACCOUNT
+
+For each, please write whether it worked, or copy what was said.
+
+6. New song (Ctrl+N), Simple: a short description, then Create. Check the
+   Model box first and say which models it offers.
+
+ANSWER:
+
+7. New song, Custom: a few lines of lyrics, a style, and Male in "Vocal
+   gender, or your own voice". Then Create.
+
+ANSWER:
+
+8. On one of the new songs: Create, Cover this song, then Create.
+
+ANSWER:
+
+9. On one of the new songs: Create, Extend this song, then Create.
+
+ANSWER:
+
+10. Create, Sound effect, such as "rain on a tin roof", then Create.
+
+ANSWER:
+
+11. Create, Speech: a sentence typed in, then Create.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: SONGS ON A FREE ACCOUNT
+
+12. Press Enter on a new song. Does it play in BlisStudio, or open on
+    suno.com?
+
+ANSWER:
+
+13. Ctrl+D on a new song. What does the question say about download
+    credits? Download it only if you are happy to.
+
+ANSWER:
+
+14. Create, Get stems, on a new song. What happens?
+
+ANSWER:
+
+15. Song, About the music; and Song, Ask Suno about this song.
+
+ANSWER:
+
+16. Song, Save as a MIDI file. (Your own plan refused this; a free one
+    likely will too.)
+
+ANSWER:
+
+17. Song, Edit the song's text (F2): change the title a little, Save.
+
+ANSWER:
+
+18. Song, Add to playlist, New playlist, on a new song. Then Song,
+    Move to workspace, New workspace.
+
+ANSWER:
+
+19. In the Show tree, Discover: Explore. Does the list fill, and do
+    songs play?
+
+ANSWER:
+
+20. Create, Your voices, and Create, Make your own voice. What does
+    each say?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: BACK TO YOUR OWN ACCOUNT
+
+21. File, Sign out, then File, Sign in to Suno, with your own account.
+    Expected: your own songs again, and your test voice in Your voices.
+
+ANSWER:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:
