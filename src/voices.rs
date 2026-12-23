@@ -141,14 +141,14 @@ mod tests {
     #[test]
     fn reads_a_voice() {
         let v = Voice {
-            id: "c358a66c-5bf9".into(),
+            id: "a1b2c3d4-0000".into(),
             name: "My voice".into(),
             description: "Just testing.".into(),
             owned: true,
             public: false,
         };
         assert_eq!(line(&v), "My voice, yours, private. Just testing.");
-        assert_eq!(page(&v).unwrap(), "https://suno.com/voice/c358a66c-5bf9");
+        assert_eq!(page(&v).unwrap(), "https://suno.com/voice/a1b2c3d4-0000");
         let odd = Voice {
             id: "x/../y".into(),
             ..v
