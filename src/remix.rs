@@ -52,6 +52,8 @@ const IDC_R_VARIETY_LABEL: i32 = 1224;
 const IDC_R_VARIETY: i32 = 1225;
 const IDC_R_WORKSPACE: i32 = 1226;
 const IDC_R_MAX: i32 = 1227;
+const IDC_R_VOICE_LABEL: i32 = 1228;
+const IDC_R_VOICE: i32 = 1229;
 
 const VARIETIES: [&str; 6] = [
     "The model's default",
@@ -105,6 +107,8 @@ impl Kind {
                 IDC_R_LYRICS,
                 IDC_R_STYLE_LABEL,
                 IDC_R_STYLE,
+                IDC_R_VOICE_LABEL,
+                IDC_R_VOICE,
                 IDC_R_AVOID_LABEL,
                 IDC_R_AVOID,
                 IDC_R_INFLUENCE_LABEL,
@@ -123,6 +127,8 @@ impl Kind {
                 IDC_R_STYLE_LABEL,
                 IDC_R_STYLE,
                 IDC_R_INSTRUMENTAL,
+                IDC_R_VOICE_LABEL,
+                IDC_R_VOICE,
                 IDC_R_AVOID_LABEL,
                 IDC_R_AVOID,
                 IDC_R_INFLUENCE_LABEL,
@@ -157,7 +163,9 @@ impl Kind {
 }
 
 /// Every box that only some kinds show.
-const SOMETIMES: [i32; 21] = [
+const SOMETIMES: [i32; 23] = [
+    IDC_R_VOICE_LABEL,
+    IDC_R_VOICE,
     IDC_R_WORDS_LABEL,
     IDC_R_WORDS,
     IDC_R_OTHER_LABEL,
@@ -214,6 +222,10 @@ pub struct Remix {
     /// Extend: no singing in what is added.
     pub instrumental: bool,
     pub model: Option<String>,
+    /// One of the user's custom models, instead of `model`.
+    pub custom_model: Option<Group>,
+    /// Cover or extend: one of the user's suno.com voices, to sing in.
+    pub voice: Option<Group>,
     pub length: Option<u32>,
     /// Percent, 0 to 100; None for the default.
     pub weirdness: Option<u32>,
@@ -274,6 +286,12 @@ impl Remix {
                 return Some((
                     "Choose the song to mash it up with. Then press Create.".into(),
                     IDC_R_OTHER,
+                ));
+            }
+            Kind::Extend if self.instrumental && self.voice.is_some() => {
+                return Some((
+                    "A voice always sings, so what is added in your own voice cannot be instrumental. Untick Instrumental, or choose Suno chooses for the voice. Then press Create.".into(),
+                    IDC_R_INSTRUMENTAL,
                 ));
             }
             Kind::Extend => {
@@ -363,8 +381,15 @@ impl Remix {
         if !self.title.trim().is_empty() {
             a["title"] = json!(self.title.trim());
         }
-        if let Some(m) = &self.model {
+        if let Some(c) = &self.custom_model {
+            a["custom_model_id"] = json!(c.id);
+        } else if let Some(m) = &self.model {
             a["model"] = json!(m);
+        }
+        if let Some(v) = &self.voice
+            && matches!(self.kind, Kind::Cover | Kind::Extend)
+        {
+            a["voice_id"] = json!(v.id);
         }
         if let Some(s) = self.length {
             a["duration"] = json!(s);
@@ -437,6 +462,8 @@ impl Remix {
     pub fn carried(&self) -> Remix {
         Remix {
             model: self.model.clone(),
+            custom_model: self.custom_model.clone(),
+            voice: self.voice.clone(),
             weirdness: self.weirdness,
             influence: self.influence,
             audio: self.audio,
@@ -452,7 +479,7 @@ struct Asked<'a> {
     remix: Remix,
     /// The songs it can be mashed up with.
     others: &'a [Source],
-    models: &'a [String],
+    offer: &'a crate::create::Offer,
     workspaces: &'a [Group],
     credits: Option<i64>,
 }
@@ -464,14 +491,14 @@ pub fn ask(
     owner: HWND,
     start: Remix,
     others: &[Source],
-    models: &[String],
+    offer: &crate::create::Offer,
     workspaces: &[Group],
     credits: Option<i64>,
 ) -> Option<Remix> {
     let mut asked = Asked {
         remix: start,
         others,
-        models,
+        offer,
         workspaces,
         credits,
     };
@@ -537,6 +564,7 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     };
     set_text(hwnd, IDC_R_LYRICS_LABEL, lyrics_label);
     set_text(hwnd, IDC_R_LYRICS, &r.lyrics);
+    crate::lyricskeys::attach(item(hwnd, IDC_R_LYRICS));
     set_text(hwnd, IDC_R_STYLE, &r.style);
     set_text(
         hwnd,
@@ -548,14 +576,14 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     );
     set_text(hwnd, IDC_R_TITLE, &r.title);
     check(hwnd, IDC_R_INSTRUMENTAL, r.instrumental);
-    let mut models = vec!["Your plan's default".to_string()];
-    models.extend(a.models.iter().cloned());
-    let at = r
-        .model
-        .as_ref()
-        .and_then(|m| a.models.iter().position(|x| x == m))
-        .map_or(0, |i| i + 1);
+    let (models, at) = a
+        .offer
+        .model_lines(r.model.as_deref(), r.custom_model.as_ref());
     fill(hwnd, IDC_R_MODEL, &models, at);
+    let mut voices = vec!["Suno chooses".to_string()];
+    voices.extend(a.offer.voice_lines());
+    let at = a.offer.voice_index(r.voice.as_ref()).map_or(0, |i| i + 1);
+    fill(hwnd, IDC_R_VOICE, &voices, at);
     let text = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
     set_text(hwnd, IDC_R_LENGTH, &text(r.length));
     set_text(hwnd, IDC_R_WEIRD, &text(r.weirdness));
@@ -614,6 +642,7 @@ unsafe fn read(hwnd: HWND, a: &Asked) -> Result<Remix, (String, i32)> {
         })?)
     };
     let old = &a.remix;
+    let (model, custom_model) = a.offer.model_at(chosen(hwnd, IDC_R_MODEL));
     let r = Remix {
         kind: old.kind,
         source: old.source.clone(),
@@ -628,9 +657,11 @@ unsafe fn read(hwnd: HWND, a: &Asked) -> Result<Remix, (String, i32)> {
         avoid: get_text(hwnd, IDC_R_AVOID),
         title: get_text(hwnd, IDC_R_TITLE),
         instrumental: checked(hwnd, IDC_R_INSTRUMENTAL),
-        model: chosen(hwnd, IDC_R_MODEL)
+        model,
+        custom_model,
+        voice: chosen(hwnd, IDC_R_VOICE)
             .checked_sub(1)
-            .and_then(|i| a.models.get(i).cloned()),
+            .and_then(|i| a.offer.voices.get(i).cloned()),
         length: num(IDC_R_LENGTH, 15, 360, "The length in seconds")?,
         weirdness: num(IDC_R_WEIRD, 0, 100, "Weirdness")?,
         influence: num(IDC_R_INFLUENCE, 0, 100, "Style influence")?,
@@ -841,6 +872,8 @@ mod tests {
             ("IDC_R_KEEP", IDC_R_KEEP),
             ("IDC_R_LYRICS_LABEL", IDC_R_LYRICS_LABEL),
             ("IDC_R_LYRICS", IDC_R_LYRICS),
+            ("IDC_R_VOICE_LABEL", IDC_R_VOICE_LABEL),
+            ("IDC_R_VOICE", IDC_R_VOICE),
             ("IDC_R_STYLE_LABEL", IDC_R_STYLE_LABEL),
             ("IDC_R_STYLE", IDC_R_STYLE),
             ("IDC_R_TITLE_LABEL", IDC_R_TITLE_LABEL),

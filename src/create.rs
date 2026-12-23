@@ -67,6 +67,61 @@ const GENDERS: [(&str, Option<&str>); 3] = [
     ("Male", Some("male")),
     ("Female", Some("female")),
 ];
+/// What the Model and voice boxes offer: the plan's models, the user's own
+/// custom models, and their suno.com voices (log entry 24).
+#[derive(Debug, Clone, Default)]
+pub struct Offer {
+    pub models: Vec<String>,
+    /// The user's custom models, own and shared, from suno.com.
+    pub custom: Vec<Group>,
+    /// The user's voices, own and loved, from suno.com.
+    pub voices: Vec<Group>,
+}
+
+impl Offer {
+    /// The Model box's lines, and the one to choose for `model` or
+    /// `custom`.
+    pub fn model_lines(&self, model: Option<&str>, custom: Option<&Group>) -> (Vec<String>, usize) {
+        let mut lines = vec!["Your plan's default".to_string()];
+        lines.extend(self.models.iter().cloned());
+        lines.extend(self.custom.iter().map(|m| format!("Your model {}", m.name)));
+        let at = match custom {
+            Some(c) => self
+                .custom
+                .iter()
+                .position(|m| m.id == c.id)
+                .map_or(0, |i| 1 + self.models.len() + i),
+            None => model
+                .and_then(|m| self.models.iter().position(|x| x == m))
+                .map_or(0, |i| i + 1),
+        };
+        (lines, at)
+    }
+
+    /// The Model box's line `n`: one of the plan's models, or a custom one,
+    /// or neither for the plan's default.
+    pub fn model_at(&self, n: usize) -> (Option<String>, Option<Group>) {
+        match n.checked_sub(1) {
+            None => (None, None),
+            Some(i) if i < self.models.len() => (Some(self.models[i].clone()), None),
+            Some(i) => (None, self.custom.get(i - self.models.len()).cloned()),
+        }
+    }
+
+    /// A line for each voice.
+    pub fn voice_lines(&self) -> Vec<String> {
+        self.voices
+            .iter()
+            .map(|v| format!("Your voice {}", v.name))
+            .collect()
+    }
+
+    /// Where `voice` is among the voices.
+    pub fn voice_index(&self, voice: Option<&Group>) -> Option<usize> {
+        voice.and_then(|v| self.voices.iter().position(|x| x.id == v.id))
+    }
+}
+
 const VARIETIES: [&str; 6] = [
     "The model's default",
     "Off",
@@ -88,10 +143,14 @@ pub struct Request {
     pub instrumental: bool,
     /// None for the plan's default.
     pub model: Option<String>,
+    /// One of the user's custom models, instead of `model`.
+    pub custom_model: Option<Group>,
     /// Seconds; None for Suno to choose.
     pub length: Option<u32>,
     pub avoid: String,
     pub gender: Option<String>,
+    /// One of the user's suno.com voices, instead of `gender`.
+    pub voice: Option<Group>,
     /// Percent, 0 to 100; None for the default.
     pub weirdness: Option<u32>,
     pub influence: Option<u32>,
@@ -113,6 +172,12 @@ impl Request {
                 )
             })
         };
+        if self.voice.is_some() && self.instrumental {
+            return Some((
+                "A voice always sings, so a song in your own voice cannot be instrumental. Untick Instrumental, or choose Suno chooses in Vocal gender. Then press Create.".into(),
+                IDC_C_INSTRUMENTAL,
+            ));
+        }
         if !self.custom {
             if self.description.trim().is_empty() && !self.instrumental {
                 return Some((
@@ -179,13 +244,17 @@ impl Request {
         if !self.title.trim().is_empty() {
             put(&mut a, "title", json!(self.title.trim()));
         }
-        if let Some(m) = &self.model {
+        if let Some(c) = &self.custom_model {
+            put(&mut a, "custom_model_id", json!(c.id));
+        } else if let Some(m) = &self.model {
             put(&mut a, "model", json!(m));
         }
         if let Some(s) = self.length {
             put(&mut a, "duration", json!(s));
         }
-        if let Some(g) = &self.gender {
+        if let Some(v) = &self.voice {
+            put(&mut a, "voice_id", json!(v.id));
+        } else if let Some(g) = &self.gender {
             put(&mut a, "vocal_gender", json!(g));
         }
         if let Some(w) = &self.workspace {
@@ -245,7 +314,7 @@ pub(crate) fn number(text: &str, lo: u32, hi: u32) -> Result<Option<u32>, ()> {
 
 struct Asked<'a> {
     request: Request,
-    models: &'a [String],
+    offer: &'a Offer,
     workspaces: &'a [Group],
     credits: Option<i64>,
 }
@@ -255,13 +324,13 @@ struct Asked<'a> {
 pub fn ask(
     owner: HWND,
     last: &Request,
-    models: &[String],
+    offer: &Offer,
     workspaces: &[Group],
     credits: Option<i64>,
 ) -> Option<Request> {
     let mut asked = Asked {
         request: last.clone(),
-        models,
+        offer,
         workspaces,
         credits,
     };
@@ -322,25 +391,26 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     check(hwnd, IDC_C_CUSTOM, r.custom);
     set_text(hwnd, IDC_C_DESC, &r.description);
     set_text(hwnd, IDC_C_LYRICS, &r.lyrics);
+    crate::lyricskeys::attach(item(hwnd, IDC_C_LYRICS));
     set_text(hwnd, IDC_C_STYLE, &r.style);
     set_text(hwnd, IDC_C_TITLE, &r.title);
     check(hwnd, IDC_C_INSTRUMENTAL, r.instrumental);
-    let mut models = vec!["Your plan's default".to_string()];
-    models.extend(a.models.iter().cloned());
-    let at = r
-        .model
-        .as_ref()
-        .and_then(|m| a.models.iter().position(|x| x == m))
-        .map_or(0, |i| i + 1);
+    let (models, at) = a
+        .offer
+        .model_lines(r.model.as_deref(), r.custom_model.as_ref());
     fill(hwnd, IDC_C_MODEL, &models, at);
     let text = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
     set_text(hwnd, IDC_C_LENGTH, &text(r.length));
     set_text(hwnd, IDC_C_AVOID, &r.avoid);
-    let genders: Vec<String> = GENDERS.iter().map(|g| g.0.to_string()).collect();
-    let at = GENDERS
-        .iter()
-        .position(|g| g.1 == r.gender.as_deref())
-        .unwrap_or(0);
+    let mut genders: Vec<String> = GENDERS.iter().map(|g| g.0.to_string()).collect();
+    genders.extend(a.offer.voice_lines());
+    let at = match a.offer.voice_index(r.voice.as_ref()) {
+        Some(i) => GENDERS.len() + i,
+        None => GENDERS
+            .iter()
+            .position(|g| g.1 == r.gender.as_deref())
+            .unwrap_or(0),
+    };
     fill(hwnd, IDC_C_GENDER, &genders, at);
     set_text(hwnd, IDC_C_WEIRD, &text(r.weirdness));
     set_text(hwnd, IDC_C_INFLUENCE, &text(r.influence));
@@ -380,6 +450,8 @@ unsafe fn read(hwnd: HWND, a: &Asked) -> Result<Request, (String, i32)> {
             )
         })
     };
+    let (model, custom_model) = a.offer.model_at(chosen(hwnd, IDC_C_MODEL));
+    let gender_line = chosen(hwnd, IDC_C_GENDER);
     let r = Request {
         custom,
         description: get_text(hwnd, IDC_C_DESC),
@@ -387,14 +459,16 @@ unsafe fn read(hwnd: HWND, a: &Asked) -> Result<Request, (String, i32)> {
         style: get_text(hwnd, IDC_C_STYLE),
         title: get_text(hwnd, IDC_C_TITLE),
         instrumental: checked(hwnd, IDC_C_INSTRUMENTAL),
-        model: chosen(hwnd, IDC_C_MODEL)
-            .checked_sub(1)
-            .and_then(|i| a.models.get(i).cloned()),
+        model,
+        custom_model,
         length: num(IDC_C_LENGTH, 15, 360, "The length in seconds")?,
         avoid: get_text(hwnd, IDC_C_AVOID),
         gender: GENDERS
-            .get(chosen(hwnd, IDC_C_GENDER))
+            .get(gender_line)
             .and_then(|g| g.1.map(str::to_string)),
+        voice: gender_line
+            .checked_sub(GENDERS.len())
+            .and_then(|i| a.offer.voices.get(i).cloned()),
         weirdness: num(IDC_C_WEIRD, 0, 100, "Weirdness")?,
         influence: if custom {
             num(IDC_C_INFLUENCE, 0, 100, "Style influence")?
@@ -461,6 +535,45 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offers_custom_models_and_voices() {
+        let g = |id: &str, name: &str| Group {
+            id: id.into(),
+            name: name.into(),
+            ..Group::default()
+        };
+        let offer = Offer {
+            models: vec!["v6".into(), "v6-mini".into()],
+            custom: vec![g("m1", "Mine")],
+            voices: vec![g("v1", "Me")],
+        };
+        let (lines, at) = offer.model_lines(None, Some(&g("m1", "")));
+        assert_eq!(lines.last().unwrap(), "Your model Mine");
+        assert_eq!(at, 3);
+        assert_eq!(offer.model_lines(Some("v6-mini"), None).1, 2);
+        assert_eq!(offer.model_at(0), (None, None));
+        assert_eq!(offer.model_at(1), (Some("v6".into()), None));
+        assert_eq!(offer.model_at(3), (None, Some(g("m1", "Mine"))));
+        let r = Request {
+            custom: true,
+            lyrics: "La".into(),
+            model: Some("v6".into()),
+            custom_model: Some(g("m1", "Mine")),
+            gender: Some("male".into()),
+            voice: Some(g("v1", "Me")),
+            ..Request::default()
+        };
+        let a = r.args();
+        assert_eq!(a["custom_model_id"], "m1");
+        assert_eq!(a["voice_id"], "v1");
+        assert!(a.get("model").is_none() && a.get("vocal_gender").is_none());
+        let sung = Request {
+            instrumental: true,
+            ..r
+        };
+        assert_eq!(sung.problem().unwrap().1, IDC_C_INSTRUMENTAL);
+    }
 
     #[test]
     fn simple_mode_sends_a_description_only() {

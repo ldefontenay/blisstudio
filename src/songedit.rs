@@ -109,6 +109,9 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             let lyrics = wide(&crlf(&shown.lyrics));
             let _ = SetDlgItemTextW(hwnd, IDC_E_TITLE, PCWSTR(title.as_ptr()));
             let _ = SetDlgItemTextW(hwnd, IDC_E_LYRICS, PCWSTR(lyrics.as_ptr()));
+            if let Ok(edit) = GetDlgItem(Some(hwnd), IDC_E_LYRICS) {
+                crate::lyricskeys::attach(edit);
+            }
             if let Ok(caption) = GetDlgItem(Some(hwnd), IDC_E_CAPTION) {
                 SendMessageW(caption, EM_LIMITTEXT, Some(WPARAM(500)), None);
             }

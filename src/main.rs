@@ -13,6 +13,7 @@ mod create;
 mod error;
 mod extras;
 mod listen;
+mod lyricskeys;
 mod mcp;
 mod media;
 mod message;
@@ -26,6 +27,7 @@ mod stems;
 mod stretch;
 mod suno;
 mod ui;
+mod voices;
 mod web;
 mod worker;
 

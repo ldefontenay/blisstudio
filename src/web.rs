@@ -38,9 +38,10 @@ use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler,
-    CallDevToolsProtocolMethodCompletedHandler, CoreWebView2EnvironmentOptions,
-    CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    CallDevToolsProtocolMethodCompletedHandler, ClearBrowsingDataCompletedHandler,
+    CoreWebView2EnvironmentOptions, CreateCoreWebView2ControllerCompletedHandler,
+    CreateCoreWebView2EnvironmentCompletedHandler, ExecuteScriptCompletedHandler,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler,
     WebMessageReceivedEventHandler,
 };
 use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -158,6 +159,17 @@ const WATCH: &str = r#"
     } catch (e) {}
     return p;
   };
+  // The same for requests the page makes the older way, which posting a
+  // comment may use: their status is noted, and nothing else.
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    try {
+      if (String(method).toUpperCase() === 'POST' && /comment/i.test(String(url))) {
+        this.addEventListener('loadend', () => { heard.posted = this.status; });
+      }
+    } catch (e) {}
+    return xhrOpen.apply(this, arguments);
+  };
   const buttons = () => [...document.querySelectorAll('button, [role=button]')];
   const loggedOut = () => buttons().some(b => /^\s*log in\s*$/i.test(b.textContent || ''));
   let asked = 0;
@@ -235,7 +247,7 @@ const WATCH: &str = r#"
       const wait = ms => new Promise(r => setTimeout(r, ms));
       const until = async (f, ms) => {
         const end = Date.now() + ms;
-        for (;;) { const v = f(); if (v || Date.now() > end) return v; await wait(150); }
+        for (;;) { const v = await f(); if (v || Date.now() > end) return v; await wait(150); }
       };
       const done = (ok, why, items) => post({ kind: 'done', ok, why: why || '', items: items || null });
       // Each step, for BLISSTUDIO_WEB_LOG.
@@ -753,6 +765,50 @@ const WATCH: &str = r#"
         // so BlisStudio types the words and presses Enter itself, as keys
         // the page cannot tell from the user's own (log entry 23).
         box.scrollIntoView({ block: 'center' });
+        // The comments' own part of the page keeps the words as a draft,
+        // and its send posts that draft (log entry 24). That part is seen
+        // only from the page's own world, so BlisStudio has the browser
+        // run its fixed `DRAFT` script there: it gives the draft the words,
+        // reads it back, or sends it, and leaves its answer on the page.
+        const draft = async (mode, words) => {
+          document.documentElement.removeAttribute('data-blisstudio-draft');
+          post({ kind: 'draft', mode, text: words || '' });
+          const got = await until(() => document.documentElement.getAttribute('data-blisstudio-draft'), 3000);
+          try { return got ? JSON.parse(got) : null; } catch (e) { return null; }
+        };
+        // The box may be on the page a while before the page's own code
+        // takes it over; until then, nothing typed in it can be sent.
+        const first = await until(async () => { const d = await draft('read'); return d && d.found ? d : null; }, 10000) || await draft('read');
+        if (first && first.found) {
+          await draft('set', t.text);
+          const ready = await until(async () => { const d = await draft('read'); return d && d.draft === t.text; }, 6000);
+          if (!ready) {
+            const d = await draft('read');
+            step('the draft did not take the words: ' + JSON.stringify(String((d || {}).draft || '').slice(0, 40)));
+            return done(false, 'not-typed');
+          }
+          if (t.dry) {
+            await draft('set', '');
+            return done(true, 'dry');
+          }
+          heard.posted = null;
+          step('sending the draft');
+          await draft('send');
+          let emptied = false;
+          const sent = await until(async () => {
+            if (heard.posted !== null) return true;
+            const d = await draft('read');
+            emptied = !!(d && d.found && d.draft === '');
+            return emptied;
+          }, 15000);
+          step('after sending: status ' + heard.posted + ', emptied ' + emptied);
+          if (heard.posted !== null && (heard.posted < 200 || heard.posted >= 300)) return done(false, 'refused:' + heard.posted);
+          if (heard.posted !== null) return done(true, '');
+          const said = [...document.querySelectorAll('[role=status], [role=alert], [data-sonner-toast]')].map(e => text(e)).filter(Boolean).join(' ').slice(0, 200);
+          if (said) return done(false, 'page-said:' + said);
+          return done(false, sent ? 'unconfirmed' : 'no-request');
+        }
+        step('no draft found: typing instead (' + JSON.stringify(first) + ')');
         box.focus();
         const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
         set.call(box, '');
@@ -1609,6 +1665,57 @@ fn focus_page(b: &mut Browser) {
 }
 
 /// What the page said.
+/// The comment draft, in the page's own world: `mode` "read", "set" with
+/// `words`, or "send". Its answer is left on the page's root element, as
+/// JSON: whether the draft was found, and what it holds.
+const DRAFT: &str = r#"(mode, words) => {
+  let found = null;
+  try {
+    const box = [...document.querySelectorAll('textarea')].find(e => e.getAttribute('role') === 'combobox' && e.offsetParent !== null);
+    // The box's fiber in the tree as it is now: the one kept on the box is
+    // the first made, and may be an older copy.
+    let fiber = null;
+    const holder = [document.getElementById('__next'), document.body, document.documentElement, ...document.querySelectorAll('body > div')]
+      .find(e => e && Object.keys(e).some(k => k.startsWith('__reactContainer')));
+    if (holder) {
+      const host = holder[Object.keys(holder).find(k => k.startsWith('__reactContainer'))];
+      const stack = [host && host.stateNode && host.stateNode.current];
+      while (stack.length && !fiber) {
+        const f = stack.pop();
+        if (!f) continue;
+        if (f.stateNode === box) { fiber = f; break; }
+        if (f.sibling) stack.push(f.sibling);
+        if (f.child) stack.push(f.child);
+      }
+    }
+    if (!fiber && box) {
+      const fk = Object.keys(box).find(k => k.startsWith('__reactFiber'));
+      fiber = fk && box[fk];
+    }
+    for (let f = fiber, i = 0; f && i < 30 && !found; f = f.return, i++) {
+      const p = f.memoizedProps;
+      if (p && typeof p.onDraftChange === 'function' && typeof p.onSend === 'function') found = p;
+    }
+    if (found && mode === 'set') found.onDraftChange(words);
+    if (found && mode === 'send') found.onSend();
+  } catch (e) {}
+  document.documentElement.setAttribute('data-blisstudio-draft', JSON.stringify({ found: !!found, draft: found ? String(found.draft || '') : '', visible: document.visibilityState }));
+}"#;
+
+/// Runs `script` in the page's own world, where its own code is seen, as
+/// BlisStudio's scripts are not.
+fn main_world(view: &ICoreWebView2, script: &str) {
+    let method = HSTRING::from("Runtime.evaluate");
+    let params = HSTRING::from(serde_json::json!({ "expression": script }).to_string());
+    unsafe {
+        let _ = view.CallDevToolsProtocolMethod(
+            PCWSTR(method.as_ptr()),
+            PCWSTR(params.as_ptr()),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+        );
+    }
+}
+
 /// Types `text` into whatever has focus in the page, or with none presses
 /// Enter, through the browser's own input, as the keyboard would: a page
 /// cannot tell these keys from the user's own, as it can a script's.
@@ -1653,6 +1760,20 @@ fn heard(text: &str) {
                 let ok = m["ok"].as_bool().unwrap_or(false);
                 b.found = m["items"].clone();
                 act_over(b, ok, m["why"].as_str().unwrap_or_default());
+            }
+            return;
+        }
+        if kind == "draft" {
+            // Run in the page's own world, as only there is its comment
+            // draft seen. The script is BlisStudio's own; the page gives
+            // only the mode and the words, as JSON.
+            if b.doing == Doing::Acting {
+                let call = format!(
+                    "({DRAFT})({}, {})",
+                    serde_json::json!(m["mode"].as_str().unwrap_or("read")),
+                    serde_json::json!(m["text"].as_str().unwrap_or_default())
+                );
+                main_world(&b.view, &call);
             }
             return;
         }
@@ -1817,6 +1938,41 @@ pub fn outcome() -> String {
 /// ("song" or "playlist"), id, title and style.
 pub fn found() -> serde_json::Value {
     with(|b| b.found.take()).unwrap_or_default()
+}
+
+/// Sign out: the internal browser forgets suno.com, its sign-in and all
+/// it kept, so that the next sign-in can be another account (log entry 25).
+/// Err: the browser could not start, or would not forget, in words.
+pub fn forget_suno(owner: HWND) -> Result<(), String> {
+    ensure(owner)?;
+    with(|b| {
+        b.doing = Doing::Nothing;
+        b.task = None;
+        go(&b.view, "about:blank");
+        let profile = b
+            .view
+            .cast::<ICoreWebView2_13>()
+            .and_then(|v| unsafe { v.Profile() })
+            .and_then(|p| p.cast::<ICoreWebView2Profile2>());
+        match profile {
+            Ok(p) => unsafe {
+                p.ClearBrowsingDataAll(&ClearBrowsingDataCompletedHandler::create(Box::new(|_| {
+                    Ok(())
+                })))
+                .map_err(|e| {
+                    format!(
+                        "The internal browser would not forget suno.com: {}",
+                        e.message()
+                    )
+                })
+            },
+            Err(e) => Err(format!(
+                "The internal browser would not forget suno.com: {}",
+                e.message()
+            )),
+        }
+    })
+    .unwrap_or_else(|| Err("The internal browser did not start.".into()))
 }
 
 /// Opens Suno's own sign-in page, for BlisStudio's connection to Suno, in

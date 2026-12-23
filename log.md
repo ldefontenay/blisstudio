@@ -2,6 +2,242 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 26 — Your answers: the free account, and version 1.0.0 (2026-12-23)
+
+Thank you for the free-account test (`test-milestone-15.txt`). As you said it is good enough for
+a first release, and asked me to publish it (entry 25, Q1), **BlisStudio 1.0.0 is released**, and
+is the latest release on GitHub. No song credits were spent: still 54 of the 200.
+
+### What your test found, and what changed
+
+- **The plan said twice.** Suno's own words already named the plan ("Your suno.com plan doesn't
+  include Sounds"), and BlisStudio then said "Your Suno plan may not include this". Now, when
+  Suno has said so, BlisStudio adds only "Account, Get more credits on suno.com, shows Suno's
+  plans."
+- **Downloads on a free plan.** The message named a menu item wrongly, and did not say why there
+  were no download credits. On a free plan it now says: "... Suno's free plan has no download
+  credits, so it cannot be downloaded. It still plays in BlisStudio if you stream songs using the
+  internal browser, in the Options menu."
+- **Your voice's page.** The guide now says what More actions offers: Edit, Share and Move to
+  trash, as you found.
+- **Songs in your own voice take longer,** several minutes on a free plan. The guide now says to
+  wait for the ready sound.
+- **New in the guide: "On a free Suno account"**, from your test: what works, what the free plan
+  does not include (sound effects, stems, downloads; MIDI needs Premier), and the two models it
+  offers.
+
+### Version 1.0.0
+
+- Merged into main and pushed to GitHub, with the tag v1.0.0. GitHub built and tested it, then
+  made the release; I wrote its notes in plain words, as VidFetch's are (they are also in
+  `docs\release-notes-1.0.0.md`), and published it.
+- Your beta.2 copy, or any beta, finds it with Help, Check for a newer version.
+
+### What comes after version 1
+
+From your earlier answers: custom models (entry 25, Q3), then Visuals, Suno's images and videos
+(entry 22). Anything you or other users find in 1.0.0 comes first.
+
+Q1. Which would you like next: fixes from what users report, custom models, Visuals, or
+something else?
+
+ANSWER:
+
+## Entry 25 — Your answers: your own voice, a free account, towards version 1 (2026-12-20)
+
+Thank you for the answers to entry 24 and `test-milestone-14.txt`, and for the comments working at
+last. The test is `test-milestone-15.txt`: trying BlisStudio with a free Suno account. No song
+credits were spent: still 54 of the 200.
+
+### Your answers, in short
+
+- Q1, beta.3: none, as you said. The next release is v1.0.0.
+- Q2, before version 1: you would like to try what works on a free Suno account. That is the new
+  test, and I have made it possible (below).
+- Q3, custom models: we explore them after version 1.
+
+### Male or female in Cover (your test, step 9)
+
+Cover and Extend offer only "Suno chooses" or your own voices, because Suno's tools for cover and
+extend take no vocal gender, only a voice. New song is the only one where Suno takes Male or
+Female. For a cover sung by a man or a woman, say so in Style, such as "female vocals". The guide
+now says so.
+
+### Managing your voices (your question)
+
+What Suno lets apps do with voices is only to list them, with each one's name, description, and
+whether it is yours and public, and to sing in them. There is no way for an app to play, rename or
+delete one. So:
+
+- **New: Create, Your voices...** lists your voices and those you have loved, such as
+  "Accessibility test My Voice - Dec 20, yours, private. Just testing the recording workflow with
+  Jaws." Enter on one opens its own page on suno.com, in your browser. "Make a new voice" is in
+  the same window.
+- I read your test voice's page, signed in, pressing nothing that changes anything. It has a
+  **Public** switch (off), **Create with Voice**, **Favorite this Voice**, **More actions**, and a
+  player. I could not open More actions from a script, so I cannot say what is in it; renaming and
+  deleting are most likely there. If you look, please say what you find (test step 9).
+
+**Loving other creators' voices:** yes, I think your impression is right. A voice made public has
+its own page with "Favorite this Voice", and Suno lists the voices you have loved alongside your
+own; its tool for finding voices also finds "any public one they may sing in". suno.com's own
+Voices page also says "For your use only... only you can use it to create" of your own recording,
+so a voice stays yours unless you make it public. I have not seen a public voice of someone else
+to prove it.
+
+Your note on headsets is now in the guide: a headset keeps JAWS's speech out of the recording and
+out of the check that the voice is yours.
+
+### Found and fixed: Sign out left suno.com signed in
+
+To try a free account, you sign out and sign in with the other account. I found that this would
+have gone wrong: **Sign out** forgot BlisStudio's own sign-in to Suno, but BlisStudio's internal
+browser stayed signed in to suno.com. Signing in again then goes through that browser, so it
+would most likely have signed you straight back in to your own account, without asking.
+
+Now Sign out also makes the internal browser forget suno.com. I proved it on a copy of
+BlisStudio's browser folder, while BlisStudio was closed: signed in before, then forgotten, then
+signed out when BlisStudio started again. The copy is deleted.
+
+### Plan refusals said plainly
+
+A free account will meet refusals, such as Male or Female needing a paid plan. BlisStudio already
+says these in Suno's own words. When those words are about the plan, it now adds: "Your Suno plan
+may not include this. Account, Get more credits on suno.com, shows Suno's plans." I do not know
+Suno's exact words for these, so your test will show whether this catches them.
+
+### Questions
+
+Q1. After the free-account test, and anything it finds, I will make **v1.0.0**: merge this work
+into main, push it to GitHub, and make the release as a draft, with release notes in plain words,
+for you to publish, or for me to publish if you say so here. Is that right?
+
+ANSWER: Yes, please publish it for me.
+
+## Entry 24 — Your answers: Make again, section tags, a worked example, your own voice (2026-12-14)
+
+Thank you for the answers to entry 23 and `test-milestone-13.txt`. The test is
+`test-milestone-14.txt`. No song credits were spent: still 54 of the 200.
+
+### Can you change the words of a song? (your question)
+
+Partly. **Edit the song's text** changes the lyrics Suno keeps with the song: those shown on its
+suno.com page, those L and Shift+L read in the Play window, and those a cover sings by default.
+It does **not** change what is sung: the audio stays as it was made. To have new words sung:
+
+- **Edit this song with words** (Remix menu), such as "change the second line of the chorus to
+  ...": Suno makes a new song that keeps the rest of the old one's audio. It costs song credits.
+- **Cover this song**, with your new lyrics typed in: the whole song sung again, in its style.
+- **Make this song again, with changes** (new, below): a new song from the old one's words.
+
+### The releases, and updating (test steps 1 to 3)
+
+I published both drafts for you, as you asked: **v0.1.0-beta.2** is now the latest release, and
+the README's Download links reach it. I then tried updating for real, in a scratch folder: beta.1
+said "BlisStudio v0.1.0-beta.2 is available", installed it, started again by itself with
+"BlisStudio is updated to version 0.1.0-beta.2", and the next check said "This is the latest
+version". The new copy matched the release exactly. So steps 1 to 3 need nothing more from you.
+
+For next time, I can publish drafts for you whenever you say so in the log, as I did this time,
+so you need not find GitHub's Edit control at all.
+
+### Comments (test step 5)
+
+Thank you for trying. I think the copy you tried was built before my last change to posting,
+made early on 14 December. I found why posting failed, and changed it; the copy you test now has
+the change:
+
+- suno.com's comment box belongs to the page's own code, which keeps the words as a draft and
+  posts that draft on Enter. BlisStudio's scripts could not reach that code at all, so the page
+  never knew about the words, whether typed or not.
+- BlisStudio now has the browser run a small fixed script of its own inside the page's code. It
+  gives the draft your words, checks they arrived, and asks the page to send them, as Enter does.
+  If the page's code has not yet taken the box over, it waits for it, up to 10 seconds.
+- It knows a comment was posted only from suno.com's reply, or from the box emptying.
+
+I tried it twice with a dry run, which posts nothing: the draft took the words and was cleared
+again. Sending is still **untested**, as only a real comment proves it. Please try test step 4,
+on a song of your own if you can; if it fails, BlisStudio now quotes what suno.com said.
+
+### New: Make this song again, with changes (idea 1)
+
+**Create, Make this song again, with changes**, also first in the context menu's Remix submenu,
+opens the New song window in Custom, with the song's title, lyrics, style and model filled in.
+Change what you like, then Create. It makes a new song from those words, not from the old
+one's sound; suno.com calls this "reuse prompt". It works on other people's songs too, from what
+their page shows. Untested against Suno, as it spends credits; filling in the window is checked
+by a test.
+
+### New: section tags in every lyrics box (idea 2)
+
+In the lyrics boxes of New song, Cover, Extend, Mash up and Edit the song's text:
+
+- **Ctrl+T** opens a short menu of the tags Suno reads: Intro, Verse, Pre-chorus, Chorus, Bridge,
+  Hook, Instrumental break, Outro and End, each with its letter, such as V for Verse. The one
+  chosen goes on a line of its own: after the line, if you are at the end of one, with you on a
+  new line below it; before the line, if you are in it; or on an empty line, there. BlisStudio
+  says "Verse added", or "No tag added" if you press Escape.
+- **Ctrl+Shift+T** says where you are, such as "Chorus 2, line 3", "On the tag Verse", or "A
+  blank line, in Bridge".
+
+I checked the menu and where tags go with the probe, in the Edit window; what is said is checked
+by tests, but not by ear.
+
+### New: Getting started, in the guide (idea 5)
+
+The guide (F1) now begins with three worked examples, as NoteFetch's tutorials do: a song from a
+few words, your own lyrics with section tags, and making it again with changes. Each says what
+you will learn, the steps with what you will hear, and what just happened.
+
+### New: your own voice (idea 3)
+
+**Create, Make your own voice, on suno.com...** asks Suno for its voice page and opens it in your
+own browser. Suno lets apps use voices, but making one is done on suno.com: it needs a recording
+of you singing, at least 10 seconds, then a check that the voice is yours. I read the page,
+signed in, without pressing anything: it is suno.com's Create page, whose Voice button opens
+"Create a Voice" with three buttons, Record, Upload Audio and Select from library, and Suno's
+advice (a quiet spot, at least 10 seconds, sing in the style you want). Those buttons have
+names; I cannot tell from here how well recording goes with JAWS.
+
+When you come back to BlisStudio, it asks Suno for your voices again. Your voices, and those you
+have loved on suno.com, are then offered:
+
+- in New song, in **Vocal gender, or your own voice**, after Male and Female;
+- in Cover and Extend, in a new **Voice** box (Alt+O);
+- in Speech, as before.
+
+A voice always sings, so with Instrumental ticked, BlisStudio says so and takes you to the box.
+Your account has no voices yet, so this is checked with made-up ones in the probe, and
+**untested** against Suno.
+
+### Custom models (idea 4, explored)
+
+On suno.com, some plans can train a **custom model** on your own songs, so that new songs sound
+more like yours. Suno lets apps list them and make songs with them, but not train them; training
+is done on suno.com. Your account has none, own or shared. As it cost little, the Model boxes of
+New song and the Remix windows now offer any you have, after Suno's own, as "Your model" and its
+name. Nothing more is planned unless you would like it (Q3).
+
+### Questions
+
+Q1. Shall I make **v0.1.0-beta.3** from this round, a draft as before, so that you can update to
+it from beta.2 with Help, Check for a newer version? That would also try updating once more, from
+your own copy.
+
+ANSWER: No, you've tested the functionality and I trust that it works.
+
+Q2. For **v1.0.0**: what is left, as I see it, is a comment posted for real (test step 4), and
+anything you find in this test. Once those are settled, I will make v1.0.0 as a draft, with
+release notes in plain words, as you agreed in entry 23. Is there anything else you would like in
+version 1?
+
+ANSWER: I'd like to test what works on a free Suno account.
+
+Q3. Custom models: is this worth more for you, such as a page in the guide on training one on
+suno.com, or is listing them enough?
+
+ANSWER: I'd be interested in exploring the usecase. Maybe after releasing v1?
+
 ## Entry 23 — Your answers: posting comments, the first releases, towards version 1 (2026-12-13)
 
 Thank you for the answers to entry 22 and `test-milestone-12.txt`. The test is
@@ -79,7 +315,7 @@ BlisStudio stands:
   BlisStudio: every control is named, which the probe checks each round.
 - **The model menu and the instrumental and custom checkboxes cannot be reached** with NVDA or
   VoiceOver. BlisStudio: ordinary Windows controls in the Create window.
-- **Focus jumps away from dialogs**, such as while lyrics are written. BlisStudio: focus stays
+	- **Focus jumps away from dialogs**, such as while lyrics are written. BlisStudio: focus stays
   where you are.
 - **Filters with no word of which is chosen.** BlisStudio: the Show tree and Find.
 - **Choosing several songs is made for a mouse.** BlisStudio: Shift and Ctrl with the arrows.
@@ -111,12 +347,12 @@ So BlisStudio already covers most of it. Ideas of my own for version 1, for you 
 Q1. Which of ideas 1 to 5 would you like in version 1? My suggestion: 1, 2 and 5, which help most.
 3 and 4 can wait.
 
-ANSWER:
+ANSWER: Good, but have 3 as the next priority, then we can explore 4.
 
 Q2. For version 1 itself: once these are done and tested, shall I make v1.0.0, a draft as before,
 with release notes in plain words, as VidFetch's are?
 
-ANSWER:
+ANSWER: Yes.
 
 ## Entry 22 — Your answers: comments in one window, More row, stems message, GitHub (2026-12-13)
 

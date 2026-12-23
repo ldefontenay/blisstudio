@@ -25,8 +25,8 @@
 1 RT_MANIFEST "blisstudio.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION    0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION    1,0,0,0
+PRODUCTVERSION 1,0,0,0
 FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
 FILEFLAGS      0
 FILEOS         VOS_NT_WINDOWS32
@@ -39,12 +39,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Laurent Cadet de Fontenay"
             VALUE "FileDescription",  "An accessible interface for Suno"
-            VALUE "FileVersion",      "0.1.0.0"
+            VALUE "FileVersion",      "1.0.0.0"
             VALUE "InternalName",     "blisstudio"
             VALUE "LegalCopyright",   "MIT licensed"
             VALUE "OriginalFilename", "blisstudio.exe"
             VALUE "ProductName",      "BlisStudio"
-            VALUE "ProductVersion",   "0.1.0"
+            VALUE "ProductVersion",   "1.0.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -66,6 +66,9 @@ END
 #define IDD_STEMS           133
 #define IDD_COMMENTS        134
 #define IDD_EDIT_SONG       135
+#define IDD_VOICES          136
+#define IDC_V_LIST          1370
+#define IDC_V_NEW           1371
 #define IDR_MENU            200
 
 #define IDC_LIST_LABEL      1003
@@ -166,6 +169,8 @@ END
 #define IDC_E_CAPTION       1362
 #define IDC_T_TWELVE        1342
 #define IDC_R_MAX           1227
+#define IDC_R_VOICE_LABEL   1228
+#define IDC_R_VOICE         1229
 
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_OUT        2002
@@ -207,6 +212,9 @@ END
 #define IDM_NOTIFICATIONS   2083
 #define IDM_NEWER           2084
 #define IDM_EDIT_SONG       2085
+#define IDM_REUSE           2086
+#define IDM_MAKE_VOICE      2087
+#define IDM_VOICES          2088
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -318,6 +326,7 @@ BEGIN
     POPUP "&Create"
     BEGIN
         MENUITEM "New &song...\tCtrl+N", IDM_CREATE
+        MENUITEM "Make this song &again, with changes...", IDM_REUSE
         MENUITEM SEPARATOR
         MENUITEM "&Cover this song...", IDM_COVER
         MENUITEM "E&xtend this song...", IDM_EXTEND
@@ -331,6 +340,9 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Sound &effect...", IDM_SOUND
         MENUITEM "S&peech...", IDM_SPEECH
+        MENUITEM SEPARATOR
+        MENUITEM "Your v&oices...", IDM_VOICES
+        MENUITEM "Make your own &voice, on suno.com...", IDM_MAKE_VOICE
     END
 
     POPUP "&Account"
@@ -422,6 +434,18 @@ END
 // A question with two answers. The answers' wording, and which is the default
 // for Enter, are set at run time: the safe answer is the default, and when it
 // is "no" the buttons swap so that it comes first (message.rs).
+IDD_VOICES DIALOGEX 0, 0, 304, 170
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Your voices - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Voices, yours and those you have loved; Enter opens one on suno.com:", -1, 7, 7, 290, 8
+    LISTBOX    IDC_V_LIST, 7, 18, 290, 124, LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "&Open its page on suno.com", IDOK, 7, 149, 110, 14, WS_TABSTOP
+    PUSHBUTTON "&Make a new voice...", IDC_V_NEW, 122, 149, 90, 14, WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 247, 149, 50, 14, WS_TABSTOP
+END
+
 IDD_ASK DIALOGEX 0, 0, 304, 180
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "BlisStudio"
@@ -490,7 +514,7 @@ BEGIN
     COMBOBOX   IDC_C_MODEL, 185, 63, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 79, 158, 16
     EDITTEXT   IDC_C_LENGTH, 185, 96, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT      "Vocal &gender:", -1, 185, 112, 158, 16
+    LTEXT      "Vocal &gender, or your own voice:", -1, 185, 112, 158, 16
     COMBOBOX   IDC_C_GENDER, 185, 129, 158, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "&Weirdness, 0 to 100, or blank for the default:", -1, 185, 145, 158, 16
     EDITTEXT   IDC_C_WEIRD, 185, 162, 158, 12, ES_AUTOHSCROLL | WS_TABSTOP
@@ -529,6 +553,8 @@ BEGIN
     LTEXT      "&Title:", IDC_R_TITLE_LABEL, 7, 220, 170, 16
     EDITTEXT   IDC_R_TITLE, 7, 237, 170, 12, ES_AUTOHSCROLL | WS_TABSTOP
     AUTOCHECKBOX "&Instrumental, no singing in what is added", IDC_R_INSTRUMENTAL, 7, 255, 170, 10, WS_TABSTOP
+    LTEXT      "V&oice: Suno's own, or your own voice:", IDC_R_VOICE_LABEL, 7, 270, 170, 8
+    COMBOBOX   IDC_R_VOICE, 7, 280, 170, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "&Model:", -1, 185, 36, 158, 8
     COMBOBOX   IDC_R_MODEL, 185, 46, 158, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT      "Length in seconds, 15 to 360, or blank for Suno to &choose:", -1, 185, 62, 158, 16

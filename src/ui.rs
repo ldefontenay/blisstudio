@@ -93,8 +93,12 @@ const IDM_WRITE_COMMENT: i32 = 2082;
 const IDM_NOTIFICATIONS: i32 = 2083;
 const IDM_NEWER: i32 = 2084;
 const IDM_EDIT_SONG: i32 = 2085;
+const IDM_REUSE: i32 = 2086;
+const IDM_MAKE_VOICE: i32 = 2087;
+const IDM_VOICES: i32 = 2088;
 /// The remix items, in the Create menu and the context menu's Remix.
-const REMIX_ITEMS: [(i32, &str); 6] = [
+const REMIX_ITEMS: [(i32, &str); 7] = [
+    (IDM_REUSE, "Make this song &again, with changes..."),
     (IDM_COVER, "&Cover this song..."),
     (IDM_EXTEND, "E&xtend this song..."),
     (IDM_MASHUP, "&Mash up this song with another..."),
@@ -217,6 +221,11 @@ struct App {
     last_speech: crate::extras::Speech,
     /// The user's suno.com voices.
     voices: Vec<Group>,
+    /// The user's custom models.
+    custom_models: Vec<Group>,
+    /// suno.com's voice page was opened: voices are fetched again when
+    /// BlisStudio is next used.
+    voices_stale: bool,
     /// The last Get stems was twelve parts.
     last_twelve: bool,
     /// Get stems: then downloaded as WAV (true) or MP3, or left.
@@ -292,6 +301,8 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         last_effect: crate::extras::Effect::default(),
         last_speech: crate::extras::Speech::default(),
         voices: Vec::new(),
+        custom_models: Vec::new(),
+        voices_stale: false,
         last_twelve: false,
         last_stem_fetch: Some(true),
         play_new: Vec::new(),
@@ -460,6 +471,9 @@ unsafe extern "system" fn dialog_proc(
                             || v.starts_with("stem")
                             || v == "list"
                             || v == "edit-song"
+                            || v == "web-check"
+                            || v == "forget"
+                            || v == "voices"
                             || v.starts_with("act:")
                             || v.starts_with("browse:")
                     }) {
@@ -626,6 +640,17 @@ unsafe extern "system" fn dialog_proc(
             WM_HELP => {
                 help(hwnd);
                 1
+            }
+            WM_ACTIVATEAPP if wparam.0 != 0 => {
+                // Back from suno.com's voice page: a new voice may be ready.
+                if let Some(app) = app(hwnd)
+                    && app.voices_stale
+                    && app.signed_in
+                {
+                    app.voices_stale = false;
+                    send(app, Command::Voices);
+                }
+                0
             }
             WM_CLOSE => {
                 // Escape can arrive as WM_CLOSE; only Alt+F4 and the close
@@ -811,6 +836,17 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.me = Some(me);
         }
         UiEvent::SignedOut => {
+            // The internal browser is signed out of suno.com too, so the
+            // next sign-in can be another account.
+            if let Err(why) = crate::web::forget_suno(hwnd) {
+                say(
+                    hwnd,
+                    &format!(
+                        "{why} Before signing in with another account, close BlisStudio, then delete the Browser folder in {}.",
+                        crate::config::local_dir().display()
+                    ),
+                );
+            }
             app.signed_in = false;
             app.me = None;
             app.usage = None;
@@ -920,6 +956,19 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_show(hwnd, app);
         }
         UiEvent::Voices(v) => app.voices = v,
+        UiEvent::CustomModels(m) => app.custom_models = m,
+        UiEvent::VoiceList(list) => your_voices(hwnd, app, &list),
+        UiEvent::VoicePage(url) => {
+            if browse(&url) {
+                app.voices_stale = true;
+                say(
+                    hwnd,
+                    "suno.com's Create page is opening in your browser, signed in as you are there. Choose Voice, then Create Voice, and record or upload at least 10 seconds of your singing; suno.com then asks you to verify it is you. Once your voice is ready, it is offered in New song, under Vocal gender, and in Cover, Extend and Speech.",
+                );
+            } else {
+                refused(hwnd, app, "Windows could not open your browser.");
+            }
+        }
         UiEvent::StemsNeedCredit {
             set,
             wav,
@@ -989,11 +1038,21 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         } => {
             let title = suno::title_of(&song);
             if credits <= 0 {
+                // A free plan has none at all (log entry 26).
+                let free = app
+                    .usage
+                    .as_ref()
+                    .is_some_and(|u| u.plan.to_lowercase().starts_with("free"));
+                let why = if free {
+                    "Suno's free plan has no download credits, so it cannot be downloaded. It still plays in BlisStudio if you stream songs using the internal browser, in the Options menu."
+                } else {
+                    "you have no download credits left, so it cannot be downloaded now."
+                };
                 return refused(
                     hwnd,
                     app,
                     &format!(
-                        "{title} has not been downloaded before, and you have no download credits left, so it cannot be downloaded now. Account, Get more credits, shows how to get more."
+                        "{title} has not been downloaded before, and {why} Account, Get more credits on suno.com, shows Suno's plans."
                     ),
                 );
             }
@@ -1021,6 +1080,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             fill_list(hwnd, app, false);
         }
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
+        UiEvent::Reuse(song) => reuse_song(hwnd, app, &song),
         UiEvent::EditSong(song) => {
             let name = suno::title_of(&song);
             let asked = crate::songedit::ask(hwnd, &song.title, &song.lyrics);
@@ -2218,6 +2278,19 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_COMMENTS => comments(hwnd, app),
         IDM_NOTIFICATIONS => notifications(hwnd, app),
         IDM_EDIT_SONG => edit_song(hwnd, app),
+        IDM_REUSE => reuse(hwnd, app),
+        IDM_VOICES => {
+            if !needs_sign_in(hwnd, app) {
+                set_text(hwnd, IDC_STATUS, "Asking Suno for your voices.");
+                send(app, Command::VoiceList);
+            }
+        }
+        IDM_MAKE_VOICE => {
+            if !needs_sign_in(hwnd, app) {
+                set_text(hwnd, IDC_STATUS, "Asking Suno for its voice page.");
+                send(app, Command::VoicePage);
+            }
+        }
         IDM_NEWER => {
             say(hwnd, "Looking on GitHub for a newer version.");
             send(app, Command::Newer { asked: true });
@@ -2604,6 +2677,8 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
             "no-item" if matches!(task, Task::Browse { following: true, .. }) => "Your profile on suno.com showed no list of the creators you follow. If you follow none yet, Songs by this creator, then Follow this creator, adds one.".to_string(),
             "no-item" if matches!(task, Task::Comments { .. }) => "Its page on suno.com showed no comments. It may have none yet, or be private.".to_string(),
             "no-item" if matches!(task, Task::PostComment { .. }) => "Its page on suno.com showed no comment box. Its creator may have turned comments off. Your words are kept for next time.".to_string(),
+            "no-request" if matches!(task, Task::PostComment { .. }) => "suno.com's page took your words but sent nothing to suno.com, so nothing was posted. Your words are kept for next time. Song, Open on suno.com, opens its page, where you can comment.".to_string(),
+            w if w.starts_with("page-said:") => format!("suno.com said: \"{}\". Your words are kept for next time.", &w[10..]),
             "not-typed" if matches!(task, Task::PostComment { .. }) => "BlisStudio could not type your words into suno.com's comment box, so nothing was posted. Your words are kept for next time.".to_string(),
             "unconfirmed" if matches!(task, Task::PostComment { .. }) => "suno.com did not show that it took your comment. Read the comments again to see whether it is there; your words are kept for next time, in case it is not.".to_string(),
             w if w.starts_with("too-long-comment:") => format!("suno.com takes comments of up to {} characters. Your words are kept for next time: make them shorter.", &w[17..]),
@@ -4132,6 +4207,42 @@ fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
 /// `BLISSTUDIO_PROBE=sign-in` starts Suno's own sign-in instead, in the
 /// internal browser, to see where focus lands in it.
 fn probe_website(hwnd: HWND, app: &mut App) {
+    // `voices`: the Your voices window, with made-up voices; nothing opens.
+    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "voices") {
+        let made_up = |id: &str, name: &str, owned: bool| crate::voices::Voice {
+            id: id.into(),
+            name: name.into(),
+            description: "A made-up voice.".into(),
+            owned,
+            public: !owned,
+        };
+        let pick = crate::voices::show(
+            hwnd,
+            &[
+                made_up("v1", "Probe voice", true),
+                made_up("v2", "Loved voice", false),
+            ],
+        );
+        return say(hwnd, &format!("The probe chose {pick:?}; nothing opened."));
+    }
+    // `web-check`: whether the internal browser is signed in to suno.com,
+    // said as streaming being turned on is. `forget`: the browser forgets
+    // suno.com, as Sign out does; check it with `web-check` after.
+    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+        && (v == "web-check" || v == "forget")
+    {
+        app.cfg.play_through_website = true;
+        if v == "forget" {
+            return match crate::web::forget_suno(hwnd) {
+                Ok(()) => say(hwnd, "The probe: the internal browser forgot suno.com."),
+                Err(why) => say(hwnd, &why),
+            };
+        }
+        if let Err(why) = crate::web::check(hwnd) {
+            say(hwnd, &why);
+        }
+        return;
+    }
     if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
         return command(hwnd, app, IDM_SIGN_IN);
     }
@@ -4307,7 +4418,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             custom: v == "create-custom",
             ..Default::default()
         };
-        let _ = crate::create::ask(hwnd, &start, &["v6".into()], &app.workspaces, Some(100));
+        let _ = crate::create::ask(hwnd, &start, &probe_offer(), &app.workspaces, Some(100));
         return;
     }
     // `remix-cover`, `remix-extend`, `remix-mashup` or `remix-words`: the
@@ -4341,7 +4452,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             hwnd,
             start,
             &others,
-            &["v6".into()],
+            &probe_offer(),
             &app.workspaces,
             Some(100),
         );
@@ -4368,7 +4479,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             &song,
             "The probe's song",
             std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone())),
-            vec!["v6".into()],
+            probe_offer(),
             app.workspaces.clone(),
             Some(100),
         )
@@ -4448,12 +4559,81 @@ fn create_song(hwnd: HWND, app: &mut App) {
     if needs_sign_in(hwnd, app) {
         return;
     }
-    let models = app
-        .usage
-        .as_ref()
-        .map(|u| u.models.clone())
-        .unwrap_or_default();
-    let mut start = app.last_request.clone();
+    let start = app.last_request.clone();
+    create_from(hwnd, app, start);
+}
+
+/// Create, Your voices: the list, then a voice's page on suno.com, or the
+/// page for making a new one.
+fn your_voices(hwnd: HWND, app: &mut App, list: &[crate::voices::Voice]) {
+    let n = list.len();
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &match n {
+            0 => "You have no voices yet.".to_string(),
+            1 => "You have 1 voice.".to_string(),
+            n => format!("You have {n} voices."),
+        },
+    );
+    let pick = crate::voices::show(hwnd, list);
+    focus(hwnd, IDC_LIST);
+    match pick {
+        Some(crate::voices::Pick::Open(v)) => match crate::voices::page(&v) {
+            Some(url) if browse(&url) => {
+                app.voices_stale = true;
+                say(
+                    hwnd,
+                    &format!(
+                        "Opening {} on suno.com in your browser. There, its Public switch makes it public or private, Favorite this Voice loves it, Create with Voice makes a song in it, and More actions offers Edit, Share and Move to trash.",
+                        v.name
+                    ),
+                );
+            }
+            Some(_) => refused(hwnd, app, "Windows could not open your browser."),
+            None => refused(
+                hwnd,
+                app,
+                "Suno gave this voice an ID BlisStudio does not understand.",
+            ),
+        },
+        Some(crate::voices::Pick::New) => command(hwnd, app, IDM_MAKE_VOICE),
+        None => say(hwnd, "Closed your voices."),
+    }
+}
+
+/// A made-up offer for the probes, with a voice and a custom model of
+/// each, so their boxes can be checked.
+fn probe_offer() -> crate::create::Offer {
+    let made_up = |id: &str, name: &str| Group {
+        id: id.into(),
+        name: name.into(),
+        ..Group::default()
+    };
+    crate::create::Offer {
+        models: vec!["v6".into()],
+        custom: vec![made_up("m1", "Probe model")],
+        voices: vec![made_up("v1", "Probe voice")],
+    }
+}
+
+/// What the Model and voice boxes offer.
+fn offer(app: &App) -> crate::create::Offer {
+    crate::create::Offer {
+        models: app
+            .usage
+            .as_ref()
+            .map(|u| u.models.clone())
+            .unwrap_or_default(),
+        custom: app.custom_models.clone(),
+        voices: app.voices.clone(),
+    }
+}
+
+/// The Create window, starting from `start`, then the worker makes the
+/// songs. Nothing is spent until the user presses Create in it.
+fn create_from(hwnd: HWND, app: &mut App, mut start: crate::create::Request) {
+    let offer = offer(app);
     // A workspace shown now is where new songs are wanted, most likely.
     if let View::Workspace(id, name) = &app.view {
         start.workspace = Some(Group {
@@ -4463,7 +4643,7 @@ fn create_song(hwnd: HWND, app: &mut App) {
         });
     }
     let credits = app.usage.as_ref().map(|u| u.credits);
-    let asked = crate::create::ask(hwnd, &start, &models, &app.workspaces, credits);
+    let asked = crate::create::ask(hwnd, &start, &offer, &app.workspaces, credits);
     focus(hwnd, IDC_LIST);
     match asked {
         Some(r) => {
@@ -4480,6 +4660,70 @@ fn create_song(hwnd: HWND, app: &mut App) {
             "No song created. What you typed is kept for next time.",
         ),
     }
+}
+
+/// Create, Make this song again, with changes: the Create window, filled
+/// in with the song's own title, lyrics, style and model, to change and
+/// send. suno.com calls it "reuse prompt", which blind users found hard
+/// there (log entry 23).
+fn reuse(hwnd: HWND, app: &mut App) {
+    let Some(i) = remix_source(hwnd, app) else {
+        return;
+    };
+    let song = app.songs[i].clone();
+    if needs_sign_in(hwnd, app) {
+        return;
+    }
+    // Someone else's: Suno lets apps read only the user's own, so what
+    // suno.com's page said is used.
+    if others(&song) {
+        return reuse_song(hwnd, app, &song);
+    }
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!("Fetching the words and style of {}.", suno::title_of(&song)),
+    );
+    send(app, Command::Reuse { id: song.id });
+}
+
+/// The request to start from, to make `song` again.
+fn reuse_request(
+    song: &Song,
+    models: &[String],
+    last: &crate::create::Request,
+) -> crate::create::Request {
+    let lyrics = song.lyrics.trim().to_string();
+    crate::create::Request {
+        custom: true,
+        title: song.title.trim().to_string(),
+        instrumental: lyrics.is_empty(),
+        lyrics,
+        style: song.style.trim().to_string(),
+        description: song.description.trim().to_string(),
+        model: models.iter().find(|m| **m == song.model).cloned(),
+        workspace: None,
+        ..last.clone()
+    }
+}
+
+/// The Create window, filled in from `song`.
+fn reuse_song(hwnd: HWND, app: &mut App, song: &Song) {
+    let models = app
+        .usage
+        .as_ref()
+        .map(|u| u.models.clone())
+        .unwrap_or_default();
+    let start = reuse_request(song, &models, &app.last_request);
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &format!(
+            "Making {} again: its title, lyrics and style are filled in. Change what you like, then press Create.",
+            suno::title_of(song)
+        ),
+    );
+    create_from(hwnd, app, start);
 }
 
 /// The chosen song, if it can be made into another: refused, and None, if
@@ -4574,13 +4818,9 @@ fn remix(hwnd: HWND, app: &mut App, kind: crate::remix::Kind) {
             ..Group::default()
         });
     }
-    let models = app
-        .usage
-        .as_ref()
-        .map(|u| u.models.clone())
-        .unwrap_or_default();
+    let offer = offer(app);
     let credits = app.usage.as_ref().map(|u| u.credits);
-    let asked = crate::remix::ask(hwnd, start, &others, &models, &app.workspaces, credits);
+    let asked = crate::remix::ask(hwnd, start, &others, &offer, &app.workspaces, credits);
     focus(hwnd, IDC_LIST);
     match asked {
         Some(r) => {
@@ -5041,11 +5281,7 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
     // For Ctrl+E: what the Extend window needs, and the settings it leaves,
     // brought back to the main window when the Play window closes.
     let last_remix = std::rc::Rc::new(std::cell::RefCell::new(app.last_remix.clone()));
-    let models = app
-        .usage
-        .as_ref()
-        .map(|u| u.models.clone())
-        .unwrap_or_default();
+    let models = offer(app);
     let credits = app.usage.as_ref().map(|u| u.credits);
     let workspaces = app.workspaces.clone();
     let track_at = {
@@ -5116,7 +5352,7 @@ fn extend_from_here(
     song: &Song,
     name: &str,
     last: std::rc::Rc<std::cell::RefCell<crate::remix::Remix>>,
-    models: Vec<String>,
+    models: crate::create::Offer,
     workspaces: Vec<Group>,
     credits: Option<i64>,
 ) -> Box<dyn FnMut(HWND, f64) -> String> {
@@ -5652,6 +5888,8 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_FROM_MIDI, signed);
     enable(IDM_SOUND, signed);
     enable(IDM_SPEECH, signed);
+    enable(IDM_MAKE_VOICE, signed);
+    enable(IDM_VOICES, signed);
     let like = if song.is_some_and(|s| s.liked) {
         "Un&like\tCtrl+L"
     } else {
@@ -5949,6 +6187,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reuse_starts_from_the_song() {
+        let song = Song {
+            title: "Rain".into(),
+            lyrics: "[Verse]
+la"
+            .into(),
+            style: "jazz".into(),
+            model: "v6".into(),
+            ..Song::default()
+        };
+        let last = crate::create::Request {
+            weirdness: Some(40),
+            ..Default::default()
+        };
+        let r = reuse_request(&song, &["v6".into(), "v6-mini".into()], &last);
+        assert!(r.custom && !r.instrumental);
+        assert_eq!((r.title.as_str(), r.style.as_str()), ("Rain", "jazz"));
+        assert_eq!(r.model.as_deref(), Some("v6"));
+        assert_eq!(r.weirdness, Some(40));
+        // A model no longer offered falls back to the plan's default; no
+        // lyrics, an instrumental.
+        let old = Song {
+            model: "v3".into(),
+            ..Song::default()
+        };
+        let r = reuse_request(&old, &["v6".into()], &last);
+        assert_eq!(r.model, None);
+        assert!(r.instrumental);
+    }
+
+    #[test]
     fn notifications_read_as_sentences() {
         let none = serde_json::json!({ "items": [], "lines": ["No notifications here yet"] });
         assert_eq!(
@@ -6140,6 +6409,9 @@ mod tests {
             ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
             ("IDM_NEWER", IDM_NEWER),
             ("IDM_EDIT_SONG", IDM_EDIT_SONG),
+            ("IDM_REUSE", IDM_REUSE),
+            ("IDM_MAKE_VOICE", IDM_MAKE_VOICE),
+            ("IDM_VOICES", IDM_VOICES),
             ("IDM_SPEECH", IDM_SPEECH),
             ("IDM_NEW_PLAYLIST", IDM_NEW_PLAYLIST),
             ("IDM_REMOVE", IDM_REMOVE),

@@ -151,6 +151,25 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   (F2 on the list, `src\songedit.rs`, IDD_EDIT_SONG, `audio-edit`; caption cannot be read, so it
   is sent only when typed), tried on a song and undone. Probe `edit-song` opens it. Visuals wait
   until after v1 (user, entry 22).
+- Then (log entry 24, `test-milestone-14.txt`, branch `v1-features`): Make this song again, with
+  changes (IDM_REUSE, `reuse_request`; Create in Custom, filled in); section tags in every lyrics
+  box (`src\lyricskeys.rs`: Ctrl+T menu, `placing`; Ctrl+Shift+T, `whereabouts`); the guide's
+  Getting started, three worked examples; Make your own voice (IDM_MAKE_VOICE, `voices-start`,
+  opened in the user's browser; voices fetched again on WM_ACTIVATEAPP); voices and custom models
+  in New song (Vocal gender box) and Cover/Extend (IDC_R_VOICE), through `create::Offer`;
+  probes use `probe_offer` (made-up voice and model). The user's account has no voices or custom
+  models. Comment sending and Make again are untested against Suno.
+- Then (log entry 25, `test-milestone-15.txt`): comments post (proven by the user). Sign out
+  also makes the internal browser forget suno.com (`web::forget_suno`, ClearBrowsingDataAll;
+  proven on a copied browser folder with probes `forget` then `web-check`), so a free account
+  can be tried. Create, Your voices (`src\voices.rs`, IDD_VOICES; `suno::voice_list`; Enter
+  opens suno.com/voice/<id>; probe `voices`). Plan refusals get a plain hint
+  (`mcp::tool_error_words`). Cover/Extend take no vocal gender, only `voice_id`. Next: the
+  user's free-account test, then v1.0.0 (merge, push, draft release; entry 25, Q1).
+- Then (log entry 26): the user's free-account test passed (no sounds, stems, downloads or MIDI on
+  free; models default and v6-mini); plan refusals no longer say "plan" twice; the guide has "On a
+  free Suno account". **Version 1.0.0** is released (merged to main, tagged, published;
+  notes in `docs\release-notes-1.0.0.md`). Next: entry 26, Q1 (fixes, custom models, Visuals).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

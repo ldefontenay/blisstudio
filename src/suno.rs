@@ -380,6 +380,58 @@ pub async fn voices(client: &Client) -> Result<Vec<Group>> {
     Ok(out)
 }
 
+/// The user's custom models, their own then those shared with them, for
+/// the Model boxes; none is an empty list, as only some plans have them.
+pub async fn custom_models(client: &Client) -> Result<Vec<Group>> {
+    let mut out: Vec<Group> = Vec::new();
+    for collection in ["own", "shared"] {
+        let v = client
+            .call_tool(
+                "custom-models-list",
+                json!({ "collection": collection, "limit": 100 }),
+            )
+            .await?;
+        for g in parse_groups(&v, "custom_models") {
+            if !out.iter().any(|o| o.id == g.id) {
+                out.push(g);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The user's voices, own then loved, as the Your voices window lists them.
+pub async fn voice_list(client: &Client) -> Result<Vec<crate::voices::Voice>> {
+    let mut out: Vec<crate::voices::Voice> = Vec::new();
+    for collection in ["own", "loved"] {
+        let v = client
+            .call_tool(
+                "voices-list",
+                json!({ "collection": collection, "limit": 100 }),
+            )
+            .await?;
+        for g in v["voices"].as_array().into_iter().flatten() {
+            let voice = crate::voices::Voice {
+                id: text(&g["id"]),
+                name: text(&g["name"]),
+                description: text(&g["description"]),
+                owned: g["is_owned"].as_bool().unwrap_or(collection == "own"),
+                public: g["is_public"].as_bool().unwrap_or(false),
+            };
+            if !voice.id.is_empty() && !out.iter().any(|o| o.id == voice.id) {
+                out.push(voice);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The address of suno.com's page for making a voice of the user's own.
+pub async fn voice_page(client: &Client) -> Result<String> {
+    let v = client.call_tool("voices-start", json!({})).await?;
+    Ok(text(&v["url"]))
+}
+
 /// The user's playlists, or their workspaces, every page of them.
 pub async fn groups(client: &Client, playlists: bool) -> Result<Vec<Group>> {
     let (tool, key) = if playlists {

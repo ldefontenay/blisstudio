@@ -229,14 +229,33 @@ pub fn tool_result(result: &Value) -> Result<Value> {
 /// Suno's words for a tool's error: the `error` of a JSON reply, else the
 /// plain text, as one sentence.
 fn tool_error_words(text: &str) -> String {
-    match serde_json::from_str::<Value>(text) {
-        Ok(v) => sentence(
-            v["error"]
-                .as_str()
-                .or(v["message"].as_str())
-                .unwrap_or("it gave no reason"),
+    let (words, code) = match serde_json::from_str::<Value>(text) {
+        Ok(v) => (
+            sentence(
+                v["error"]
+                    .as_str()
+                    .or(v["message"].as_str())
+                    .unwrap_or("it gave no reason"),
+            ),
+            v["code"].as_str().unwrap_or_default().to_lowercase(),
         ),
-        Err(_) => sentence(text),
+        Err(_) => (sentence(text), String::new()),
+    };
+    // A refusal for the plan, which a free account meets often (log entry
+    // 25): said plainly after Suno's own words.
+    let low = words.to_lowercase();
+    let plan = ["forbidden", "plan", "upgrade", "subscription", "premium"]
+        .iter()
+        .any(|w| code.contains(w) || low.contains(w));
+    if !plan || low.contains("blisstudio") {
+        words
+    } else if low.contains("plan") {
+        // Suno has said so already (milestone 15 test).
+        format!("{words} Account, Get more credits on suno.com, shows Suno's plans.")
+    } else {
+        format!(
+            "{words} Your Suno plan may not include this. Account, Get more credits on suno.com, shows Suno's plans."
+        )
     }
 }
 
@@ -353,6 +372,16 @@ mod tests {
         assert_eq!(
             tool_result(&json_error),
             Err(Error::Suno("Query must be 1 to 200 characters.".into()))
+        );
+        let plan = json!({ "isError": true, "content": [{ "type": "text", "text": "{\"error\":\"vocal_gender requires the advanced-controls grant\",\"code\":\"forbidden\"}" }]});
+        match tool_result(&plan) {
+            Err(Error::Suno(w)) => assert!(w.ends_with("shows Suno's plans."), "{w}"),
+            other => panic!("{other:?}"),
+        }
+        let said = json!({ "isError": true, "content": [{ "type": "text", "text": "{\"error\":\"Your suno.com plan doesn't include Sounds\",\"code\":\"forbidden\"}" }]});
+        assert_eq!(
+            tool_result(&said),
+            Err(Error::Suno("Your suno.com plan doesn't include Sounds. Account, Get more credits on suno.com, shows Suno's plans.".into()))
         );
         let plain = json!({ "isError": true, "content": [{ "type": "text", "text": "id or ids is required" }]});
         assert_eq!(
