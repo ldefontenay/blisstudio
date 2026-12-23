@@ -247,12 +247,15 @@ fn tool_error_words(text: &str) -> String {
     let plan = ["forbidden", "plan", "upgrade", "subscription", "premium"]
         .iter()
         .any(|w| code.contains(w) || low.contains(w));
-    if plan && !low.contains("blisstudio") {
+    if !plan || low.contains("blisstudio") {
+        words
+    } else if low.contains("plan") {
+        // Suno has said so already (milestone 15 test).
+        format!("{words} Account, Get more credits on suno.com, shows Suno's plans.")
+    } else {
         format!(
             "{words} Your Suno plan may not include this. Account, Get more credits on suno.com, shows Suno's plans."
         )
-    } else {
-        words
     }
 }
 
@@ -375,6 +378,11 @@ mod tests {
             Err(Error::Suno(w)) => assert!(w.ends_with("shows Suno's plans."), "{w}"),
             other => panic!("{other:?}"),
         }
+        let said = json!({ "isError": true, "content": [{ "type": "text", "text": "{\"error\":\"Your suno.com plan doesn't include Sounds\",\"code\":\"forbidden\"}" }]});
+        assert_eq!(
+            tool_result(&said),
+            Err(Error::Suno("Your suno.com plan doesn't include Sounds. Account, Get more credits on suno.com, shows Suno's plans.".into()))
+        );
         let plain = json!({ "isError": true, "content": [{ "type": "text", "text": "id or ids is required" }]});
         assert_eq!(
             tool_result(&plain),

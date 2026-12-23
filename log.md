@@ -2,6 +2,47 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 26 — Your answers: the free account, and version 1.0.0 (2026-12-23)
+
+Thank you for the free-account test (`test-milestone-15.txt`). As you said it is good enough for
+a first release, and asked me to publish it (entry 25, Q1), **BlisStudio 1.0.0 is released**, and
+is the latest release on GitHub. No song credits were spent: still 54 of the 200.
+
+### What your test found, and what changed
+
+- **The plan said twice.** Suno's own words already named the plan ("Your suno.com plan doesn't
+  include Sounds"), and BlisStudio then said "Your Suno plan may not include this". Now, when
+  Suno has said so, BlisStudio adds only "Account, Get more credits on suno.com, shows Suno's
+  plans."
+- **Downloads on a free plan.** The message named a menu item wrongly, and did not say why there
+  were no download credits. On a free plan it now says: "... Suno's free plan has no download
+  credits, so it cannot be downloaded. It still plays in BlisStudio if you stream songs using the
+  internal browser, in the Options menu."
+- **Your voice's page.** The guide now says what More actions offers: Edit, Share and Move to
+  trash, as you found.
+- **Songs in your own voice take longer,** several minutes on a free plan. The guide now says to
+  wait for the ready sound.
+- **New in the guide: "On a free Suno account"**, from your test: what works, what the free plan
+  does not include (sound effects, stems, downloads; MIDI needs Premier), and the two models it
+  offers.
+
+### Version 1.0.0
+
+- Merged into main and pushed to GitHub, with the tag v1.0.0. GitHub built and tested it, then
+  made the release; I wrote its notes in plain words, as VidFetch's are (they are also in
+  `docs\release-notes-1.0.0.md`), and published it.
+- Your beta.2 copy, or any beta, finds it with Help, Check for a newer version.
+
+### What comes after version 1
+
+From your earlier answers: custom models (entry 25, Q3), then Visuals, Suno's images and videos
+(entry 22). Anything you or other users find in 1.0.0 comes first.
+
+Q1. Which would you like next: fixes from what users report, custom models, Visuals, or
+something else?
+
+ANSWER:
+
 ## Entry 25 — Your answers: your own voice, a free account, towards version 1 (2026-12-20)
 
 Thank you for the answers to entry 24 and `test-milestone-14.txt`, and for the comments working at
@@ -71,7 +112,7 @@ Q1. After the free-account test, and anything it finds, I will make **v1.0.0**: 
 into main, push it to GitHub, and make the release as a draft, with release notes in plain words,
 for you to publish, or for me to publish if you say so here. Is that right?
 
-ANSWER:
+ANSWER: Yes, please publish it for me.
 
 ## Entry 24 — Your answers: Make again, section tags, a worked example, your own voice (2026-12-14)
 

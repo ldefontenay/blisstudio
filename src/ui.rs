@@ -1038,11 +1038,21 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         } => {
             let title = suno::title_of(&song);
             if credits <= 0 {
+                // A free plan has none at all (log entry 26).
+                let free = app
+                    .usage
+                    .as_ref()
+                    .is_some_and(|u| u.plan.to_lowercase().starts_with("free"));
+                let why = if free {
+                    "Suno's free plan has no download credits, so it cannot be downloaded. It still plays in BlisStudio if you stream songs using the internal browser, in the Options menu."
+                } else {
+                    "you have no download credits left, so it cannot be downloaded now."
+                };
                 return refused(
                     hwnd,
                     app,
                     &format!(
-                        "{title} has not been downloaded before, and you have no download credits left, so it cannot be downloaded now. Account, Get more credits, shows how to get more."
+                        "{title} has not been downloaded before, and {why} Account, Get more credits on suno.com, shows Suno's plans."
                     ),
                 );
             }
@@ -4575,7 +4585,7 @@ fn your_voices(hwnd: HWND, app: &mut App, list: &[crate::voices::Voice]) {
                 say(
                     hwnd,
                     &format!(
-                        "Opening {} on suno.com in your browser. There, its Public switch makes it public or private, Favorite this Voice loves it, Create with Voice makes a song in it, and More actions has more.",
+                        "Opening {} on suno.com in your browser. There, its Public switch makes it public or private, Favorite this Voice loves it, Create with Voice makes a song in it, and More actions offers Edit, Share and Move to trash.",
                         v.name
                     ),
                 );

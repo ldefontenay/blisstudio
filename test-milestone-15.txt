@@ -22,15 +22,15 @@ SECTION 1: YOUR VOICES (your own account, before switching)
    your test voice, saying "yours, private", and its description; then
    the buttons Open its page on suno.com, Make a new voice, and Close.
 
-ANSWER:
+ANSWER: Ok
 
 2. Press Enter on your voice. Expected: its suno.com page opens in your
    browser. If you like, look at "More actions" there and say what it
    offers, such as rename or delete. Change nothing you want to keep.
 
-ANSWER:
+ANSWER:  The page works and is accessible. More actions include: "edit", "share" and "move to trash". I tried edit and it seams quite accessible.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 2: SWITCHING TO THE FREE ACCOUNT
@@ -38,20 +38,20 @@ SECTION 2: SWITCHING TO THE FREE ACCOUNT
 3. In BlisStudio, choose File, Sign out, and answer Sign out. Expected:
    "Signed out of Suno", and an empty list.
 
-ANSWER:
+ANSWER: Ok.
 
 4. Choose File, Sign in to Suno. Expected: Suno's sign-in page, asking
    you to sign in, not signing you in by itself. Sign in with the free
    account, and allow BlisStudio in. Expected: "Signed in", and the free
    account's songs, if it has any.
 
-ANSWER:
+ANSWER: Ok. No songs yet created, list empty.
 
 5. Choose Account, Credits and plan (Ctrl+I). Please copy what it says.
 
-ANSWER:
+ANSWER: "Free: 300 of 300 credits left, 0 download credits, 0 Visuals credits."
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: MAKING ON A FREE ACCOUNT
@@ -61,30 +61,30 @@ For each, please write whether it worked, or copy what was said.
 6. New song (Ctrl+N), Simple: a short description, then Create. Check the
    Model box first and say which models it offers.
 
-ANSWER:
+ANSWER: Models offered are account default and v6-mini. Songs created, just took a bit longer than paid plan, but ok.
 
 7. New song, Custom: a few lines of lyrics, a style, and Male in "Vocal
    gender, or your own voice". Then Create.
 
-ANSWER:
+ANSWER: Ok
 
 8. On one of the new songs: Create, Cover this song, then Create.
 
-ANSWER:
+ANSWER: Ok
 
 9. On one of the new songs: Create, Extend this song, then Create.
 
-ANSWER:
+ANSWER: Ok.
 
 10. Create, Sound effect, such as "rain on a tin roof", then Create.
 
-ANSWER:
+ANSWER: Message: "Suno reported a problem: Your suno.com plan doesn't include Sounds. Your Suno plan may not include this. Account, Get more credits on suno.com, shows Suno's plans."
 
 11. Create, Speech: a sentence typed in, then Create.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 4: SONGS ON A FREE ACCOUNT
@@ -92,46 +92,46 @@ SECTION 4: SONGS ON A FREE ACCOUNT
 12. Press Enter on a new song. Does it play in BlisStudio, or open on
     suno.com?
 
-ANSWER:
+ANSWER: Plays propperly in BlisStudio.
 
 13. Ctrl+D on a new song. What does the question say about download
     credits? Download it only if you are happy to.
 
-ANSWER:
+ANSWER: "Hoe lekker kry ek nou, as ek in my bed g has not been downloaded before, and you have no download credits left, so it cannot be downloaded now. Account, Get more credits, shows how to get more.". No downloads on a free account.
 
 14. Create, Get stems, on a new song. What happens?
 
-ANSWER:
+ANSWER: Message: "Suno reported a problem: Stems not available on your suno.com plan. Your Suno plan may not include this. Account, Get more credits on suno.com, shows Suno's plans."
 
 15. Song, About the music; and Song, Ask Suno about this song.
 
-ANSWER:
+ANSWER: Both worked well.
 
 16. Song, Save as a MIDI file. (Your own plan refused this; a free one
     likely will too.)
 
-ANSWER:
+ANSWER: Corrrect: "Suno reported a problem: MIDI transcription needs a Premier plan. Your Suno plan may not include this. Account, Get more credits on suno.com, shows Suno's plans."
 
 17. Song, Edit the song's text (F2): change the title a little, Save.
 
-ANSWER:
+ANSWER: Ok.
 
 18. Song, Add to playlist, New playlist, on a new song. Then Song,
     Move to workspace, New workspace.
 
-ANSWER:
+ANSWER: Both worked.
 
 19. In the Show tree, Discover: Explore. Does the list fill, and do
     songs play?
 
-ANSWER:
+ANSWER: Yes
 
 20. Create, Your voices, and Create, Make your own voice. What does
     each say?
 
-ANSWER:
+ANSWER: Creating and listing voices works the same as in the payed version. When creating a new song, the created voice is also available for selection. The song  however takes several minutes to create with a user-uploaded voice on the free plan, and the user guide should warn of this.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 5: BACK TO YOUR OWN ACCOUNT
@@ -139,9 +139,9 @@ SECTION 5: BACK TO YOUR OWN ACCOUNT
 21. File, Sign out, then File, Sign in to Suno, with your own account.
     Expected: your own songs again, and your test voice in Your voices.
 
-ANSWER:
+ANSWER: Ok.
 
 
-ANYTHING ELSE you noticed, liked or missed:
+ANYTHING ELSE you noticed, liked or missed: 
 
-ANSWER:
+ANSWER: I think this is good enough for a first release.
