@@ -198,7 +198,7 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   history (`src\history.rs`, IDD_HISTORY, Alt+P in New song, `history.json`); in web.rs an "error" from the page's
   player is `trouble`, a failure only after 8 seconds, and `stop()` ends a start still pressing Play; a song
   waits for a sign-in check. The guide has ten tutorials. The user says "earcons" and "continuous playback".
-  Next: the user's test, then release 1.1.0 (entry 31, Q1), then 1.2, playing in the background.
+  The user passed test 18; **1.1.0 is published**. Next: 1.2, playing in the background, on `round-3`.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
