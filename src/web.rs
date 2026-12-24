@@ -1218,19 +1218,40 @@ struct Browser {
     /// The page a song or a check is loading, so that only that navigation
     /// tells how it went: not one given up for it, which fails a moment later.
     loading: Option<String>,
-    /// The task under way only reads, so it can be stopped and done again.
-    reading: bool,
+    /// The sign-in has changed since the page was loaded, so it is loaded
+    /// anew for the next song.
+    stale: bool,
+}
+
+/// The browser's two hidden pages, which share one sign-in: songs play on
+/// one, and everything else is done on the other, so that lists are read and
+/// changes made while a song plays (log entry 27, item 28).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Page {
+    Songs,
+    Tasks,
 }
 
 thread_local! {
-    static BROWSER: RefCell<Option<Browser>> = const { RefCell::new(None) };
+    static SONGS: RefCell<Option<Browser>> = const { RefCell::new(None) };
+    static TASKS: RefCell<Option<Browser>> = const { RefCell::new(None) };
+    static ENVIRONMENT: RefCell<Option<ICoreWebView2Environment>> = const { RefCell::new(None) };
 }
 
-/// The browser, if it is running and not already in use further up: a
+impl Page {
+    fn slot(self) -> &'static std::thread::LocalKey<RefCell<Option<Browser>>> {
+        match self {
+            Page::Songs => &SONGS,
+            Page::Tasks => &TASKS,
+        }
+    }
+}
+
+/// A page of the browser, if it is open and not already in use further up: a
 /// window message can arrive while it is, as when showing its window sends
 /// WM_SETFOCUS at once.
-fn with<R>(f: impl FnOnce(&mut Browser) -> R) -> Option<R> {
-    BROWSER
+fn with<R>(page: Page, f: impl FnOnce(&mut Browser) -> R) -> Option<R> {
+    page.slot()
         .try_with(|b| b.try_borrow_mut().ok()?.as_mut().map(f))
         .ok()
         .flatten()
@@ -1344,13 +1365,21 @@ fn class() -> PCWSTR {
     w!("BlisStudioBrowser")
 }
 
-/// The browser, started now if it is not yet running. A second or so the
+/// A page of the browser, opened now if it is not yet. A second or so the
 /// first time.
-fn ensure(owner: HWND) -> Result<(), String> {
-    if BROWSER.with(|b| b.borrow().is_some()) {
+fn ensure(page: Page, owner: HWND) -> Result<(), String> {
+    let there = || page.slot().with(|b| b.borrow().is_some());
+    if there() {
         return Ok(());
     }
-    let env = environment()?;
+    let env = match ENVIRONMENT.with(|e| e.borrow().clone()) {
+        Some(env) => env,
+        None => {
+            let env = environment()?;
+            ENVIRONMENT.with(|e| *e.borrow_mut() = Some(env.clone()));
+            env
+        }
+    };
     let host = unsafe {
         let instance = GetModuleHandleW(None).map_err(|e| e.message())?;
         let wc = WNDCLASSW {
@@ -1400,6 +1429,15 @@ fn ensure(owner: HWND) -> Result<(), String> {
             return Err("WebView2 would not open a page.".into());
         },
     };
+    // Messages are dealt with while a page opens: one of them may have asked
+    // for this same page, and got it.
+    if there() {
+        unsafe {
+            let _ = controller.Close();
+            let _ = DestroyWindow(host);
+        }
+        return Ok(());
+    }
     let view = unsafe { controller.CoreWebView2() }.map_err(|e| e.message())?;
     unsafe {
         let _ = controller.SetIsVisible(true);
@@ -1425,12 +1463,12 @@ fn ensure(owner: HWND) -> Result<(), String> {
         );
         let mut token = 0;
         let _ = view.add_WebMessageReceived(
-            &WebMessageReceivedEventHandler::create(Box::new(|_, args| {
+            &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {
                     let mut text = PWSTR::null();
                     if args.TryGetWebMessageAsString(&mut text).is_ok() {
                         let text = webview2_com::take_pwstr(text);
-                        heard(&text);
+                        heard(page, &text);
                     }
                 }
                 Ok(())
@@ -1442,13 +1480,13 @@ fn ensure(owner: HWND) -> Result<(), String> {
         // trash, asked for as BlisStudio started, was read from the page
         // opened at the start, and said to be empty).
         let _ = view.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(|_, args| {
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {
                     let mut uri = PWSTR::null();
                     let mut id = 0u64;
                     if args.Uri(&mut uri).is_ok() && args.NavigationId(&mut id).is_ok() {
                         let uri = webview2_com::take_pwstr(uri);
-                        with(|b| {
+                        with(page, |b| {
                             let wanted = match b.doing {
                                 Doing::Acting => b.task.as_ref().map(|t| t.page()),
                                 Doing::Playing | Doing::Checking => b.loading.clone(),
@@ -1465,7 +1503,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             &mut token,
         );
         let _ = view.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(|_, args| {
+            &NavigationCompletedEventHandler::create(Box::new(move |_, args| {
                 let mut ok = windows::core::BOOL(1);
                 let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                 let mut id = 0u64;
@@ -1476,7 +1514,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
                 }
                 // Without the ID (its start was not seen), the address
                 // decides, in navigated.
-                let theirs = with(|b| match b.doing {
+                let theirs = with(page, |b| match b.doing {
                     Doing::Acting => b.act_nav.is_some() && b.act_nav != Some(id),
                     Doing::Playing | Doing::Checking => {
                         b.loading.is_some() && b.act_nav != Some(id)
@@ -1497,13 +1535,13 @@ fn ensure(owner: HWND) -> Result<(), String> {
                 if !ok.as_bool() {
                     log(&format!("navigation failed, status {}", status.0));
                 }
-                navigated(ok.as_bool());
+                navigated(page, ok.as_bool());
                 Ok(())
             })),
             &mut token,
         );
     }
-    BROWSER.with(|b| {
+    page.slot().with(|b| {
         *b.borrow_mut() = Some(Browser {
             host,
             controller,
@@ -1521,7 +1559,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             found: serde_json::Value::Null,
             act_nav: None,
             loading: None,
-            reading: false,
+            stale: false,
         })
     });
     Ok(())
@@ -1570,14 +1608,14 @@ fn log(text: &str) {
 }
 
 /// A page has loaded, or failed to.
-fn navigated(ok: bool) {
-    log(&format!("navigated ok={ok}"));
-    with(|b| {
+fn navigated(page: Page, ok: bool) {
+    log(&format!("{page:?} navigated ok={ok}"));
+    with(page, |b| {
         if b.doing == Doing::SigningInSuno {
             focus_page(b);
         }
     });
-    with(|b| match b.doing {
+    with(page, |b| match b.doing {
         Doing::Playing => {
             if !ok {
                 if let Some(s) = &mut b.song {
@@ -1603,9 +1641,6 @@ fn navigated(ok: bool) {
             } else {
                 b.doing = Doing::Nothing;
                 tell(b, false);
-                if b.song.is_some() {
-                    begin(b, true);
-                }
             }
         }
         // Signed in, the site moves on from its sign-in page by itself: the
@@ -1668,10 +1703,6 @@ fn act_over(b: &mut Browser, ok: bool, why: &str) {
             let _ = PostMessageW(Some(to), WM_WEB_DONE, WPARAM(ok as usize), LPARAM(0));
         }
     }
-    // A song asked for meanwhile has waited for this.
-    if b.song.is_some() {
-        begin(b, false);
-    }
 }
 
 /// The browser is wanted for something else: a task under way ends here,
@@ -1679,7 +1710,6 @@ fn act_over(b: &mut Browser, ok: bool, why: &str) {
 /// for ever (log entry 27, item 5).
 fn interrupt(b: &mut Browser) {
     if b.doing == Doing::Acting {
-        b.song = None;
         act_over(b, false, INTERRUPTED);
     }
 }
@@ -1712,19 +1742,10 @@ fn load(b: &mut Browser, url: &str) {
     go(&b.view, url);
 }
 
-/// Whether a task can start now: nothing else is using the browser.
+/// Whether a task can start now: no other is under way, nor a sign-in. A
+/// song playing is no matter: it has a page of its own.
 pub fn free() -> bool {
-    with(|b| b.doing == Doing::Nothing && b.song.is_none()).unwrap_or(true)
-}
-
-/// Whether a song is playing through suno.com, or about to.
-pub fn playing() -> bool {
-    with(|b| b.song.is_some()).unwrap_or(false)
-}
-
-/// Whether a song is waiting for a change on suno.com to finish.
-pub fn finishing_change() -> bool {
-    with(|b| b.song.is_some() && b.doing == Doing::Acting).unwrap_or(false)
+    with(Page::Tasks, |b| b.doing == Doing::Nothing).unwrap_or(true)
 }
 
 fn source(view: &ICoreWebView2) -> Option<String> {
@@ -1850,13 +1871,13 @@ fn type_keys(view: &ICoreWebView2, text: Option<&str>) {
     }
 }
 
-fn heard(text: &str) {
-    log(text);
+fn heard(page: Page, text: &str) {
+    log(&format!("{page:?} {text}"));
     let Ok(m) = serde_json::from_str::<serde_json::Value>(text) else {
         return;
     };
     let kind = m["kind"].as_str().unwrap_or_default();
-    with(|b| {
+    with(page, |b| {
         if kind == "done" {
             if b.doing == Doing::Acting {
                 let ok = m["ok"].as_bool().unwrap_or(false);
@@ -1891,18 +1912,12 @@ fn heard(text: &str) {
             if b.doing == Doing::Checking {
                 b.doing = Doing::Nothing;
                 tell(b, yes);
-                // A song asked for meanwhile has waited for this.
-                if b.song.is_some() {
-                    begin(b, false);
-                }
+                // The songs' page was loaded before this sign-in.
+                with(Page::Songs, |b| b.stale = true);
             }
             return;
         }
         if b.doing != Doing::Playing && !matches!(kind, "state" | "ended" | "error") {
-            return;
-        }
-        // The page is still a change's, not the song's that waits for it.
-        if matches!(b.doing, Doing::Acting | Doing::Checking) {
             return;
         }
         let view = b.view.clone();
@@ -1983,12 +1998,14 @@ fn heard(text: &str) {
 /// song played starts within a second or two. When songs play through the
 /// website, this is done as BlisStudio starts. Nothing is said.
 pub fn warm(owner: HWND) {
-    if ensure(owner).is_ok() {
-        with(|b| {
+    if ensure(Page::Songs, owner).is_ok() {
+        with(Page::Songs, |b| {
             if source(&b.view).is_none_or(|u| !u.starts_with("https://suno.com/")) {
                 go(&b.view, READY_PAGE);
             }
         });
+        // Empty until something is asked of it.
+        let _ = ensure(Page::Tasks, owner);
     }
 }
 
@@ -1996,13 +2013,12 @@ pub fn warm(owner: HWND) {
 /// `owner` is then sent WM_WEB_SIGNED_IN, LPARAM 2. Err: why the browser
 /// could not start, in words.
 pub fn check(owner: HWND) -> Result<(), String> {
-    ensure(owner)?;
-    with(|b| {
+    ensure(Page::Tasks, owner)?;
+    with(Page::Tasks, |b| {
         interrupt(b);
         b.doing = Doing::Checking;
         b.tell = Some(owner);
         b.after = 2;
-        b.song = None;
         load(b, HOME_PAGE);
     });
     Ok(())
@@ -2021,17 +2037,13 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
     {
         return Err("Suno gave this an ID BlisStudio does not understand.".into());
     }
-    ensure(owner)?;
+    ensure(Page::Tasks, owner)?;
     let busy = "BlisStudio's internal browser is busy. Wait a moment, then try again.";
-    with(|b| {
-        if b.song.is_some() {
-            return Err("This is done on suno.com, in BlisStudio's internal browser, which is playing a song now. Close the Play window, then try again.".to_string());
-        }
+    with(Page::Tasks, |b| {
         if b.doing != Doing::Nothing {
             return Err(busy.to_string());
         }
         b.doing = Doing::Acting;
-        b.reading = task.reads();
         b.tell = Some(owner);
         b.outcome.clear();
         // Known before the navigation starts, so that its ID is kept.
@@ -2051,21 +2063,27 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
 /// as a short code: offline, signed-out, no-page, too-long, already, or what
 /// the page found missing.
 pub fn outcome() -> String {
-    with(|b| b.outcome.clone()).unwrap_or_default()
+    with(Page::Tasks, |b| b.outcome.clone()).unwrap_or_default()
 }
 
 /// What the last change found: for ListTrash, a list of objects with kind
 /// ("song" or "playlist"), id, title and style.
 pub fn found() -> serde_json::Value {
-    with(|b| b.found.take()).unwrap_or_default()
+    with(Page::Tasks, |b| b.found.take()).unwrap_or_default()
 }
 
 /// Sign out: the internal browser forgets suno.com, its sign-in and all
 /// it kept, so that the next sign-in can be another account (log entry 25).
 /// Err: the browser could not start, or would not forget, in words.
 pub fn forget_suno(owner: HWND) -> Result<(), String> {
-    ensure(owner)?;
-    with(|b| {
+    ensure(Page::Tasks, owner)?;
+    with(Page::Songs, |b| {
+        b.song = None;
+        b.doing = Doing::Nothing;
+        b.stale = true;
+        go(&b.view, "about:blank");
+    });
+    with(Page::Tasks, |b| {
         interrupt(b);
         b.doing = Doing::Nothing;
         b.task = None;
@@ -2106,7 +2124,7 @@ pub fn sign_in_suno(owner: HWND, url: &str) -> Result<(), String> {
 /// Suno's own sign-in has ended, one way or another: its window goes, if it
 /// is still there.
 pub fn suno_sign_in_over() {
-    with(|b| {
+    with(Page::Tasks, |b| {
         if b.doing == Doing::SigningInSuno {
             b.doing = Doing::Nothing;
             hide(b);
@@ -2115,15 +2133,13 @@ pub fn suno_sign_in_over() {
 }
 
 fn show_sign_in(owner: HWND, url: &str, doing: Doing) -> Result<(), String> {
-    ensure(owner)?;
-    with(|b| {
+    ensure(Page::Tasks, owner)?;
+    with(Page::Tasks, |b| {
         interrupt(b);
         b.doing = doing;
         b.tell = Some(owner);
         b.after = 0;
         b.to_front = true;
-        // Any song playing stops: the window now holds the sign-in page.
-        b.song = None;
         go(&b.view, url);
         unsafe {
             let _ = ShowWindow(b.host, SW_SHOWMAXIMIZED);
@@ -2163,14 +2179,19 @@ unsafe extern "system" fn host_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // Only the tasks' window is ever shown, for signing in.
+    let page = match with(Page::Songs, |b| b.host == hwnd) {
+        Some(true) => Page::Songs,
+        _ => Page::Tasks,
+    };
     unsafe {
         match msg {
             WM_SIZE => {
-                with(|b| fit(hwnd, &b.controller));
+                with(page, |b| fit(hwnd, &b.controller));
                 LRESULT(0)
             }
             WM_FRONT => {
-                with(|b| {
+                with(page, |b| {
                     let _ = SetForegroundWindow(b.host);
                     let _ = SetFocus(Some(b.host));
                     focus_page(b);
@@ -2178,7 +2199,7 @@ unsafe extern "system" fn host_proc(
                 LRESULT(0)
             }
             WM_SETFOCUS => {
-                with(|b| {
+                with(page, |b| {
                     let _ = b
                         .controller
                         .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
@@ -2187,7 +2208,7 @@ unsafe extern "system" fn host_proc(
             }
             WM_TIMER if wparam.0 == ACT_TIMER => {
                 let _ = KillTimer(Some(hwnd), ACT_TIMER);
-                with(|b| {
+                with(page, |b| {
                     if b.doing == Doing::Acting {
                         act_over(b, false, "too-long");
                     }
@@ -2196,7 +2217,7 @@ unsafe extern "system" fn host_proc(
             }
             // Closed, never destroyed: the browser stays for playing.
             WM_CLOSE => {
-                with(closed);
+                with(page, closed);
                 LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
@@ -2219,19 +2240,13 @@ impl WebPlayer {
             return Err("Suno gave this song an ID BlisStudio does not understand.".into());
         }
         log("open asked");
-        ensure(owner)?;
+        ensure(Page::Songs, owner)?;
         log("browser ready");
         let speed = speed.clamp(crate::player::SLOWEST, crate::player::FASTEST);
-        with(|b| {
-            if b.doing == Doing::SigningInSuno {
-                return Err("Suno's sign-in page is open in the browser that plays songs. Finish signing in, or close it with Alt+F4, then try again.".to_string());
-            }
-            // A list being read is stopped, and read again afterwards; a
-            // change is left to finish, and the song waits for it.
-            let stopped = b.doing == Doing::Acting && b.reading;
-            if stopped {
-                interrupt(b);
-            }
+        if with(Page::Tasks, |b| b.doing == Doing::SigningInSuno).unwrap_or(false) {
+            return Err("Suno's sign-in page is open in the browser that plays songs. Finish signing in, or close it with Alt+F4, then try again.".to_string());
+        }
+        with(Page::Songs, |b| {
             let now = Instant::now();
             b.song = Some(Song {
                 at: 0.0,
@@ -2242,25 +2257,21 @@ impl WebPlayer {
                 started: false,
                 ended: false,
                 failed: None,
-                // A change has as long as ACT_MS to finish first.
-                opened: now + Duration::from_millis(ACT_MS as u64),
+                opened: now,
                 want_playing: true,
                 speed,
                 volume: b.volume,
                 applied: false,
             });
             b.song_id = Some(id.to_string());
-            if !matches!(b.doing, Doing::Acting | Doing::Checking) {
-                begin(b, stopped);
-            }
-            Ok(())
-        })
-        .unwrap_or(Ok(()))?;
+            let afresh = std::mem::take(&mut b.stale);
+            begin(b, afresh);
+        });
         Ok(WebPlayer { speed })
     }
 
     fn song<R>(&self, f: impl FnOnce(&mut Song, &ICoreWebView2) -> R) -> Option<R> {
-        with(|b| {
+        with(Page::Songs, |b| {
             let view = b.view.clone();
             b.song.as_mut().map(|s| f(s, &view))
         })
@@ -2308,7 +2319,7 @@ impl WebPlayer {
     pub fn set_volume(&self, percent: i32) -> u32 {
         let v = percent.clamp(0, 100) as u32;
         self.song(|s, _| s.volume = v);
-        with(|b| b.volume = v);
+        with(Page::Songs, |b| b.volume = v);
         VOLUME.store(v, std::sync::atomic::Ordering::Relaxed);
         self.tell(&format!("a.volume = {};", v as f64 / 100.0));
         v
@@ -2353,7 +2364,7 @@ impl WebPlayer {
             }
             s.failed.take()
         })
-        .unwrap_or_else(|| Some("The song stopped, as the browser was needed to sign in.".into()))
+        .unwrap_or_else(|| Some("The song stopped, as you signed out of Suno.".into()))
     }
 
     pub fn play(&self) {
@@ -2399,8 +2410,8 @@ impl Drop for WebPlayer {
     fn drop(&mut self) {
         // Whether or not it had started: the page must not go on playing
         // by itself, out of the Play window's reach.
-        with(|b| {
-            if b.song.is_some() && b.doing != Doing::Acting {
+        with(Page::Songs, |b| {
+            if b.song.is_some() {
                 run(
                     &b.view,
                     "window.__blisstudio && window.__blisstudio.stop();",

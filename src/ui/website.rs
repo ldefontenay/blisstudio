@@ -7,22 +7,13 @@ use super::*;
 /// time; others wait their turn, so several songs can be moved to the trash
 /// one after another.
 pub(super) fn act(hwnd: HWND, app: &mut App, task: Task, doing: &str, g: Group) {
-    let playing = crate::web::playing();
-    if app.acting.is_some() || playing {
+    if app.acting.is_some() {
         // A list to read replaces any other still waiting: only the one
         // last chosen is wanted.
         if task.lists() {
             app.queue.retain(|(t, _, _)| !t.lists());
         }
         app.queue.push_back((task, g, doing.to_string()));
-        if app.acting.is_none() {
-            return say(
-                hwnd,
-                &format!(
-                    "The internal browser is playing a song. Once the Play window closes: {doing}"
-                ),
-            );
-        }
         return say(
             hwnd,
             &format!("Waiting for the change under way to finish. Then: {doing}"),
@@ -334,8 +325,7 @@ pub(super) fn act_many(hwnd: HWND, app: &mut App, items: Vec<(Task, Group, Strin
 }
 
 /// The next change waiting, if any, starts, once the internal browser is
-/// free. While a song plays through it they wait, and this is called again
-/// when the Play window closes, or a sign-in ends.
+/// free: this is called again when a sign-in ends.
 pub(super) fn next_task(hwnd: HWND, app: &mut App) {
     while app.acting.is_none()
         && crate::web::free()
