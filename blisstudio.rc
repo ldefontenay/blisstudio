@@ -67,6 +67,15 @@ END
 #define IDD_COMMENTS        134
 #define IDD_EDIT_SONG       135
 #define IDD_VOICES          136
+#define IDD_OPTIONS         137
+#define IDC_O_FOLDER        1380
+#define IDC_O_BROWSE        1381
+#define IDC_O_PLAY_NEW      1382
+#define IDC_O_PLAY_NEXT     1383
+#define IDC_O_STREAM        1384
+#define IDC_O_SOUNDS        1385
+#define IDC_O_VOLUME        1386
+#define IDC_O_BETAS         1387
 #define IDC_V_LIST          1370
 #define IDC_V_NEW           1371
 #define IDR_MENU            200
@@ -216,6 +225,8 @@ END
 #define IDM_REUSE           2086
 #define IDM_MAKE_VOICE      2087
 #define IDM_VOICES          2088
+#define IDM_DOING           2089
+#define IDM_OPTIONS         2090
 #define IDM_PLAY_NEW        2046
 #define IDM_RENAME_GROUP    2060
 #define IDM_DELETE_GROUP    2061
@@ -360,6 +371,8 @@ BEGIN
         MENUITEM "&Refresh\tF5", IDM_REFRESH
         MENUITEM "&More songs from this page\tCtrl+M", IDM_MORE
         MENUITEM "&Back to the list before\tBackspace", IDM_BACK
+        MENUITEM SEPARATOR
+        MENUITEM "&What is going on\tCtrl+G", IDM_DOING
     END
 
     POPUP "&Options"
@@ -374,6 +387,8 @@ BEGIN
         MENUITEM "&Play the next song at the end", IDM_PLAY_NEXT
         MENUITEM "Stream songs using &internal browser", IDM_WEB_PLAY
         MENUITEM "Play new songs when &ready", IDM_PLAY_NEW
+        MENUITEM SEPARATOR
+        MENUITEM "&All options, with the download folder...", IDM_OPTIONS
     END
 
     POPUP "&Help"
@@ -447,6 +462,25 @@ BEGIN
     DEFPUSHBUTTON "&Open its page on suno.com", IDOK, 7, 149, 110, 14, WS_TABSTOP
     PUSHBUTTON "&Make a new voice...", IDC_V_NEW, 122, 149, 90, 14, WS_TABSTOP
     PUSHBUTTON "Close", IDCANCEL, 247, 149, 50, 14, WS_TABSTOP
+END
+
+IDD_OPTIONS DIALOGEX 0, 0, 304, 174
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Options - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Folder for downloaded songs:", -1, 7, 7, 290, 8
+    EDITTEXT   IDC_O_FOLDER, 7, 18, 220, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    PUSHBUTTON "&Browse for a folder...", IDC_O_BROWSE, 231, 17, 66, 14, WS_TABSTOP
+    AUTOCHECKBOX "Play new songs when &ready", IDC_O_PLAY_NEW, 7, 40, 290, 10, WS_TABSTOP
+    AUTOCHECKBOX "&Play the next song at the end of one", IDC_O_PLAY_NEXT, 7, 54, 290, 10, WS_TABSTOP
+    AUTOCHECKBOX "Stream songs you have not downloaded, using the &internal browser", IDC_O_STREAM, 7, 68, 290, 10, WS_TABSTOP
+    AUTOCHECKBOX "&Sounds for what you do, and when songs are ready", IDC_O_SOUNDS, 7, 82, 290, 10, WS_TABSTOP
+    LTEXT      "Sound &volume:", -1, 7, 100, 60, 8
+    COMBOBOX   IDC_O_VOLUME, 70, 98, 80, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Offer &test versions of BlisStudio as well as finished ones", IDC_O_BETAS, 7, 120, 290, 10, WS_TABSTOP
+    DEFPUSHBUTTON "Save", IDOK, 193, 153, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 247, 153, 50, 14, WS_TABSTOP
 END
 
 IDD_ASK DIALOGEX 0, 0, 304, 180

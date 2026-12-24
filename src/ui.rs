@@ -96,6 +96,8 @@ const IDM_EDIT_SONG: i32 = 2085;
 const IDM_REUSE: i32 = 2086;
 const IDM_MAKE_VOICE: i32 = 2087;
 const IDM_VOICES: i32 = 2088;
+const IDM_DOING: i32 = 2089;
+const IDM_OPTIONS: i32 = 2090;
 /// The remix items, in the Create menu and the context menu's Remix.
 const REMIX_ITEMS: [(i32, &str); 7] = [
     (IDM_REUSE, "Make this song &again, with changes..."),
@@ -474,7 +476,7 @@ unsafe extern "system" fn dialog_proc(
                     if app.cfg.play_through_website {
                         let _ = PostMessageW(Some(hwnd), WM_WARM, WPARAM(0), LPARAM(0));
                     }
-                    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| {
+                    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| {
                         v.starts_with("website:")
                             || v.ends_with("sign-in")
                             || v.starts_with("create")
@@ -494,7 +496,7 @@ unsafe extern "system" fn dialog_proc(
                     }) {
                         // BLISSTUDIO_PROBE_MS: sooner or later, such as
                         // while the browser is still opening suno.com.
-                        let ms = std::env::var("BLISSTUDIO_PROBE_MS")
+                        let ms = crate::dev_var("BLISSTUDIO_PROBE_MS")
                             .ok()
                             .and_then(|v| v.parse().ok())
                             .unwrap_or(PROBE_MS);
@@ -788,9 +790,15 @@ fn start(hwnd: HWND, app: &mut App) {
                 env!("CARGO_PKG_VERSION")
             ),
         );
-    } else if std::env::var_os("BLISSTUDIO_PROBE").is_none() {
+    } else if crate::dev_var("BLISSTUDIO_PROBE").is_err() {
         // Said only if there is one: nothing is said of the latest.
-        send(app, Command::Newer { asked: false });
+        send(
+            app,
+            Command::Newer {
+                asked: false,
+                betas: app.cfg.betas,
+            },
+        );
     }
     focus(hwnd, IDC_LIST);
 }
@@ -814,7 +822,15 @@ fn newer_found(
                 ),
             );
         }
-        Ok(None) if asked => return say(hwnd, "This is the latest version of BlisStudio."),
+        Ok(None) if asked => {
+            return say(
+                hwnd,
+                &format!(
+                    "You have version {}, the latest of BlisStudio.",
+                    env!("CARGO_PKG_VERSION")
+                ),
+            );
+        }
         Err(_) if asked => {
             return say(
                 hwnd,
@@ -1690,7 +1706,7 @@ fn row_refuses(hwnd: HWND, app: &App, id: i32) -> bool {
 /// song that can be played, once, when the list and the downloads are known.
 /// As VidFetch's VF_PROBE.
 fn probe_play(hwnd: HWND, app: &mut App) {
-    if std::env::var("BLISSTUDIO_PROBE").as_deref() != Ok("play") || app.downloaded.is_none() {
+    if crate::dev_var("BLISSTUDIO_PROBE").as_deref() != Ok("play") || app.downloaded.is_none() {
         return;
     }
     // SAFETY: removed from this process only, on the window's own thread.
@@ -1710,7 +1726,7 @@ fn list_said(view: &View, count: usize) -> String {
         n => format!("{n} songs"),
     };
     match (view, count) {
-        (View::Mine, 0) => "Your library is empty. Songs you make on suno.com appear here.".into(),
+        (View::Mine, 0) => "Your library is empty. Press Ctrl+N to make your first song.".into(),
         (View::Mine, _) => format!("{songs} in your library."),
         (View::Liked, 0) => {
             "You have not liked any songs yet. Ctrl+L likes the chosen song.".into()
@@ -1951,7 +1967,7 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                 }
             }
             // Development only: the tree's lines, for the probe to read.
-            if std::env::var_os("BLISSTUDIO_PROBE").is_some() {
+            if crate::dev_var("BLISSTUDIO_PROBE").is_ok() {
                 let _ = std::fs::write(
                     crate::config::local_dir().join("tree.txt"),
                     lines
@@ -2839,6 +2855,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         IDM_FOLDER => open_folder(hwnd, app),
         IDM_WEB_PLAY => {
             app.cfg.play_through_website = !app.cfg.play_through_website;
+            // Remembered, so that signing in again leaves it off.
+            app.cfg.streaming_declined = !app.cfg.play_through_website;
             if save(hwnd, app) {
                 play(app, Sound::Done);
                 if !app.cfg.play_through_website {
@@ -2958,6 +2976,26 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             }
         }
         IDM_FIND => find(hwnd, app),
+        IDM_DOING => {
+            let mut all = crate::worker::doing();
+            if let Some((task, g)) = &app.acting {
+                all.push(if task.reads() {
+                    "Reading a page of suno.com".to_string()
+                } else {
+                    format!("Changing {} on suno.com", g.name)
+                });
+            }
+            match app.queue.len() {
+                0 => {}
+                1 => all.push("One change on suno.com waiting its turn".into()),
+                n => all.push(format!("{n} changes on suno.com waiting their turn")),
+            }
+            if app.fetching {
+                all.push(format!("Fetching {} from Suno", app.view.name()));
+            }
+            say(hwnd, &going_on(all));
+        }
+        IDM_OPTIONS => options(hwnd, app),
         IDM_REFRESH => {
             if needs_sign_in(hwnd, app) {
                 return;
@@ -3078,7 +3116,13 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         }
         IDM_NEWER => {
             say(hwnd, "Looking on GitHub for a newer version.");
-            send(app, Command::Newer { asked: true });
+            send(
+                app,
+                Command::Newer {
+                    asked: true,
+                    betas: app.cfg.betas,
+                },
+            );
         }
         IDM_WRITE_COMMENT => write_comment(hwnd, app),
         IDM_FIND_ALL => find_all(hwnd, app),
@@ -5064,6 +5108,9 @@ fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
     if !yes {
         return;
     }
+    if app.cfg.streaming_declined {
+        return;
+    }
     if !app.cfg.play_through_website {
         app.cfg.play_through_website = true;
         if !save(hwnd, app) {
@@ -5085,7 +5132,7 @@ fn signed_in_both(hwnd: HWND, app: &mut App, yes: bool) {
 /// internal browser, to see where focus lands in it.
 fn probe_website(hwnd: HWND, app: &mut App) {
     // `voices`: the Your voices window, with made-up voices; nothing opens.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "voices") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "voices") {
         let made_up = |id: &str, name: &str, owned: bool| crate::voices::Voice {
             id: id.into(),
             name: name.into(),
@@ -5105,7 +5152,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     // `web-check`: whether the internal browser is signed in to suno.com,
     // said as streaming being turned on is. `forget`: the browser forgets
     // suno.com, as Sign out does; check it with `web-check` after.
-    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+    if let Ok(v) = crate::dev_var("BLISSTUDIO_PROBE")
         && (v == "web-check" || v == "forget")
     {
         app.cfg.play_through_website = true;
@@ -5120,12 +5167,12 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         }
         return;
     }
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sign-in") {
         return command(hwnd, app, IDM_SIGN_IN);
     }
     // `browse:<path>`: a Discover page, such as /explore, read without
     // BlisStudio's own sign-in, as Discover reads it.
-    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+    if let Ok(v) = crate::dev_var("BLISSTUDIO_PROBE")
         && let Some(path) = v.strip_prefix("browse:")
     {
         let view = View::Web(path.to_string(), "Probe page".into());
@@ -5156,7 +5203,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     // BlisStudio's own sign-in. Kinds: rename-playlist, rename-workspace,
     // delete-playlist, delete-workspace, public, private. It changes the
     // user's account: development only.
-    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+    if let Ok(v) = crate::dev_var("BLISSTUDIO_PROBE")
         && let Some(rest) = v.strip_prefix("act:")
     {
         let parts: Vec<&str> = rest.splitn(4, ':').collect();
@@ -5184,12 +5231,10 @@ fn probe_website(hwnd: HWND, app: &mut App) {
             "trash-song" => Task::TrashSong { id: id.clone() },
             "notifications" => Task::Notifications,
             // Only as a dry run: the words are typed, and nothing posted.
-            "post-comment" if std::env::var_os("BLISSTUDIO_PROBE_DRY").is_some() => {
-                Task::PostComment {
-                    id: id.clone(),
-                    text: new,
-                }
-            }
+            "post-comment" if crate::dev_var("BLISSTUDIO_PROBE_DRY").is_ok() => Task::PostComment {
+                id: id.clone(),
+                text: new,
+            },
             // Reads only: nothing is posted.
             "comments" => Task::Comments {
                 id: id.clone(),
@@ -5215,7 +5260,7 @@ fn probe_website(hwnd: HWND, app: &mut App) {
     }
     // `list`: made-up songs in the list, signed out, so that the probe can
     // try choosing several. Nothing is sent.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "list") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "list") {
         app.songs = (1..=6)
             .map(|i| Song {
                 id: format!("p{i}"),
@@ -5230,13 +5275,13 @@ fn probe_website(hwnd: HWND, app: &mut App) {
         return;
     }
     // `stems`: the Get stems window, sending nothing.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems") {
         let _ = crate::extras::ask_stems(hwnd, "The probe's song", false, Some(true), Some(100));
         return;
     }
     // `stems-credit`: the question when stems need download credits,
     // answered by nobody: nothing is sent whatever the answer.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems-credit") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stems-credit") {
         let n = crate::message::choose(
             hwnd,
             "Download the 4 stems of The probe's song? Suno counts stems as downloads, and 4 of them need a download credit each. These are download credits, not song credits: you have 25.
@@ -5249,7 +5294,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
         return say(hwnd, &format!("The probe's answer: {n}. Nothing sent."));
     }
     // `edit-song`: the Edit the song's text window, sending nothing.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "edit-song") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "edit-song") {
         let c = crate::songedit::ask(
             hwnd,
             "p1",
@@ -5259,16 +5304,16 @@ There are two ways. Download The probe's song itself first, for 1 download credi
         return say(hwnd, &format!("The probe's changes: {c:?}. Nothing sent."));
     }
     // `stem-files`: Download the stems into a folder, sending nothing.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stem-files") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "stem-files") {
         let _ = crate::extras::ask_stem_files(hwnd, "The probe's song", 4, true);
         return;
     }
     // `sound` or `speech`: their windows, sending nothing.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sound") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "sound") {
         let _ = crate::extras::ask_effect(hwnd, Default::default(), Some(100));
         return;
     }
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "speech") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "speech") {
         let voices = [Group {
             id: "v1".into(),
             name: "Probe voice".into(),
@@ -5285,12 +5330,12 @@ There are two ways. Download The probe's song itself first, for 1 download credi
         return;
     }
     // `upload`: the Open window for audio, sending nothing.
-    if std::env::var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "upload") {
+    if crate::dev_var("BLISSTUDIO_PROBE").is_ok_and(|v| v == "upload") {
         let chosen = pick_audio(hwnd);
         return say(hwnd, &format!("The probe chose {chosen:?}; nothing sent."));
     }
     // `create` or `create-custom`: the Create window, sending nothing.
-    if let Ok(v) = std::env::var("BLISSTUDIO_PROBE")
+    if let Ok(v) = crate::dev_var("BLISSTUDIO_PROBE")
         && v.starts_with("create")
     {
         let start = crate::create::Request {
@@ -5302,7 +5347,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
     }
     // `remix-cover`, `remix-extend`, `remix-mashup` or `remix-words`: the
     // Remix window for a made-up song, sending nothing.
-    if let Some(kind) = std::env::var("BLISSTUDIO_PROBE")
+    if let Some(kind) = crate::dev_var("BLISSTUDIO_PROBE")
         .ok()
         .and_then(|v| v.strip_prefix("remix-").map(str::to_string))
     {
@@ -5337,7 +5382,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
         );
         return;
     }
-    let Some(id) = std::env::var("BLISSTUDIO_PROBE")
+    let Some(id) = crate::dev_var("BLISSTUDIO_PROBE")
         .ok()
         .and_then(|v| v.strip_prefix("website:").map(str::to_string))
     else {
@@ -5372,6 +5417,8 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             has_previous: false,
             download: None,
             extend,
+            like: None,
+            bin: None,
             fresh: None,
             about: None,
         },
@@ -6287,7 +6334,15 @@ fn play_window(hwnd: HWND) {
     let credits = app.usage.as_ref().map(|u| u.credits);
     let workspaces = app.workspaces.clone();
     let play_next = app.cfg.play_next;
+    // Marked for the trash with Delete, by place: moved there once the Play
+    // window closes, as suno.com's page is playing until then.
+    let marked: std::rc::Rc<std::cell::RefCell<Vec<usize>>> = Default::default();
+    let trashed = app.view == View::Trash;
     let track_at = {
+        let marked = marked.clone();
+        let liked: std::rc::Rc<std::cell::RefCell<Vec<bool>>> = std::rc::Rc::new(
+            std::cell::RefCell::new(songs.iter().map(|s| s.liked).collect()),
+        );
         let worker = worker.clone();
         let songs = songs.clone();
         let can_play = can_play.clone();
@@ -6306,6 +6361,25 @@ fn play_window(hwnd: HWND) {
                 workspaces.clone(),
                 credits,
             ));
+            let (like_worker, id, title) = (worker.clone(), songs[i].id.clone(), names[i].clone());
+            let liked = liked.clone();
+            t.like = Some(Box::new(move || {
+                let on = !liked.borrow()[i];
+                liked.borrow_mut()[i] = on;
+                like_worker.send(
+                    Command::Like {
+                        id: id.clone(),
+                        title: title.clone(),
+                        on,
+                    },
+                    Cancel::new(),
+                );
+                String::new()
+            }));
+            if !trashed && !others(&songs[i]) {
+                let (marked, name) = (marked.clone(), names[i].clone());
+                t.bin = Some(Box::new(move || mark(&mut marked.borrow_mut(), i, &name)));
+            }
             // The next one's link fetched meanwhile, so it too starts at once.
             if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j])
                 && here[j]
@@ -6320,6 +6394,11 @@ fn play_window(hwnd: HWND) {
             t
         }
     };
+    let binned: Vec<(String, String)> = songs
+        .iter()
+        .zip(&names)
+        .map(|(s, n)| (s.id.clone(), n.clone()))
+        .collect();
     let first = track_at(i);
     let mut at = i;
     let mut step = move |next: bool| {
@@ -6355,7 +6434,53 @@ fn play_window(hwnd: HWND) {
         save(hwnd, app);
     }
     focus(hwnd, IDC_LIST);
+    trash_marked(
+        hwnd,
+        app,
+        marked.borrow().iter().map(|&i| binned[i].clone()).collect(),
+    );
     next_task(hwnd, app);
+}
+
+/// Delete in the Play window: marks song `i` for the trash, or takes the
+/// mark off; what to say.
+fn mark(marked: &mut Vec<usize>, i: usize, name: &str) -> String {
+    if let Some(at) = marked.iter().position(|&m| m == i) {
+        marked.remove(at);
+        return format!("{name} stays.");
+    }
+    marked.push(i);
+    format!("{name} goes to the trash when you close this window. Delete again keeps it.")
+}
+
+/// The songs marked in the Play window, by ID and name, go to the trash.
+fn trash_marked(hwnd: HWND, app: &mut App, songs: Vec<(String, String)>) {
+    let words = match songs.as_slice() {
+        [] => return,
+        [(_, name)] => name.clone(),
+        all => format!("{} songs", all.len()),
+    };
+    say(
+        hwnd,
+        &format!(
+            "Moving {words} to the trash, on suno.com. The Trash, in the Show tree, can restore what goes there."
+        ),
+    );
+    let items = songs
+        .into_iter()
+        .map(|(id, name)| {
+            (
+                Task::TrashSong { id: id.clone() },
+                Group {
+                    id,
+                    name,
+                    ..Group::default()
+                },
+                String::new(),
+            )
+        })
+        .collect();
+    act_many(hwnd, app, items);
 }
 
 /// Ctrl+E in the Play window: the Extend window for `song`, from the time
@@ -6497,6 +6622,8 @@ fn track(
         id: song.id.clone(),
         source,
         extend: None,
+        like: None,
+        bin: None,
         name: name.to_string(),
         has_next: can_play.iter().skip(i + 1).any(|&p| p),
         has_previous: can_play.iter().take(i).any(|&p| p),
@@ -7084,8 +7211,57 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
         b'L' => Some(IDM_LIKE),
         b'F' => Some(IDM_FIND),
         b'N' => Some(IDM_CREATE),
+        b'G' => Some(IDM_DOING),
         _ => None,
     }
+}
+
+/// What is going on, in one sentence each (log entry 27, item 31).
+pub fn going_on(all: Vec<String>) -> String {
+    if all.is_empty() {
+        return "Nothing is going on. Everything you asked for is done.".into();
+    }
+    all.iter()
+        .map(|w| format!("{w}. "))
+        .collect::<String>()
+        .trim_end()
+        .to_string()
+}
+
+/// Options, All options.
+fn options(hwnd: HWND, app: &mut App) {
+    let Some(new) = crate::options::ask(hwnd, &app.cfg) else {
+        return say(hwnd, "Options left as they were.");
+    };
+    if new == app.cfg {
+        return say(hwnd, "Options left as they were.");
+    }
+    let stream = new.play_through_website != app.cfg.play_through_website;
+    let folder = new.download_folder != app.cfg.download_folder;
+    app.cfg = Config {
+        play_through_website: app.cfg.play_through_website,
+        ..new
+    };
+    if !save(hwnd, app) {
+        return;
+    }
+    // The menu's own way of turning it on or off, which signs in if need
+    // be, and says so.
+    if stream {
+        return command(hwnd, app, IDM_WEB_PLAY);
+    }
+    play(app, Sound::Done);
+    say(
+        hwnd,
+        &if folder {
+            format!(
+                "Options saved. Songs are downloaded to {} from now on. Those already downloaded stay where they are.",
+                app.cfg.download_folder.display()
+            )
+        } else {
+            "Options saved.".to_string()
+        },
+    );
 }
 
 fn save(hwnd: HWND, app: &App) -> bool {

@@ -55,8 +55,10 @@ pub enum Change {
 
 pub enum Command {
     /// Looks on GitHub for a newer BlisStudio; `asked`: the user chose to.
+    /// `betas`: test versions count too.
     Newer {
         asked: bool,
+        betas: bool,
     },
     /// Installs a newer BlisStudio in place of this one.
     Install {
@@ -547,47 +549,124 @@ async fn one_by_one(mut rx: mpsc::UnboundedReceiver<Queued>, shared: Arc<Shared>
     }
 }
 
-/// What closing BlisStudio now would cut short, a word or two for each.
-static UNDER_WAY: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+/// One thing under way: what closing BlisStudio would cut short, in a word
+/// or two, if it would; what it is, in full; and since when.
+struct Doing {
+    number: u64,
+    cut: Option<&'static str>,
+    words: String,
+    since: std::time::Instant,
+}
+
+static UNDER_WAY: Mutex<Vec<Doing>> = Mutex::new(Vec::new());
 
 /// Counts something as under way until it is dropped.
-struct UnderWay(&'static str);
+struct UnderWay(u64);
 
 impl UnderWay {
-    /// None for what may be cut short, such as fetching a list, and what
-    /// Suno goes on with by itself, such as making a song.
+    /// None for what is over in a moment, such as fetching a list. What
+    /// Suno goes on with by itself, such as making a song, is not cut short
+    /// by closing.
     fn new(command: &Command) -> Option<UnderWay> {
-        let what = match command {
-            Command::Download { .. } | Command::StemFiles { .. } | Command::Midi { .. } => {
-                "a download"
+        let songs = |n: usize, one: &str| {
+            if n == 1 {
+                one.to_string()
+            } else {
+                format!("{n} songs")
             }
-            Command::Upload { .. } | Command::FromMidi { .. } => "an upload",
-            Command::Change { .. } | Command::Like { .. } | Command::SaveSong { .. } => {
-                "a change to your songs"
+        };
+        let (cut, words) = match command {
+            Command::Download { songs: all, .. } => (
+                Some("a download"),
+                format!(
+                    "Downloading {}",
+                    songs(all.len(), all.first().map_or("a song", |s| &s.1))
+                ),
+            ),
+            Command::StemFiles { .. } => (Some("a download"), "Downloading stems".into()),
+            Command::Midi { name, .. } => {
+                (Some("a download"), format!("Writing {name} as a MIDI file"))
             }
+            Command::Upload { title, .. } => (Some("an upload"), format!("Uploading {title}")),
+            Command::FromMidi { .. } => {
+                (Some("an upload"), "Making a song from a MIDI file".into())
+            }
+            Command::Change { title, .. } => (
+                Some("a change to your songs"),
+                format!("Changing where {title} is kept"),
+            ),
+            Command::Like { title, .. } => {
+                (Some("a change to your songs"), format!("Liking {title}"))
+            }
+            Command::SaveSong { .. } => (
+                Some("a change to your songs"),
+                "Saving a song's text".into(),
+            ),
+            Command::Create { request, .. } => (None, format!("Making {}", request.summary())),
+            Command::Remix { remix, .. } => (None, format!("Making {}", remix.summary())),
+            Command::Effect { effect, .. } => (None, format!("Making {}", effect.summary())),
+            Command::Speech { speech, .. } => (None, format!("Making {}", speech.summary())),
+            Command::WholeSong { name, .. } => (None, format!("Joining the whole of {name}")),
+            Command::Stems { name, .. } => (None, format!("Getting the stems of {name}")),
+            Command::Analysis { name, .. } => (None, format!("Analysing {name}")),
+            Command::Ask { name, .. } => (None, format!("Asking Suno about {name}")),
             _ => return None,
         };
-        UNDER_WAY.lock().ok()?.push(what);
-        Some(UnderWay(what))
+        UnderWay::begin(cut, words)
+    }
+
+    fn begin(cut: Option<&'static str>, words: String) -> Option<UnderWay> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        UNDER_WAY.lock().ok()?.push(Doing {
+            number,
+            cut,
+            words,
+            since: std::time::Instant::now(),
+        });
+        Some(UnderWay(number))
     }
 }
 
 impl Drop for UnderWay {
     fn drop(&mut self) {
-        if let Ok(mut all) = UNDER_WAY.lock()
-            && let Some(at) = all.iter().position(|w| *w == self.0)
-        {
-            all.remove(at);
+        if let Ok(mut all) = UNDER_WAY.lock() {
+            all.retain(|d| d.number != self.0);
         }
     }
 }
 
 /// What closing BlisStudio now would cut short, each kind once.
 pub fn under_way() -> Vec<&'static str> {
-    let mut all = UNDER_WAY.lock().map(|w| w.clone()).unwrap_or_default();
+    let mut all: Vec<&'static str> = UNDER_WAY
+        .lock()
+        .map(|w| w.iter().filter_map(|d| d.cut).collect())
+        .unwrap_or_default();
     all.sort_unstable();
     all.dedup();
     all
+}
+
+/// Everything under way, in words, oldest first, such as "Making Night, for
+/// 2 minutes so far" (log entry 27, item 31).
+pub fn doing() -> Vec<String> {
+    UNDER_WAY
+        .lock()
+        .map(|w| {
+            w.iter()
+                .map(|d| format!("{}{}", d.words, so_far(d.since.elapsed().as_secs())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// ", for 2 minutes so far"; nothing for less than half a minute.
+fn so_far(secs: u64) -> String {
+    match secs {
+        0..30 => String::new(),
+        30..90 => ", for a minute so far".into(),
+        _ => format!(", for {} minutes so far", (secs + 30) / 60),
+    }
 }
 
 async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink) {
@@ -604,8 +683,8 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             let _ = shared.link(&id, false).await;
             return;
         }
-        Command::Newer { asked } => {
-            let answer = crate::newer::latest()
+        Command::Newer { asked, betas } => {
+            let answer = crate::newer::latest(betas)
                 .await
                 .map(|r| r.filter(|r| crate::newer::is_newer(&r.tag, env!("CARGO_PKG_VERSION"))));
             sink.send(UiEvent::Newer { asked, answer });
@@ -838,36 +917,62 @@ async fn connect() -> Result<Client, Error> {
 }
 
 /// Who is signed in and the credits, the user's songs, their playlists and
-/// workspaces, and which songs can be played: all that is wanted at start.
+/// workspaces, and which songs can be played: all that is wanted at start,
+/// asked for together, as one after another took several seconds (log entry
+/// 27, item 36). Only who is signed in comes first: if Suno will not say, it
+/// is said once, and the songs need it to tell the user's own from others'.
 async fn everything(client: &Client, sink: &Sink, asked: bool, list: u64) {
-    match suno::me(client).await {
+    let first = suno::songs(client, &View::Mine, None);
+    let (me, first) = tokio::join!(suno::me(client), first);
+    match me {
         Ok(me) => sink.send(UiEvent::SignedIn(me, list)),
         Err(e) => {
             sink.error(e);
             return sink.no_list(list);
         }
     }
-    match suno::usage(client).await {
-        Ok(u) => {
-            if asked {
-                sink.send(UiEvent::Note(u.summary()));
+    let credits = async {
+        match suno::usage(client).await {
+            Ok(u) => {
+                if asked {
+                    sink.send(UiEvent::Note(u.summary()));
+                }
+                sink.send(UiEvent::Usage(u));
             }
-            sink.send(UiEvent::Usage(u));
+            Err(e) => sink.error(e),
         }
-        Err(e) => sink.error(e),
-    }
-    downloaded(client, sink).await;
-    show(client, sink, &View::Mine, list, false).await;
-    groups(client, sink).await;
+    };
+    tokio::join!(
+        show_from(client, sink, &View::Mine, list, false, Some(first)),
+        credits,
+        downloaded(client, sink),
+        groups(client, sink),
+    );
 }
 
 /// Every page of the songs in `view`, each shown as it arrives.
 async fn show(client: &Client, sink: &Sink, view: &View, list: u64, asked: bool) {
+    show_from(client, sink, view, list, asked, None).await
+}
+
+/// `show`, with the first page already asked for, if given.
+async fn show_from(
+    client: &Client,
+    sink: &Sink,
+    view: &View,
+    list: u64,
+    asked: bool,
+    mut first: Option<Result<suno::Page, Error>>,
+) {
     let mut cursor: Option<String> = None;
     let mut count = 0;
     let mut failed = false;
     for page in 0..MOST_PAGES {
-        match suno::songs(client, view, cursor.as_deref()).await {
+        let got = match first.take() {
+            Some(got) => got,
+            None => suno::songs(client, view, cursor.as_deref()).await,
+        };
+        match got {
             Ok(p) => {
                 count += p.songs.len();
                 cursor = p.next_cursor;
@@ -979,8 +1084,11 @@ async fn make(
     draft: Option<&str>,
 ) {
     sink.say(begun, Some(Sound::Done));
-    // What is there before, to tell what is new should the answer be lost.
-    let before = newest(client).await;
+    // What is there before, to tell what is new should the answer be lost,
+    // and the credits, to know afterwards what it cost.
+    let measure = crate::costs::Measure::begin();
+    let max = args["max_mode"] == true;
+    let (before, had) = tokio::join!(newest(client), suno::usage(client));
     let ids = match suno::create(client, tool, args).await {
         Ok(ids) => ids,
         Err(Error::Unsure) => match look_for_new(client, sink, before).await {
@@ -1001,7 +1109,13 @@ async fn make(
     if let Ok(u) = suno::usage(client).await {
         sink.send(UiEvent::Usage(u));
     }
-    wait_for(client, sink, &ids, what, draft).await;
+    let kind = if max {
+        format!("{tool}+max")
+    } else {
+        tool.to_string()
+    };
+    let cost = had.ok().map(|u| (&measure, kind.as_str(), u.credits));
+    wait_for(client, sink, &ids, what, draft, cost).await;
 }
 
 /// The newest songs in the library, by ID; None if Suno would not say.
@@ -1069,7 +1183,15 @@ fn may_pass(e: &Error) -> bool {
 /// Waits until the songs are finished or have failed, then says so. The
 /// `draft` is used up, unless Suno made none of them: then its words stay,
 /// to be changed and sent again.
-async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String, draft: Option<&str>) {
+async fn wait_for(
+    client: &Client,
+    sink: &Sink,
+    ids: &[String],
+    what: String,
+    draft: Option<&str>,
+    // What began it, and the credits before, to learn what it cost.
+    cost: Option<(&crate::costs::Measure, &str, i64)>,
+) {
     let used = || {
         if let Some(d) = draft {
             sink.send(UiEvent::Used(d.to_string()));
@@ -1104,6 +1226,16 @@ async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String, dr
     // Suno takes the credits once the songs are made, so they are asked for
     // again now (milestone 4 test: the credits shown lagged behind).
     if let Ok(u) = suno::usage(client).await {
+        // Learnt only from songs that were all made: Suno may give back
+        // what a failed one took.
+        if let Some((measure, tool, had)) = cost
+            && !songs.is_empty()
+            && songs
+                .iter()
+                .all(|s| suno::settled(s) && s.status != "error")
+        {
+            measure.end(tool, had, u.credits);
+        }
         sink.send(UiEvent::Usage(u));
     }
     if songs.iter().any(|s| s.status != "error") {
@@ -1185,7 +1317,15 @@ async fn upload(client: &Client, sink: &Sink, path: &std::path::Path, title: &st
         format!("Suno has {title}, and is reading it. You will hear when it is ready."),
         None,
     );
-    wait_for(client, sink, &ids, format!("your upload {title}"), None).await;
+    wait_for(
+        client,
+        sink,
+        &ids,
+        format!("your upload {title}"),
+        None,
+        None,
+    )
+    .await;
 }
 
 /// Get stems: the split started, then asked after every 5 seconds until it
@@ -1638,6 +1778,12 @@ async fn lines(client: &Client, sink: &Sink, id: &str) {
     for i in 0..41 {
         if i > 0 {
             tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            // Skipped, or the Play window closed: asked again if the song
+            // is played again (log entry 27, item 37).
+            if !crate::listen::playing_now(id) {
+                v = serde_json::json!({ "status": "processing" });
+                break;
+            }
         }
         v = match client
             .call_tool("audio-lyrics-alignment", serde_json::json!({ "id": id }))
@@ -2046,6 +2192,9 @@ async fn downloads(
             }
         };
         sink.send(UiEvent::Note(format!("Downloading {title}.")));
+        let _now = (of > 1)
+            .then(|| UnderWay::begin(None, format!("{title}, {} of {of}", i + 1)))
+            .flatten();
         let path = match save(&url, folder, &name).await {
             Ok(p) => p,
             Err(e) => {

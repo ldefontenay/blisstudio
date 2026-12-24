@@ -60,4 +60,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: gh release create "${{ github.ref_name }}" dist\blisstudio.exe dist\blisstudio.zip --draft --title "BlisStudio ${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist\blisstudio.exe dist\blisstudio.zip --draft --title "BlisStudio ${{ github.ref_name }}" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}

@@ -43,6 +43,11 @@ pub struct Config {
     /// browser hidden inside BlisStudio (log entry 1, option 3: the user's
     /// choice, an option to turn on, so the decision stays visible).
     pub play_through_website: bool,
+    /// The user turned that off themselves: signing in again leaves it off
+    /// (log entry 27, item 33).
+    pub streaming_declined: bool,
+    /// Test versions of BlisStudio are offered too, not only finished ones.
+    pub betas: bool,
     /// How loud songs streamed from suno.com play, in percent, as last set
     /// in the Play window. Windows remembers it for downloaded ones.
     pub stream_volume: u32,
@@ -57,6 +62,8 @@ impl Default for Config {
             play_new_songs: true,
             play_next: true,
             play_through_website: false,
+            streaming_declined: false,
+            betas: false,
             stream_volume: 100,
         }
     }
@@ -98,6 +105,8 @@ impl Config {
                 "play_new_songs" => set_bool(&mut c.play_new_songs, value),
                 "play_next" => set_bool(&mut c.play_next, value),
                 "play_through_website" => set_bool(&mut c.play_through_website, value),
+                "streaming_declined" => set_bool(&mut c.streaming_declined, value),
+                "test_versions" => set_bool(&mut c.betas, value),
                 "stream_volume" => match value.parse::<u32>() {
                     Ok(v) if v <= 100 => {
                         c.stream_volume = v;
@@ -148,6 +157,11 @@ impl Config {
              \n\
              # Play songs never downloaded through Suno's website, inside BlisStudio.\n\
              play_through_website = {}\n\
+             # Yes once you have turned that off, so signing in leaves it off.\n\
+             streaming_declined = {}\n\
+             \n\
+             # Offer test versions of BlisStudio, as well as finished ones.\n\
+             test_versions = {}\n\
              \n\
              # How loud those play, from 0 to 100, as last set in the Play window.\n\
              stream_volume = {}\n",
@@ -157,6 +171,8 @@ impl Config {
             yn(self.play_new_songs),
             yn(self.play_next),
             yn(self.play_through_website),
+            yn(self.streaming_declined),
+            yn(self.betas),
             self.stream_volume,
         )
     }
@@ -260,6 +276,8 @@ mod tests {
             play_new_songs: true,
             play_next: false,
             play_through_website: true,
+            streaming_declined: true,
+            betas: true,
             stream_volume: 40,
         };
         let (back, problems) = Config::parse(&c.to_text());

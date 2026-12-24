@@ -482,10 +482,14 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_C_WORKSPACE, &spaces, at);
     check(hwnd, IDC_C_MAX, r.max_mode);
-    let credits = match a.credits {
-        Some(n) => format!("You have {n} song credits. Each Create makes two songs."),
-        None => "Each Create makes two songs, from your song credits.".into(),
+    let max = match crate::costs::last("audio-create+max") {
+        Some(n) => format!("With Max Mode, {n}."),
+        None => "More with Max Mode.".to_string(),
     };
+    let credits = format!(
+        "Two songs each time, {} {max}",
+        crate::costs::words(crate::costs::last("audio-create"), a.credits)
+    );
     set_text(hwnd, IDC_C_CREDITS, &credits);
     let clear = if r.again.is_some() {
         drafts::Clear::Back

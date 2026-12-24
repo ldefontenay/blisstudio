@@ -9,8 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
-/// The newest release, betas included.
-const LATEST: &str = "https://api.github.com/repos/ldefontenay/blisstudio/releases?per_page=1";
+/// The newest finished release, and the newest of all, test versions included.
+const LATEST: &str = "https://api.github.com/repos/ldefontenay/blisstudio/releases/latest";
+const NEWEST: &str = "https://api.github.com/repos/ldefontenay/blisstudio/releases?per_page=1";
 /// The argument BlisStudio is started with after updating itself.
 pub const UPDATED: &str = "--updated";
 
@@ -26,10 +27,11 @@ fn client() -> Result<reqwest::Client, String> {
     crate::http_client().map_err(|e| e.to_string())
 }
 
-/// The newest release; None if there is none.
-pub async fn latest() -> Result<Option<Release>, String> {
+/// The newest release; None if there is none. Test versions count only
+/// with `betas` (log entry 27, item 35).
+pub async fn latest(betas: bool) -> Result<Option<Release>, String> {
     let answer = client()?
-        .get(LATEST)
+        .get(if betas { NEWEST } else { LATEST })
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
@@ -43,7 +45,7 @@ pub async fn latest() -> Result<Option<Release>, String> {
         .json()
         .await
         .map_err(|e| format!("GitHub's answer: {e}"))?;
-    Ok(release_of(&v[0]))
+    Ok(release_of(if betas { &v[0] } else { &v }))
 }
 
 fn release_of(v: &serde_json::Value) -> Option<Release> {

@@ -9,6 +9,7 @@ mod cancel;
 mod comments;
 mod config;
 mod copies;
+mod costs;
 mod create;
 mod drafts;
 mod error;
@@ -20,6 +21,7 @@ mod media;
 mod message;
 mod namebox;
 mod newer;
+mod options;
 mod player;
 mod remix;
 mod songedit;
@@ -122,6 +124,17 @@ pub fn upload_client(size: usize) -> Result<reqwest::Client> {
         .map_err(|_| {
             Error::Network("Windows' secure connection support could not be started.".into())
         })
+}
+
+/// A variable that drives BlisStudio's tests while it is developed, some of
+/// which change an account. A released BlisStudio takes no notice of them
+/// (log entry 27, item 38).
+pub fn dev_var(name: &str) -> std::result::Result<String, std::env::VarError> {
+    if cfg!(debug_assertions) {
+        std::env::var(name)
+    } else {
+        Err(std::env::VarError::NotPresent)
+    }
 }
 
 /// A string as a null-terminated UTF-16 buffer for Win32.

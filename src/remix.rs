@@ -561,11 +561,8 @@ fn about(r: &Remix, credits: Option<i64>) -> String {
         Kind::Mashup => format!("A mashup of {name} with another song."),
         Kind::Words => format!("{name}, changed as you describe."),
     };
-    let cost = match credits {
-        Some(n) => format!(" Suno usually makes two songs, from your song credits; you have {n}."),
-        None => " Suno usually makes two songs, from your song credits.".into(),
-    };
-    format!("{what}{cost}")
+    let cost = crate::costs::words(crate::costs::last(r.kind.tool()), credits);
+    format!("{what} Two songs, {cost}")
 }
 
 unsafe fn init(hwnd: HWND, a: &Asked) {

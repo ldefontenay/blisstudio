@@ -1170,7 +1170,7 @@ impl Task {
             Task::Notifications => serde_json::json!({ "kind": "notifications", "more": 3 }),
             Task::PostComment { text, .. } => {
                 // BLISSTUDIO_PROBE_DRY types the words and posts nothing.
-                let dry = std::env::var_os("BLISSTUDIO_PROBE_DRY").is_some();
+                let dry = crate::dev_var("BLISSTUDIO_PROBE_DRY").is_ok();
                 serde_json::json!({ "kind": "post-comment", "text": text, "dry": dry })
             }
         };
@@ -1395,7 +1395,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
     unsafe {
         let _ = controller.SetIsVisible(true);
         // Tried out unheard, as BlisStudio's own player is.
-        if std::env::var_os("BLISSTUDIO_SILENT").is_some()
+        if crate::dev_var("BLISSTUDIO_SILENT").is_ok()
             && let Ok(v) = view.cast::<ICoreWebView2_8>()
         {
             let _ = v.SetIsMuted(true);
@@ -1546,7 +1546,7 @@ fn go(view: &ICoreWebView2, url: &str) {
 /// Development only: with BLISSTUDIO_WEB_LOG set, what the page says goes
 /// to `web.log` in BlisStudio's own folder. Times and kinds only: no address.
 fn log(text: &str) {
-    if std::env::var_os("BLISSTUDIO_WEB_LOG").is_some() {
+    if crate::dev_var("BLISSTUDIO_WEB_LOG").is_ok() {
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
@@ -1939,7 +1939,7 @@ fn heard(text: &str) {
                     );
                     // Development only: to see the end of a song without
                     // waiting for it.
-                    if std::env::var_os("BLISSTUDIO_PROBE_END").is_some() && s.secs > 5.0 {
+                    if crate::dev_var("BLISSTUDIO_PROBE_END").is_ok() && s.secs > 5.0 {
                         run(
                             &view,
                             &format!(

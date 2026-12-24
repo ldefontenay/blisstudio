@@ -60,9 +60,12 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
                     Shift with Up and Down arrows: adjust speed.\r\n\
                     Page Down and Page Up: next or previous song in the list.\r\n\
                     Ctrl+D: download the song.\r\n\
+                    Ctrl+L: like the song, or take the like away.\r\n\
+                    Delete: mark the song for the trash, or take the mark off. It goes there when you close the player.\r\n\
                     Ctrl+E: extend the song from here, in the Extend window.\r\n\
                     Ctrl+B: about the music. Ctrl+K: ask Suno about this song.\r\n\
                     L: say the line being sung. Shift+L: read along, each line said as it starts.\r\n\
+                    Ctrl+G: what is going on, such as songs being made.\r\n\
                     Tab out of this help box to make sure these keys work reliably.\r\n\
                     Escape: close the player.";
 
@@ -84,6 +87,8 @@ const VK_E: u16 = b'E' as u16;
 const VK_L: u16 = b'L' as u16;
 const VK_B: u16 = b'B' as u16;
 const VK_K: u16 = b'K' as u16;
+const VK_DEL: u16 = 0x2E;
+const VK_G: u16 = b'G' as u16;
 
 /// How often the window checks on the player: for the end, for a sound
 /// that has come, and to keep the Where playing is box current.
@@ -186,6 +191,11 @@ pub struct Track {
     /// Ctrl+E: the Extend window, owned by the Play window, with the time
     /// given filled in; what to say, if anything.
     pub extend: Option<Box<dyn FnMut(HWND, f64) -> String>>,
+    /// Ctrl+L: likes it, or takes the like away.
+    pub like: Option<Box<dyn FnMut() -> String>>,
+    /// Delete: marks it for the trash, or takes the mark off; what to say
+    /// (log entry 27, item 29).
+    pub bin: Option<Box<dyn FnMut() -> String>>,
     /// A fresh link, for when the one playing has expired.
     pub fresh: Option<Fresh>,
     /// Ctrl+B: About the music; Ctrl+K: Ask Suno about this song, with the
@@ -326,6 +336,22 @@ thread_local! {
     static OPEN: Cell<Option<HWND>> = const { Cell::new(None) };
 }
 
+/// The song in the Play window, for the worker, which asks for its timed
+/// lyrics only while it is there.
+static NOW: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn set_now(id: &str) {
+    if let Ok(mut now) = NOW.lock() {
+        now.clear();
+        now.push_str(id);
+    }
+}
+
+/// Whether the song is the one in the Play window.
+pub fn playing_now(id: &str) -> bool {
+    NOW.lock().is_ok_and(|now| *now == id)
+}
+
 /// The Play window, while it is open.
 pub fn window() -> Option<HWND> {
     OPEN.with(|o| o.get())
@@ -358,6 +384,7 @@ pub fn is_open() -> bool {
 /// Opens the window and plays, and on through the list as the user goes.
 pub fn show(owner: HWND, listen: &mut Listen) {
     settle(&mut listen.track);
+    set_now(&listen.track.id);
     // Opened in the window, once it is there to say why one fails.
     let player = None;
     let mut state = State {
@@ -387,6 +414,7 @@ pub fn show(owner: HWND, listen: &mut Listen) {
         }
     }
     OPEN.with(|o| o.set(None));
+    set_now("");
     if let Some(p) = &state.player {
         state.listen.speed = p.speed();
     }
@@ -566,6 +594,7 @@ fn go(hwnd: HWND, s: &mut State, next: bool) {
     s.player = None;
     s.listen.track = track;
     settle(&mut s.listen.track);
+    set_now(&s.listen.track.id);
     s.stepped = true;
     s.resume = None;
     s.renewed = false;
@@ -822,6 +851,26 @@ unsafe fn handle(dialog: HWND, key: u16) -> bool {
             if !said.is_empty() {
                 say(dialog, &said);
             }
+        }
+        k if k == VK_L && ctrl && !shift => {
+            let said = match s.listen.track.like.as_mut() {
+                Some(like) => like(),
+                None => "This song cannot be liked from here.".to_string(),
+            };
+            // The like itself is said once Suno has taken it.
+            if !said.is_empty() {
+                say(dialog, &said);
+            }
+        }
+        k if k == VK_DEL && !ctrl && !shift => {
+            let said = match s.listen.track.bin.as_mut() {
+                Some(bin) => bin(),
+                None => "This song is not in your library, or is in the trash already.".to_string(),
+            };
+            say(dialog, &said);
+        }
+        k if k == VK_G && ctrl && !shift => {
+            say(dialog, &crate::ui::going_on(crate::worker::doing()));
         }
         k if k == VK_L && !ctrl && !shift => say_line(dialog, s),
         k if k == VK_L && !ctrl && shift => {
