@@ -76,6 +76,10 @@ END
 #define IDC_O_SOUNDS        1385
 #define IDC_O_VOLUME        1386
 #define IDC_O_BETAS         1387
+#define IDD_HISTORY         138
+#define IDC_H_LIST          1390
+#define IDC_H_DELETE        1391
+#define IDC_H_CLEAR         1392
 #define IDC_V_LIST          1370
 #define IDC_V_NEW           1371
 #define IDR_MENU            200
@@ -123,6 +127,7 @@ END
 #define IDC_C_WORKSPACE     1126
 #define IDC_C_MAX           1127
 #define IDC_C_CREDITS       1128
+#define IDC_C_HISTORY       1129
 #define IDC_R_ABOUT         1200
 #define IDC_R_WORDS_LABEL   1201
 #define IDC_R_WORDS         1202
@@ -377,14 +382,14 @@ BEGIN
 
     POPUP "&Options"
     BEGIN
-        MENUITEM "&Sounds", IDM_SOUNDS
-        POPUP "Sound &volume"
+        MENUITEM "Play &earcons", IDM_SOUNDS
+        POPUP "Earcon &volume"
         BEGIN
             MENUITEM "&Quiet", IDM_VOLUME_QUIET
             MENUITEM "&Normal", IDM_VOLUME_NORMAL
             MENUITEM "&Loud", IDM_VOLUME_LOUD
         END
-        MENUITEM "&Play the next song at the end", IDM_PLAY_NEXT
+        MENUITEM "&Continuous playback", IDM_PLAY_NEXT
         MENUITEM "Stream songs using &internal browser", IDM_WEB_PLAY
         MENUITEM "Play new songs when &ready", IDM_PLAY_NEW
         MENUITEM SEPARATOR
@@ -464,6 +469,19 @@ BEGIN
     PUSHBUTTON "Close", IDCANCEL, 247, 149, 50, 14, WS_TABSTOP
 END
 
+IDD_HISTORY DIALOGEX 0, 0, 340, 190
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Prompt history - BlisStudio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT      "&Prompts you have sent, newest first; Enter puts one back in New song:", -1, 7, 7, 326, 8
+    LISTBOX    IDC_H_LIST, 7, 18, 326, 144, LBS_NOTIFY | LBS_WANTKEYBOARDINPUT | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "&Use this prompt", IDOK, 7, 169, 80, 14, WS_TABSTOP
+    PUSHBUTTON "&Delete this prompt", IDC_H_DELETE, 91, 169, 80, 14, WS_TABSTOP
+    PUSHBUTTON "Delete &all...", IDC_H_CLEAR, 175, 169, 60, 14, WS_TABSTOP
+    PUSHBUTTON "Close", IDCANCEL, 283, 169, 50, 14, WS_TABSTOP
+END
+
 IDD_OPTIONS DIALOGEX 0, 0, 304, 174
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Options - BlisStudio"
@@ -473,12 +491,12 @@ BEGIN
     EDITTEXT   IDC_O_FOLDER, 7, 18, 220, 12, ES_AUTOHSCROLL | WS_TABSTOP
     PUSHBUTTON "&Browse for a folder...", IDC_O_BROWSE, 231, 17, 66, 14, WS_TABSTOP
     AUTOCHECKBOX "Play new songs when &ready", IDC_O_PLAY_NEW, 7, 40, 290, 10, WS_TABSTOP
-    AUTOCHECKBOX "&Play the next song at the end of one", IDC_O_PLAY_NEXT, 7, 54, 290, 10, WS_TABSTOP
+    AUTOCHECKBOX "&Continuous playback", IDC_O_PLAY_NEXT, 7, 54, 290, 10, WS_TABSTOP
     AUTOCHECKBOX "Stream songs you have not downloaded, using the &internal browser", IDC_O_STREAM, 7, 68, 290, 10, WS_TABSTOP
-    AUTOCHECKBOX "&Sounds for what you do, and when songs are ready", IDC_O_SOUNDS, 7, 82, 290, 10, WS_TABSTOP
-    LTEXT      "Sound &volume:", -1, 7, 100, 60, 8
+    AUTOCHECKBOX "Play &earcons", IDC_O_SOUNDS, 7, 82, 290, 10, WS_TABSTOP
+    LTEXT      "Earcon &volume:", -1, 7, 100, 60, 8
     COMBOBOX   IDC_O_VOLUME, 70, 98, 80, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    AUTOCHECKBOX "Offer &test versions of BlisStudio as well as finished ones", IDC_O_BETAS, 7, 120, 290, 10, WS_TABSTOP
+    AUTOCHECKBOX "Offer &test versions when checking for updates", IDC_O_BETAS, 7, 120, 290, 10, WS_TABSTOP
     DEFPUSHBUTTON "Save", IDOK, 193, 153, 50, 14, WS_TABSTOP
     PUSHBUTTON "Cancel", IDCANCEL, 247, 153, 50, 14, WS_TABSTOP
 END
@@ -567,6 +585,7 @@ BEGIN
     DEFPUSHBUTTON "C&reate", IDOK, 239, 330, 50, 14, WS_TABSTOP
     PUSHBUTTON "Cancel", IDCANCEL, 293, 330, 50, 14, WS_TABSTOP
     PUSHBUTTON "Cl&ear", IDC_CLEAR, 7, 330, 50, 14, WS_TABSTOP
+    PUSHBUTTON "&Prompt history...", IDC_C_HISTORY, 61, 330, 80, 14, WS_TABSTOP
 END
 
 // The Remix window (remix.rs): one template for the four kinds, each

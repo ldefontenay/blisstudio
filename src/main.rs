@@ -14,6 +14,7 @@ mod create;
 mod drafts;
 mod error;
 mod extras;
+mod history;
 mod listen;
 mod lyricskeys;
 mod mcp;

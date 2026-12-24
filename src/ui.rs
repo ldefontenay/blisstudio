@@ -1285,6 +1285,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.queue.clear();
             forget_account(app);
             crate::drafts::forget_all();
+            crate::history::forget();
             // Any list still on its way is this account's: not wanted.
             app.list += 1;
             app.fetching = false;
@@ -1798,8 +1799,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             // in the browser (milestone 1 test, section 9).
             if !message::ask(
                 hwnd,
-                if crate::drafts::any() {
-                    "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again to use it. It will also forget the drafts of what you typed and have not sent."
+                if crate::drafts::any() || crate::history::any() {
+                    "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again to use it. It will also forget your prompt history, and the drafts of what you typed and have not sent."
                 } else {
                     "Sign out of Suno? BlisStudio will forget your sign-in, and you will need to sign in again to use it."
                 },
@@ -1983,9 +1984,9 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 say(
                     hwnd,
                     if app.cfg.sounds {
-                        "Sounds on."
+                        "Earcons on."
                     } else {
-                        "Sounds off."
+                        "Earcons off."
                     },
                 );
             }
@@ -1999,9 +2000,12 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 let off = if app.cfg.sounds {
                     ""
                 } else {
-                    " Sounds are off, so you will not hear them until you turn them on."
+                    " Earcons are off, so you will not hear them until you turn them on."
                 };
-                say(hwnd, &format!("Sound volume {}.{off}", name.to_lowercase()));
+                say(
+                    hwnd,
+                    &format!("Earcon volume {}.{off}", name.to_lowercase()),
+                );
             }
         }
         IDM_CREATE => create_song(hwnd, app),
@@ -2026,9 +2030,9 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 say(
                     hwnd,
                     if app.cfg.play_next {
-                        "At the end of a song, the next one that can be played here starts."
+                        "Continuous playback on: at the end of a song, the next one that can be played here starts."
                     } else {
-                        "At the end of a song, playing stops."
+                        "Continuous playback off: at the end of a song, playing stops."
                     },
                 );
             }

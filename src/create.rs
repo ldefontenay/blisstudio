@@ -46,6 +46,7 @@ const IDC_C_VARIETY: i32 = 1124;
 const IDC_C_WORKSPACE: i32 = 1126;
 const IDC_C_MAX: i32 = 1127;
 const IDC_C_CREDITS: i32 = 1128;
+const IDC_C_HISTORY: i32 = 1129;
 
 /// Shown in simple mode only, and in custom mode only.
 const SIMPLE_ONLY: [i32; 2] = [IDC_C_DESC_LABEL, IDC_C_DESC];
@@ -162,7 +163,8 @@ const VARIETIES: [&str; 6] = [
 
 /// What the user asked for. Its settings are kept while BlisStudio runs, so
 /// the next Create starts from them.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Request {
     pub custom: bool,
     pub description: String,
@@ -437,13 +439,13 @@ unsafe fn show_mode(hwnd: HWND, custom: bool) {
     }
 }
 
-unsafe fn init(hwnd: HWND, a: &Asked) {
+/// Every box as the request has it.
+unsafe fn put(hwnd: HWND, a: &Asked) {
     let r = &a.request;
     check(hwnd, IDC_C_SIMPLE, !r.custom);
     check(hwnd, IDC_C_CUSTOM, r.custom);
     set_text(hwnd, IDC_C_DESC, &r.description);
     set_text(hwnd, IDC_C_LYRICS, &r.lyrics);
-    crate::lyricskeys::attach(item(hwnd, IDC_C_LYRICS));
     set_text(hwnd, IDC_C_STYLE, &r.style);
     set_text(hwnd, IDC_C_TITLE, &r.title);
     check(hwnd, IDC_C_INSTRUMENTAL, r.instrumental);
@@ -482,6 +484,52 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_C_WORKSPACE, &spaces, at);
     check(hwnd, IDC_C_MAX, r.max_mode);
+}
+
+/// Prompt history: the one chosen there, in place of what is typed, after
+/// asking if that would lose something.
+unsafe fn from_history(hwnd: HWND, a: &mut Asked) {
+    let typed = [IDC_C_DESC, IDC_C_LYRICS].iter().any(|&id| {
+        IsWindowVisible(item(hwnd, id)).as_bool() && !get_text(hwnd, id).trim().is_empty()
+    });
+    let Some(r) = crate::history::show(hwnd) else {
+        return focus(hwnd, IDC_C_HISTORY);
+    };
+    if typed
+        && !message::ask(
+            hwnd,
+            "Put this prompt in place of what you have typed?",
+            "&Replace it",
+            "&Keep what I typed",
+            false,
+        )
+    {
+        return focus(hwnd, IDC_C_HISTORY);
+    }
+    a.request = Request {
+        // The workspace stays as chosen here, and the draft is this one's.
+        workspace: chosen(hwnd, IDC_C_WORKSPACE)
+            .checked_sub(1)
+            .and_then(|i| a.workspaces.get(i).cloned()),
+        again: a.request.again.clone(),
+        ..r
+    };
+    put(hwnd, a);
+    show_mode(hwnd, a.request.custom);
+    focus(
+        hwnd,
+        if a.request.custom {
+            IDC_C_LYRICS
+        } else {
+            IDC_C_DESC
+        },
+    );
+}
+
+unsafe fn init(hwnd: HWND, a: &Asked) {
+    let r = &a.request;
+    put(hwnd, a);
+    crate::lyricskeys::attach(item(hwnd, IDC_C_LYRICS));
     let max = match crate::costs::last("audio-create+max") {
         Some(n) => format!("With Max Mode, {n}."),
         None => "More with Max Mode.".to_string(),
@@ -569,6 +617,10 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     drafts::clear(hwnd, Some((IDC_C_WORKSPACE, home)), || {
                         show_mode(hwnd, checked(hwnd, IDC_C_CUSTOM))
                     });
+                    1
+                }
+                IDC_C_HISTORY => {
+                    from_history(hwnd, a);
                     1
                 }
                 IDC_C_SIMPLE | IDC_C_CUSTOM => {

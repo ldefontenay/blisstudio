@@ -158,7 +158,8 @@ pub async fn songs(client: &Client, view: &View, cursor: Option<&str>) -> Result
 }
 
 /// A playlist or a workspace, as the Show tree lists it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Group {
     pub id: String,
     pub name: String,

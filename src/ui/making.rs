@@ -116,6 +116,7 @@ pub(super) fn create_from(hwnd: HWND, app: &mut App, mut start: crate::create::R
                 again: None,
                 ..r.without_words()
             };
+            crate::history::add(&r);
             let draft = crate::drafts::ticket(&key);
             send(
                 app,
