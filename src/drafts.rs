@@ -441,3 +441,227 @@ mod tests {
         assert_eq!(serde_json::from_slice::<Vec<Draft>>(&bytes).unwrap(), d);
     }
 }
+
+/// The real windows, opened and closed by a timer of the test's own: they
+/// come up on the screen for a moment, so it is run by hand:
+/// `cargo test drafts_in -- --ignored`, with `BLISSTUDIO_DATA` set to a
+/// scratch folder's full path. Nothing is sent.
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    type Step = Box<dyn FnOnce(HWND)>;
+
+    thread_local! {
+        static STEPS: RefCell<Vec<Step>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "system" fn next(_: HWND, _: u32, id: usize, _: u32) {
+        let Some(h) = OPEN.with(|o| o.borrow().last().map(|o| HWND(o.hwnd as *mut _))) else {
+            return;
+        };
+        unsafe {
+            let _ = KillTimer(None, id);
+        }
+        let step = STEPS.with(|s| s.borrow_mut().pop());
+        if let Some(step) = step {
+            step(h);
+        }
+    }
+
+    /// Does `step` to the next window, once it is open.
+    fn then(step: impl FnOnce(HWND) + 'static) {
+        STEPS.with(|s| s.borrow_mut().push(Box::new(step)));
+        unsafe {
+            SetTimer(None, 0, 300, Some(next));
+        }
+    }
+
+    fn press(h: HWND, id: i32) {
+        unsafe {
+            SendMessageW(h, WM_COMMAND, Some(WPARAM(id as usize)), None);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn drafts_in_the_new_song_window() {
+        assert!(std::env::var_os("BLISSTUDIO_DATA").is_some());
+        unsafe {
+            let icc = windows::Win32::UI::Controls::INITCOMMONCONTROLSEX {
+                dwSize: 8,
+                dwICC: windows::Win32::UI::Controls::ICC_STANDARD_CLASSES,
+            };
+            let _ = windows::Win32::UI::Controls::InitCommonControlsEx(&icc);
+        }
+        forget_all();
+        let (custom, lyrics, length) = (1101, 1105, 1114);
+        let ask = |start: &crate::create::Request| {
+            crate::create::ask(HWND::default(), start, &Default::default(), &[], None)
+        };
+        let new = crate::create::Request::default();
+        // Lyrics typed, with a length Suno would refuse, then Escape.
+        then(move |h| {
+            unsafe {
+                check(h, 1100, false);
+                check(h, custom, true);
+            }
+            press(h, custom);
+            set_text(h, lyrics, "La la\nla");
+            set_text(h, length, "soon");
+            press(h, IDCANCEL.0);
+        });
+        assert!(ask(&new).is_none());
+        assert!(has("create") && path().is_file());
+        // As after closing BlisStudio: read from the file again.
+        DRAFTS.with(|d| *d.borrow_mut() = None);
+        then(move |h| {
+            assert_eq!(get_text(h, lyrics), "La la\nla");
+            assert_eq!(get_text(h, length), "soon");
+            assert!(unsafe { IsWindowVisible(item(h, lyrics)) }.as_bool());
+            set_text(h, length, "60");
+            press(h, IDOK.0);
+        });
+        let sent = ask(&new).unwrap();
+        assert!(sent.custom);
+        assert_eq!((sent.lyrics.as_str(), sent.length), ("La la\nla", Some(60)));
+        // Kept until Suno has taken it.
+        assert!(has("create"));
+        used("create");
+        assert!(!has("create") && !path().is_file());
+        // A song made again has a draft of its own, and only if changed.
+        let again = crate::create::Request {
+            again: Some("s1".into()),
+            ..sent
+        };
+        then(|h| press(h, IDCANCEL.0));
+        assert!(ask(&again).is_none());
+        assert!(!any());
+        then(move |h| {
+            set_text(h, lyrics, "Oh oh");
+            press(h, IDCANCEL.0);
+        });
+        assert!(ask(&again).is_none());
+        assert!(has("again:s1") && !has("create"));
+        forget_all();
+    }
+
+    unsafe extern "system" fn agree(_: HWND, _: u32, id: usize, _: u32) {
+        unsafe {
+            let _ = KillTimer(None, id);
+            // The question is the window in front of this thread's.
+            let q = windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
+            // The button itself: Enter alone would give the safe answer.
+            let yes = item(q, IDOK.0);
+            SendMessageW(
+                q,
+                WM_COMMAND,
+                Some(WPARAM(IDOK.0 as usize)),
+                Some(LPARAM(yes.0 as isize)),
+            );
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn drafts_are_cleared_by_the_button() {
+        assert!(std::env::var_os("BLISSTUDIO_DATA").is_some());
+        forget_all();
+        let last = crate::create::Request {
+            description: "a folk song".into(),
+            weirdness: Some(40),
+            ..Default::default()
+        };
+        then(|h| {
+            unsafe {
+                SetTimer(None, 0, 500, Some(agree));
+            }
+            press(h, IDC_CLEAR);
+            assert_eq!(get_text(h, 1103), "");
+            // The settings stay.
+            assert_eq!(get_text(h, 1120), "40");
+            press(h, IDCANCEL.0);
+        });
+        let asked = crate::create::ask(HWND::default(), &last, &Default::default(), &[], None);
+        assert!(asked.is_none() && emptied() && !any());
+    }
+
+    #[test]
+    #[ignore]
+    fn drafts_in_the_other_windows() {
+        assert!(std::env::var_os("BLISSTUDIO_DATA").is_some());
+        forget_all();
+        let none = HWND::default();
+        // Edit the song's text: starts from the draft, not the song's own.
+        then(|h| {
+            set_text(h, 1361, "new words");
+            press(h, IDCANCEL.0);
+        });
+        assert!(crate::songedit::ask(none, "s1", "Rain", "old words").is_none());
+        then(|h| {
+            assert_eq!(get_text(h, 1361), "new words");
+            press(h, IDOK.0);
+        });
+        let c = crate::songedit::ask(none, "s1", "Rain", "old words").unwrap();
+        assert_eq!(c.lyrics.as_deref(), Some("new words"));
+        // A comment.
+        then(|h| {
+            set_text(h, 1351, "Lovely");
+            press(h, IDCANCEL.0);
+        });
+        assert!(crate::comments::show(none, "s1", "t", "None.", true).is_none());
+        then(|h| {
+            assert_eq!(get_text(h, 1351), "Lovely");
+            press(h, IDCANCEL.0);
+        });
+        assert!(crate::comments::show(none, "s1", "t", "None.", false).is_none());
+        // Speech and a sound effect.
+        then(|h| {
+            set_text(h, 1323, "Hello");
+            press(h, IDCANCEL.0);
+        });
+        let speech = || crate::extras::ask_speech(none, Default::default(), &[], &[], None);
+        assert!(speech().is_none());
+        then(|h| press(h, IDOK.0));
+        assert_eq!(speech().unwrap().words, "Hello");
+        then(|h| {
+            set_text(h, 1301, "Rain");
+            press(h, IDCANCEL.0);
+        });
+        let effect = || crate::extras::ask_effect(none, Default::default(), None);
+        assert!(effect().is_none());
+        then(|h| press(h, IDOK.0));
+        assert_eq!(effect().unwrap().description, "Rain");
+        // An extension: a time from the Play window wins over the draft's.
+        let extend = |at| {
+            let r = crate::remix::Remix {
+                kind: crate::remix::Kind::Extend,
+                source: crate::remix::Source {
+                    id: "s1".into(),
+                    name: "Rain".into(),
+                    duration: 100.0,
+                    ..Default::default()
+                },
+                at,
+                ..Default::default()
+            };
+            crate::remix::ask(none, r, &[], &Default::default(), &[], None)
+        };
+        then(|h| {
+            set_text(h, 1209, "More words");
+            set_text(h, 1206, "0:30");
+            press(h, IDCANCEL.0);
+        });
+        assert!(extend(None).is_none());
+        then(|h| {
+            assert_eq!(get_text(h, 1206), "0:30");
+            press(h, IDCANCEL.0);
+        });
+        assert!(extend(None).is_none());
+        then(|h| press(h, IDOK.0));
+        let r = extend(Some(50.0)).unwrap();
+        assert_eq!((r.lyrics.as_str(), r.at), ("More words", Some(50.0)));
+        forget_all();
+    }
+}
