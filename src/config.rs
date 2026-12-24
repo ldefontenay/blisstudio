@@ -43,6 +43,9 @@ pub struct Config {
     /// browser hidden inside BlisStudio (log entry 1, option 3: the user's
     /// choice, an option to turn on, so the decision stays visible).
     pub play_through_website: bool,
+    /// How loud songs streamed from suno.com play, in percent, as last set
+    /// in the Play window. Windows remembers it for downloaded ones.
+    pub stream_volume: u32,
 }
 
 impl Default for Config {
@@ -54,6 +57,7 @@ impl Default for Config {
             play_new_songs: true,
             play_next: true,
             play_through_website: false,
+            stream_volume: 100,
         }
     }
 }
@@ -94,6 +98,13 @@ impl Config {
                 "play_new_songs" => set_bool(&mut c.play_new_songs, value),
                 "play_next" => set_bool(&mut c.play_next, value),
                 "play_through_website" => set_bool(&mut c.play_through_website, value),
+                "stream_volume" => match value.parse::<u32>() {
+                    Ok(v) if v <= 100 => {
+                        c.stream_volume = v;
+                        true
+                    }
+                    _ => false,
+                },
                 _ => {
                     problems.push(format!(
                         "Line {}: \"{key}\" is not a BlisStudio setting, so it was ignored.",
@@ -136,13 +147,17 @@ impl Config {
              play_next = {}\n\
              \n\
              # Play songs never downloaded through Suno's website, inside BlisStudio.\n\
-             play_through_website = {}\n",
+             play_through_website = {}\n\
+             \n\
+             # How loud those play, from 0 to 100, as last set in the Play window.\n\
+             stream_volume = {}\n",
             self.download_folder.display(),
             yn(self.sounds),
             volume.to_ascii_lowercase(),
             yn(self.play_new_songs),
             yn(self.play_next),
             yn(self.play_through_website),
+            self.stream_volume,
         )
     }
 
@@ -245,6 +260,7 @@ mod tests {
             play_new_songs: true,
             play_next: false,
             play_through_website: true,
+            stream_volume: 40,
         };
         let (back, problems) = Config::parse(&c.to_text());
         assert!(problems.is_empty(), "{problems:?}");

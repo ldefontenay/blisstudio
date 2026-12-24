@@ -71,6 +71,8 @@ struct Shared {
     /// The sound's length in milliseconds; nought until it is known, or when
     /// the source does not say.
     length_ms: AtomicU64,
+    /// The source is open: from here on, the thread answers at once.
+    opened: AtomicBool,
     /// Why it stopped, if it failed.
     failed: Mutex<Option<String>>,
 }
@@ -205,6 +207,12 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = self.send.send(Command::Quit);
+        // Still opening, as over a slow connection: not waited for, or the
+        // window would not answer the screen reader meanwhile. The thread
+        // ends by itself, playing nothing (log entry 27, item 20).
+        if !self.shared.opened.load(Ordering::Relaxed) {
+            return;
+        }
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
@@ -532,10 +540,15 @@ fn run(
     speed: f64,
     cut_silence: bool,
     commands: Receiver<Command>,
-    shared: &Shared,
+    shared: &Arc<Shared>,
 ) -> Result<(), String> {
     let _session = media::Session::start()?;
     let (opened, secs) = media::open(source)?;
+    shared.opened.store(true, Ordering::Relaxed);
+    // Closed while it opened.
+    if Arc::strong_count(shared) == 1 {
+        return Ok(());
+    }
     // The first run plays from it; any after a seek opens afresh.
     let mut opened = Some(opened);
     shared

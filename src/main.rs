@@ -109,6 +109,21 @@ pub fn http_client() -> Result<reqwest::Client> {
         })
 }
 
+/// The client for sending a file of `size` bytes. The other's limit on
+/// waiting for an answer counts from the start of the sending, so a long
+/// upload on a slow connection was cut off (log entry 27, item 21). This one
+/// allows for 16 KB a second, and five minutes besides.
+pub fn upload_client(size: usize) -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent(concat!("BlisStudio/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(300 + size as u64 / 16_000))
+        .build()
+        .map_err(|_| {
+            Error::Network("Windows' secure connection support could not be started.".into())
+        })
+}
+
 /// A string as a null-terminated UTF-16 buffer for Win32.
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()

@@ -673,6 +673,7 @@ unsafe extern "system" fn dialog_proc(
                 arrived(hwnd, Waiting::Activated);
                 0
             }
+            WM_CLOSE if front(hwnd) == Front::Busy => 1,
             WM_CLOSE => {
                 // Escape can arrive as WM_CLOSE; only Alt+F4 and the close
                 // button should end the app.
@@ -686,6 +687,9 @@ unsafe extern "system" fn dialog_proc(
                     && let Some(c) = &app.signing_in
                 {
                     c.cancel();
+                }
+                if !may_close(hwnd) {
+                    return 1;
                 }
                 let _ = DestroyWindow(hwnd);
                 1
@@ -706,6 +710,37 @@ unsafe extern "system" fn dialog_proc(
     }
 }
 
+/// Whether BlisStudio may close now: asked if that would cut something
+/// short (log entry 27, item 21).
+fn may_close(hwnd: HWND) -> bool {
+    let mut doing: Vec<&str> = crate::worker::under_way();
+    if let Some(app) = unsafe { app(hwnd) }
+        && (app.acting.as_ref().is_some_and(|(t, _)| !t.reads())
+            || app.queue.iter().any(|(t, _, _)| !t.reads()))
+    {
+        doing.push("a change on suno.com");
+    }
+    let what = match doing.as_slice() {
+        [] => return true,
+        [one] => one.to_string(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    };
+    chime(Sound::Attention);
+    let yes = message::ask(
+        hwnd,
+        &format!(
+            "BlisStudio is still busy with {what}. If you close it now, that is not finished. Close it anyway?"
+        ),
+        "&Close anyway",
+        "&Stay open",
+        false,
+    );
+    if !yes {
+        say(hwnd, "Staying open.");
+    }
+    yes
+}
+
 fn send(app: &App, command: Command) {
     send_cancellable(app, command, Cancel::new());
 }
@@ -719,6 +754,7 @@ fn send_cancellable(app: &App, command: Command, cancel: Cancel) {
 /// After the window is shown: problems in the settings file, the first-run
 /// welcome, and the offer to sign in.
 fn start(hwnd: HWND, app: &mut App) {
+    crate::web::VOLUME.store(app.cfg.stream_volume, std::sync::atomic::Ordering::Relaxed);
     SOUNDS.with(|s| s.set((app.cfg.sounds, app.cfg.sound_volume)));
     if !app.problems.is_empty() {
         let text = format!(
@@ -1042,12 +1078,18 @@ fn tell(hwnd: HWND, what: Waiting) -> Waiting {
                 Sound::Finished,
                 opens("Your list of voices is here.".into()),
             ),
-            UiEvent::NeedsCredit { song, .. } => (
+            UiEvent::NeedsCredit { songs, .. } => (
                 Sound::Attention,
-                format!(
-                    "{} needs a download credit. BlisStudio asks about it when you close this window.",
-                    suno::title_of(song)
-                ),
+                match songs.as_slice() {
+                    [(song, _)] => format!(
+                        "{} needs a download credit. BlisStudio asks about it when you close this window.",
+                        suno::title_of(song)
+                    ),
+                    more => format!(
+                        "{} songs need a download credit each. BlisStudio asks about them when you close this window.",
+                        more.len()
+                    ),
+                },
             ),
             UiEvent::StemsNeedCredit { set, .. } => (
                 Sound::Attention,
@@ -1389,49 +1431,8 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             app.downloaded = Some(ids);
             fill_list(hwnd, app, false);
         }
-        UiEvent::NeedsCredit {
-            song,
-            name,
-            credits,
-        } => {
-            let title = suno::title_of(&song);
-            if credits <= 0 {
-                // A free plan has none at all (log entry 26).
-                let free = app
-                    .usage
-                    .as_ref()
-                    .is_some_and(|u| u.plan.to_lowercase().starts_with("free"));
-                let why = if free {
-                    "Suno's free plan has no download credits, so it cannot be downloaded. It still plays in BlisStudio if you stream songs using the internal browser, in the Options menu."
-                } else {
-                    "you have no download credits left, so it cannot be downloaded now."
-                };
-                return refused(
-                    hwnd,
-                    app,
-                    &format!(
-                        "{title} has not been downloaded before, and {why} Account, Get more credits on suno.com, shows Suno's plans."
-                    ),
-                );
-            }
-            let question = format!(
-                "{title} has not been downloaded before, so downloading it uses one of your {credits} download credits. After that it can be played in BlisStudio whenever you like, and downloaded again at no cost. Download it?"
-            );
-            play(app, Sound::Attention);
-            if message::ask(hwnd, &question, "&Download", "&Not now", false) {
-                set_text(hwnd, IDC_STATUS, &format!("Downloading {title}."));
-                send(
-                    app,
-                    Command::Download {
-                        song: Box::new(song),
-                        name,
-                        folder: app.cfg.download_folder.clone(),
-                        spend: true,
-                    },
-                );
-            } else {
-                say(hwnd, "Not downloaded. No credit was used.");
-            }
+        UiEvent::NeedsCredit { songs, of, credits } => {
+            needs_credit(hwnd, app, songs, of, credits);
         }
         UiEvent::Saved { id, .. } => {
             app.downloaded.get_or_insert_with(HashSet::new).insert(id);
@@ -1515,6 +1516,150 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             }
         }
     }
+}
+
+/// Some of the songs to download need a credit each: asked once for all of
+/// them (log entry 27, item 12), over the Play window if it is open.
+fn needs_credit(
+    hwnd: HWND,
+    app: &mut App,
+    mut songs: Vec<(Song, String)>,
+    of: usize,
+    credits: i64,
+) {
+    let n = songs.len();
+    let one = (n == 1)
+        .then(|| songs.first().map(|(s, _)| suno::title_of(s)))
+        .flatten();
+    if credits <= 0 {
+        // A free plan has none at all (log entry 26).
+        let free = app
+            .usage
+            .as_ref()
+            .is_some_and(|u| u.plan.to_lowercase().starts_with("free"));
+        let (have, they) = match &one {
+            Some(title) => (format!("{title} has"), "it"),
+            None => (format!("{n} songs have"), "they"),
+        };
+        let why = if free {
+            format!(
+                "Suno's free plan has no download credits, so {they} cannot be downloaded. You can still play {} in BlisStudio if you stream songs using the internal browser, in the Options menu.",
+                if n == 1 { "it" } else { "them" }
+            )
+        } else {
+            format!("you have no download credits left, so {they} cannot be downloaded now.")
+        };
+        return refused(
+            hwnd,
+            app,
+            &format!(
+                "{have} not been downloaded before, and {why} Account, Get more credits on suno.com, shows Suno's plans."
+            ),
+        );
+    }
+    let can = n.min(credits as usize);
+    let question = match &one {
+        Some(title) => format!(
+            "{title} has not been downloaded before, so downloading it uses one of your {credits} download credits. After that it can be played in BlisStudio whenever you like, and downloaded again at no cost. Download it?"
+        ),
+        None => {
+            let which = if n == of {
+                format!(
+                    "None of these {n} songs has been downloaded before, so each needs a download credit."
+                )
+            } else {
+                format!(
+                    "{n} of these {of} songs have not been downloaded before, so each of those needs a download credit. The others need none."
+                )
+            };
+            let ask = if can == n {
+                format!("You have {credits}. Spend {n}, and download them?")
+            } else if can == 1 {
+                "You have only 1. Spend it, and download the first of them?".to_string()
+            } else {
+                format!("You have only {credits}. Spend them, and download the first {can}?")
+            };
+            format!(
+                "{which} After that they can be played in BlisStudio whenever you like, and downloaded again at no cost. {ask}"
+            )
+        }
+    };
+    let yes = match can {
+        1 => "&Download".to_string(),
+        _ => format!("&Download, {can} credits"),
+    };
+    play(app, Sound::Attention);
+    let owner = listen::window().unwrap_or(hwnd);
+    if !message::ask(owner, &question, &yes, "&Not now", false) {
+        return say(
+            hwnd,
+            if n == 1 {
+                "Not downloaded. No credit was used."
+            } else {
+                "Those are not downloaded. No credit was used."
+            },
+        );
+    }
+    songs.truncate(can);
+    set_text(
+        hwnd,
+        IDC_STATUS,
+        &match songs.as_slice() {
+            [(song, _)] => format!("Downloading {}.", suno::title_of(song)),
+            more => format!("Downloading {} songs.", more.len()),
+        },
+    );
+    send(
+        app,
+        Command::Download {
+            songs,
+            folder: app.cfg.download_folder.clone(),
+            spend: true,
+        },
+    );
+}
+
+/// A row that is not a song, such as a creator, and something only a song
+/// can have done to it: said, and true (log entry 27, item 17). Adding
+/// several rows to a playlist leaves out what is not a song by itself.
+fn row_refuses(hwnd: HWND, app: &App, id: i32) -> bool {
+    let Some(row) = chosen(hwnd, app).filter(|s| not_a_song(s)) else {
+        return false;
+    };
+    let songs_only = [
+        IDM_LIKE,
+        IDM_DETAILS,
+        IDM_COMMENTS,
+        IDM_WRITE_COMMENT,
+        IDM_REUSE,
+        IDM_COVER,
+        IDM_EXTEND,
+        IDM_MASHUP,
+    ]
+    .contains(&id);
+    let needs_page = [
+        IDM_OPEN_PAGE,
+        IDM_COPY_LINK,
+        IDM_CREATOR,
+        IDM_FOLLOW,
+        IDM_UNFOLLOW,
+    ]
+    .contains(&id);
+    if !songs_only && !(needs_page && more_row(row)) {
+        return false;
+    }
+    let title = suno::title_of(row);
+    let why = match row.status.as_str() {
+        "more" => {
+            "This row only fetches more from this page, with Enter. Choose a song first.".into()
+        }
+        "creator" => format!("{title} is a creator, not a song. Enter lists their songs."),
+        "genre" => format!("{title} is a genre, not a song. Enter shows suno.com's page for it."),
+        "album" => format!("{title} is an album, not a song. Enter lists its songs."),
+        _ => format!("{title} is a playlist, not a song. Enter lists its songs."),
+    };
+    refused(hwnd, app, &why);
+    true
 }
 
 /// Development only, for checking the Play window with the accessibility
@@ -2592,6 +2737,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
         );
     }
     match id {
+        _ if row_refuses(hwnd, app, id) => {}
         IDM_SIGN_IN => sign_in(hwnd, app),
         IDM_SIGN_OUT => {
             if !app.signed_in {
@@ -2686,14 +2832,17 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                     say(
                         hwnd,
                         &format!(
-                            "Downloading {} songs, one after another. A song that needs a download credit asks first.",
+                            "Downloading {} songs, one after another. If any need a download credit, you are asked once, at the end.",
                             all.len()
                         ),
                     );
                 }
-                for i in all {
-                    download(hwnd, app, app.songs[i].clone(), names[i].clone());
-                }
+                let songs: Vec<(Song, String)> = all
+                    .into_iter()
+                    .filter(|&i| !not_a_song(&app.songs[i]) && !others(&app.songs[i]))
+                    .map(|i| (app.songs[i].clone(), names[i].clone()))
+                    .collect();
+                download(hwnd, app, songs);
             }
         }
         IDM_DETAILS => {
@@ -4255,7 +4404,7 @@ fn remove_row(hwnd: HWND, app: &mut App, id: &str) {
 /// The publish item's words for the song: what choosing it does.
 fn public_words(song: &Song) -> &'static str {
     if song.visibility == "public" {
-        "Make pri&vate"
+        "Make private, &unpublish"
     } else {
         "Make p&ublic..."
     }
@@ -6112,6 +6261,12 @@ fn play_window(hwnd: HWND) {
         return;
     };
     app.last_remix = last_remix.borrow().clone();
+    // Kept for next time, as Windows keeps it for downloaded songs.
+    let volume = crate::web::VOLUME.load(std::sync::atomic::Ordering::Relaxed);
+    if volume != app.cfg.stream_volume {
+        app.cfg.stream_volume = volume;
+        save(hwnd, app);
+    }
     focus(hwnd, IDC_LIST);
     next_task(hwnd, app);
 }
@@ -6263,8 +6418,7 @@ fn track(
         download: Some(Box::new(move || {
             down_worker.send(
                 Command::Download {
-                    song: Box::new(down_song.clone()),
-                    name: down_name.clone(),
+                    songs: vec![(down_song.clone(), down_name.clone())],
                     folder: folder.clone(),
                     spend: false,
                 },
@@ -6299,17 +6453,18 @@ fn track(
 
 /// Ctrl+D: download, asking first if a credit would be spent. The worker
 /// finds out, without spending, and the window asks (event NeedsCredit).
-fn download(hwnd: HWND, app: &App, song: Song, name: String) {
-    set_text(
-        hwnd,
-        IDC_STATUS,
-        &format!("Asking Suno for {}.", suno::title_of(&song)),
-    );
+fn download(hwnd: HWND, app: &App, songs: Vec<(Song, String)>) {
+    if let [(song, _)] = songs.as_slice() {
+        set_text(
+            hwnd,
+            IDC_STATUS,
+            &format!("Asking Suno for {}.", suno::title_of(song)),
+        );
+    }
     send(
         app,
         Command::Download {
-            song: Box::new(song),
-            name,
+            songs,
             folder: app.cfg.download_folder.clone(),
             spend: false,
         },
@@ -6474,9 +6629,10 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
             }
         }
     }
-    let Some(song) = chosen(hwnd, app) else {
+    let Some(song) = chosen(hwnd, app).cloned() else {
         return no_song(hwnd, app);
     };
+    let song = &song;
     let play_words = if playable(app, song) {
         "&Play\tEnter"
     } else {
@@ -6488,6 +6644,19 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         "&Like\tCtrl+L"
     };
     let public_words = public_words(song);
+    // Only what works on this row (log entry 27, item 16): someone else's
+    // song, or a creator or playlist, has other things to offer.
+    let theirs = others(song);
+    let row_only = not_a_song(song);
+    let only_more = more_row(song);
+    let by = creator_of(song).is_some();
+    let play_words = match song.status.as_str() {
+        "creator" => "&List their songs\tEnter",
+        "public-playlist" | "album" => "&List its songs\tEnter",
+        "genre" => "&List what is in it\tEnter",
+        "more" => "&Fetch more\tEnter",
+        _ => play_words,
+    };
     let items = [
         (IDM_PLAY, play_words),
         (IDM_DOWNLOAD, "&Download...\tCtrl+D"),
@@ -6495,7 +6664,11 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_EDIT_SONG, "Edit the song's te&xt...\tF2"),
         (IDM_LIKE, like_words),
         (IDM_SONG_PUBLIC, public_words),
-        (-3, "Remi&x"),
+        (IDM_COMMENTS, "Comme&nts\tCtrl+Shift+C"),
+        (IDM_CREATOR, "Son&gs by this creator"),
+        (IDM_FOLLOW, "&Follow this creator"),
+        (IDM_UNFOLLOW, "&Unfollow this creator"),
+        (-3, "Rem&ix"),
         (0, ""),
         (-1, "&Add to playlist"),
         (IDM_REMOVE, "&Remove from this playlist\tDelete"),
@@ -6522,13 +6695,29 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         for (id, text) in items {
             let t = wide(text);
             match id {
+                IDM_PLAY if row_only => {
+                    let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
+                }
+                _ if only_more => {}
                 0 => {
                     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                 }
+                IDM_CREATOR | IDM_FOLLOW | IDM_UNFOLLOW if !by || in_trash => {}
+                // Enter does this on a creator.
+                IDM_CREATOR if row_only => {}
+                IDM_FOLLOW if row_only && song.liked => {}
+                IDM_UNFOLLOW if row_only && !song.liked => {}
+                IDM_COMMENTS if in_trash => {}
+                IDM_DETAILS | IDM_LIKE | IDM_COMMENTS | -3..=-1 if row_only => {}
+                IDM_DOWNLOAD | IDM_EDIT_SONG | IDM_SONG_PUBLIC | IDM_TRASH_SONG | -2 if theirs => {}
+                IDM_EDIT_SONG if in_trash => {}
                 -3..=-1 if in_trash => {}
                 -3 => {
                     if let Ok(sub) = CreatePopupMenu() {
                         for (rid, words) in REMIX_ITEMS {
+                            if theirs && [IDM_WORDS, IDM_WHOLE, IDM_STEMS].contains(&rid) {
+                                continue;
+                            }
                             let w = wide(words);
                             let _ = AppendMenuW(sub, MF_STRING, rid as usize, PCWSTR(w.as_ptr()));
                         }
@@ -6599,11 +6788,13 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     // A song that can be heard; in the trash, a playlist cannot.
     let heard = song.is_some_and(|s| !trashed_playlist(s));
     // A song that can be changed: not one in the trash.
-    let usable = song.is_some() && signed && !in_trash;
+    let a_song = song.is_some_and(|s| !not_a_song(s)) && !in_trash;
+    let usable = a_song && signed;
     enable(IDM_SIGN_OUT, signed);
     enable(IDM_PLAY, heard);
-    enable(IDM_OPEN_PAGE, heard);
-    enable(IDM_COPY_LINK, heard);
+    let has_page = heard && !song.is_some_and(more_row);
+    enable(IDM_OPEN_PAGE, has_page);
+    enable(IDM_COPY_LINK, has_page);
     enable(IDM_DOWNLOAD, usable);
     enable(IDM_MIDI, usable);
     enable(IDM_ANALYSIS, usable);
@@ -6613,7 +6804,6 @@ fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_CREATOR, creator);
     enable(IDM_FOLLOW, creator && signed);
     enable(IDM_UNFOLLOW, creator && signed);
-    let a_song = song.is_some_and(|s| !not_a_song(s)) && !in_trash;
     enable(IDM_COMMENTS, a_song);
     enable(IDM_WRITE_COMMENT, a_song && signed);
     enable(
@@ -6624,7 +6814,10 @@ fn init_menu(hwnd: HWND, app: &mut App) {
         IDM_STEM_FILES,
         usable && song.is_some_and(|s| crate::stems::of(&s.id).is_some()),
     );
-    enable(IDM_DETAILS, heard && signed);
+    enable(
+        IDM_DETAILS,
+        heard && signed && !song.is_some_and(not_a_song),
+    );
     enable(
         IDM_EDIT_SONG,
         usable && !discover && song.is_some_and(|s| !not_a_song(s)),

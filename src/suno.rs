@@ -828,6 +828,16 @@ impl Song {
             title.push_str(&format!(" v{v}"));
         }
         let mut parts = vec![title];
+        // First, as it changes what can be done with the song (log entry
+        // 27, item 18).
+        match self.status.as_str() {
+            "complete" | "" => {}
+            "streaming" => parts.push("still being made, can be heard".into()),
+            "submitted" | "queued" => parts.push("still being made".into()),
+            "error" => parts.push("failed".into()),
+            "playlist" => parts.push("a playlist".into()),
+            other => parts.push(other.to_string()),
+        }
         if !self.style.is_empty() {
             parts.push(first_words(&self.style, 8));
         }
@@ -837,14 +847,6 @@ impl Song {
         let d = date(&self.created_at);
         if !d.is_empty() {
             parts.push(d);
-        }
-        match self.status.as_str() {
-            "complete" | "" => {}
-            "streaming" => parts.push("still being made, can be heard".into()),
-            "submitted" | "queued" => parts.push("still being made".into()),
-            "error" => parts.push("failed".into()),
-            "playlist" => parts.push("a playlist".into()),
-            other => parts.push(other.to_string()),
         }
         if downloaded {
             parts.push("downloaded".into());

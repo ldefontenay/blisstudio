@@ -98,12 +98,13 @@ pub enum Command {
     Prefetch {
         id: String,
     },
-    /// Download the song into `folder`. Without `spend`, a song that needs a
-    /// download credit is not downloaded, and the window asks.
+    /// Download the songs into `folder`, one after another. Without `spend`,
+    /// those that need a download credit are left, and the window asks about
+    /// them all at once.
     Download {
-        song: Box<Song>,
-        /// What the list calls it, such as "Bubu-Bubu v2": the file's name.
-        name: String,
+        /// Each with what the list calls it, such as "Bubu-Bubu v2": the
+        /// file's name.
+        songs: Vec<(Song, String)>,
         folder: PathBuf,
         spend: bool,
     },
@@ -306,10 +307,11 @@ pub enum UiEvent {
         need: usize,
         credits: i64,
     },
-    /// This song needs a download credit; the user has this many.
+    /// These songs, of the `of` asked for, need a download credit each; the
+    /// user has this many.
     NeedsCredit {
-        song: Song,
-        name: String,
+        songs: Vec<(Song, String)>,
+        of: usize,
         credits: i64,
     },
     /// New songs, as far as they have got: each can be heard, or failed,
@@ -494,9 +496,98 @@ impl Shared {
 
 async fn run(mut rx: mpsc::UnboundedReceiver<(Command, Cancel)>, sink: Sink) {
     let shared = Arc::new(Shared::default());
+    // Downloads, and changes to songs and playlists, go one after another,
+    // in the order asked for: songs would otherwise go into a playlist in
+    // any order, and Suno refuses many at once (log entry 27, item 13).
+    let lane = || {
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(one_by_one(rx, shared.clone(), sink.clone()));
+        tx
+    };
+    let (downloads, changes) = (lane(), lane());
     while let Some((command, cancel)) = rx.recv().await {
-        tokio::spawn(task(shared.clone(), command, cancel, sink.clone()));
+        let under_way = UnderWay::new(&command);
+        match command {
+            Command::Download { .. } | Command::StemFiles { .. } => {
+                let _ = downloads.send((command, cancel, under_way));
+            }
+            Command::Change { .. } | Command::Like { .. } => {
+                let _ = changes.send((command, cancel, under_way));
+            }
+            _ => {
+                let work = task(shared.clone(), command, cancel, sink.clone());
+                tokio::spawn(async move {
+                    work.await;
+                    drop(under_way);
+                });
+            }
+        }
     }
+}
+
+type Queued = (Command, Cancel, Option<UnderWay>);
+
+/// Does what comes one at a time. The playlists and workspaces are fetched
+/// again once the changes waiting are all made, not after each.
+async fn one_by_one(mut rx: mpsc::UnboundedReceiver<Queued>, shared: Arc<Shared>, sink: Sink) {
+    let mut changed = false;
+    while let Some((command, cancel, under_way)) = rx.recv().await {
+        changed |= matches!(
+            &command,
+            Command::Change { change, .. } if !matches!(change, Change::Visibility(_))
+        );
+        task(shared.clone(), command, cancel, sink.clone()).await;
+        drop(under_way);
+        if changed && rx.is_empty() {
+            changed = false;
+            if let Ok(c) = client_quietly(&shared).await {
+                groups(&c, &sink).await;
+            }
+        }
+    }
+}
+
+/// What closing BlisStudio now would cut short, a word or two for each.
+static UNDER_WAY: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+/// Counts something as under way until it is dropped.
+struct UnderWay(&'static str);
+
+impl UnderWay {
+    /// None for what may be cut short, such as fetching a list, and what
+    /// Suno goes on with by itself, such as making a song.
+    fn new(command: &Command) -> Option<UnderWay> {
+        let what = match command {
+            Command::Download { .. } | Command::StemFiles { .. } | Command::Midi { .. } => {
+                "a download"
+            }
+            Command::Upload { .. } | Command::FromMidi { .. } => "an upload",
+            Command::Change { .. } | Command::Like { .. } | Command::SaveSong { .. } => {
+                "a change to your songs"
+            }
+            _ => return None,
+        };
+        UNDER_WAY.lock().ok()?.push(what);
+        Some(UnderWay(what))
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        if let Ok(mut all) = UNDER_WAY.lock()
+            && let Some(at) = all.iter().position(|w| *w == self.0)
+        {
+            all.remove(at);
+        }
+    }
+}
+
+/// What closing BlisStudio now would cut short, each kind once.
+pub fn under_way() -> Vec<&'static str> {
+    let mut all = UNDER_WAY.lock().map(|w| w.clone()).unwrap_or_default();
+    all.sort_unstable();
+    all.dedup();
+    all
 }
 
 async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink) {
@@ -555,11 +646,10 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             Err(e) => sink.error(e),
         },
         Command::Download {
-            song,
-            name,
+            songs,
             folder,
             spend,
-        } => download(&client, &sink, *song, name, &folder, spend).await,
+        } => downloads(&client, &sink, songs, &folder, spend).await,
         Command::Reuse { id } => match suno::song(&client, &id).await {
             Ok(s) => sink.send(UiEvent::Reuse(s)),
             Err(e) => sink.error(e),
@@ -695,9 +785,6 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
                     }
                     let s = if worked { Sound::Done } else { Sound::Refused };
                     sink.say(said, Some(s));
-                    if published.is_none() {
-                        groups(&client, &sink).await;
-                    }
                 }
                 Err(e) => sink.error(e),
             }
@@ -1061,7 +1148,7 @@ async fn upload(client: &Client, sink: &Sink, path: &std::path::Path, title: &st
     if id.is_empty() {
         return sink.error(Error::Unreadable);
     }
-    let http = match crate::http_client() {
+    let http = match crate::upload_client(bytes.len()) {
         Ok(h) => h,
         Err(e) => return sink.error(e),
     };
@@ -1919,56 +2006,104 @@ async fn downloaded(client: &Client, sink: &Sink) {
     sink.send(UiEvent::Downloaded(ids));
 }
 
-/// Download the song's MP3 under a temporary name, renamed when whole
-/// (CLAUDE.md, constraint 7).
-async fn download(
+/// Downloads `songs` one after another, each to its own name in `folder`,
+/// then asks the window about any that need a download credit.
+async fn downloads(
     client: &Client,
     sink: &Sink,
-    song: Song,
-    name: String,
+    songs: Vec<(Song, String)>,
     folder: &Path,
     spend: bool,
 ) {
-    let title = crate::suno::title_of(&song);
-    let url = match suno::link(client, &song.id, spend).await {
-        Ok(Link::Ready(url)) => url,
-        Ok(Link::NeedsCredit(credits)) => {
-            if spend {
+    let of = songs.len();
+    let mut need = Vec::new();
+    let mut credits = 0;
+    let mut done = 0;
+    for (i, (song, name)) in songs.into_iter().enumerate() {
+        let title = crate::suno::title_of(&song);
+        let url = match suno::link(client, &song.id, spend).await {
+            Ok(Link::Ready(url)) => url,
+            Ok(Link::NeedsCredit(left)) if spend => {
                 // Asked to spend, and still refused: say so rather than ask again.
-                return sink.say(
-                    format!("Suno would not let {title} be downloaded. You have {credits} download credits left."),
+                sink.say(
+                    format!("Suno would not let {title} be downloaded. You have {left} download credits left."),
                     Some(Sound::Refused),
                 );
+                continue;
             }
-            return sink.send(UiEvent::NeedsCredit {
-                song,
-                name,
-                credits,
-            });
+            Ok(Link::NeedsCredit(left)) => {
+                credits = left;
+                need.push((song, name));
+                continue;
+            }
+            Err(e) => {
+                let stop = matches!(e, Error::NotSignedIn | Error::SignInExpired);
+                sink.error(e);
+                if stop {
+                    return;
+                }
+                continue;
+            }
+        };
+        sink.send(UiEvent::Note(format!("Downloading {title}.")));
+        let path = match save(&url, folder, &name).await {
+            Ok(p) => p,
+            Err(e) => {
+                // A full disk or a folder gone would stop the rest too.
+                let stop = matches!(e, Error::Disk(_));
+                sink.error(e);
+                if stop {
+                    return;
+                }
+                continue;
+            }
+        };
+        // Downloaded once: playable here from now on, from this file.
+        crate::copies::record(&song.id, &path);
+        sink.send(UiEvent::Saved {
+            id: song.id.clone(),
+        });
+        done += 1;
+        if of > 1 {
+            sink.say(
+                format!("Downloaded {title}, {} of {of}.", i + 1),
+                Some(Sound::Done),
+            );
+            continue;
         }
-        Err(e) => return sink.error(e),
-    };
-    sink.send(UiEvent::Note(format!("Downloading {title}.")));
-    let path = match save(&url, folder, &name).await {
-        Ok(p) => p,
-        Err(e) => return sink.error(e),
-    };
-    // Downloaded once: playable here from now on, from this file.
-    crate::copies::record(&song.id, &path);
-    sink.send(UiEvent::Saved {
-        id: song.id.clone(),
-    });
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    sink.say(
-        format!(
-            "Downloaded {title}, as {name} in {}. From now on it plays from this local copy.",
-            folder.display()
-        ),
-        Some(Sound::Finished),
-    );
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        sink.say(
+            format!(
+                "Downloaded {title}, as {name} in {}. From now on it plays from this local copy.",
+                folder.display()
+            ),
+            Some(Sound::Finished),
+        );
+    }
+    if of > 1 && done > 0 {
+        let n = if done == 1 {
+            "1 song".to_string()
+        } else {
+            format!("{done} songs")
+        };
+        sink.say(
+            format!(
+                "Downloaded {n} to {}. They play from these local copies from now on.",
+                folder.display()
+            ),
+            Some(Sound::Finished),
+        );
+    }
+    if !need.is_empty() {
+        sink.send(UiEvent::NeedsCredit {
+            songs: need,
+            of,
+            credits,
+        });
+    }
 }
 
 /// Saved as `name`, with " (2)" and so on after it if that is taken.
@@ -2049,9 +2184,9 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
     if !first.exists() {
         return first;
     }
-    let stem = name.trim_end_matches(".mp3");
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, "mp3"));
     (2..)
-        .map(|n| folder.join(format!("{stem} ({n}).mp3")))
+        .map(|n| folder.join(format!("{stem} ({n}).{ext}")))
         .find(|p| !p.exists())
         .unwrap_or(first)
 }
@@ -2113,6 +2248,36 @@ async fn sign_out(shared: &Shared, sink: &Sink) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_file_keeps_its_own_ending() {
+        let folder = std::env::temp_dir().join(format!("blis-names-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["Rain.wav", "Rain.mp3"] {
+            std::fs::write(folder.join(name), b"x").unwrap();
+        }
+        let name = |n: &str| free_name(&folder, n).file_name().unwrap().to_owned();
+        assert_eq!(name("Rain.wav"), "Rain (2).wav");
+        assert_eq!(name("Rain.mp3"), "Rain (2).mp3");
+        assert_eq!(name("Rain.mid"), "Rain.mid");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn what_closing_would_cut_short_is_counted() {
+        let like = || Command::Like {
+            id: "a".into(),
+            title: "a".into(),
+            on: true,
+        };
+        let (a, b) = (UnderWay::new(&like()), UnderWay::new(&like()));
+        assert_eq!(under_way(), ["a change to your songs"]);
+        drop(a);
+        assert_eq!(under_way().len(), 1);
+        drop(b);
+        assert!(under_way().is_empty());
+        assert!(UnderWay::new(&Command::Groups).is_none());
+    }
 
     #[test]
     fn file_names_are_safe_for_windows() {

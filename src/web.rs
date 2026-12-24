@@ -57,6 +57,10 @@ use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, s, w};
 /// signed in to suno.com: WPARAM 1 if it is. LPARAM 1 after Suno's own
 /// sign-in, done in this browser, which signs in to suno.com too; LPARAM 2
 /// after `check`.
+/// How loud songs play, in percent: from the settings at the start, then as
+/// last set in the Play window.
+pub static VOLUME: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+
 pub const WM_WEB_SIGNED_IN: u32 = WM_APP + 14;
 
 /// Posted when the user closes the window during Suno's own sign-in, which
@@ -1498,7 +1502,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             doing: Doing::Nothing,
             song: None,
             tell: None,
-            volume: 100,
+            volume: VOLUME.load(std::sync::atomic::Ordering::Relaxed),
             song_id: None,
             owner,
             after: 0,
@@ -2280,6 +2284,7 @@ impl WebPlayer {
         let v = percent.clamp(0, 100) as u32;
         self.song(|s, _| s.volume = v);
         with(|b| b.volume = v);
+        VOLUME.store(v, std::sync::atomic::Ordering::Relaxed);
         self.tell(&format!("a.volume = {};", v as f64 / 100.0));
         v
     }

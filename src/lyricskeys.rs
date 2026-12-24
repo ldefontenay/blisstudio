@@ -16,11 +16,7 @@ use windows::core::PCWSTR;
 // Edit control messages, which the windows crate keeps under Controls.
 const EM_SETSEL: u32 = 0x00B1;
 const EM_REPLACESEL: u32 = 0x00C2;
-const EM_LINEINDEX: u32 = 0x00BB;
-const EM_LINELENGTH: u32 = 0x00C1;
-const EM_LINEFROMCHAR: u32 = 0x00C9;
 const EM_GETSEL: u32 = 0x00B0;
-const EM_GETLINECOUNT: u32 = 0x00BA;
 
 /// The tags offered, as Suno writes them, with each one's menu words.
 const TAGS: [(&str, &str); 9] = [
@@ -77,16 +73,52 @@ unsafe fn text_of(edit: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-/// The caret's line, counted from 0.
-unsafe fn caret_line(edit: HWND) -> usize {
-    SendMessageW(edit, EM_LINEFROMCHAR, Some(WPARAM(usize::MAX)), None)
-        .0
-        .max(0) as usize
+/// Where the caret is, in the box's own characters.
+unsafe fn caret(edit: HWND) -> usize {
+    let mut from = 0u32;
+    SendMessageW(
+        edit,
+        EM_GETSEL,
+        Some(WPARAM(&mut from as *mut u32 as usize)),
+        None,
+    );
+    from as usize
+}
+
+/// The line a caret at `at` is on.
+#[derive(Debug, PartialEq)]
+struct Line {
+    /// Counted from 0.
+    number: usize,
+    start: usize,
+    len: usize,
+    last: bool,
+}
+
+/// The line at `at` in `text`, as typed: a long one the box shows on several
+/// lines is still one, which the box's own messages would not say (log entry
+/// 27, item 19).
+fn line_at(text: &str, at: usize) -> Line {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let at = at.min(units.len());
+    let end = |c: &u16| *c == u16::from(b'\n');
+    let start = units[..at].iter().rposition(end).map_or(0, |i| i + 1);
+    let next = units[at..].iter().position(end).map(|i| at + i);
+    let mut stop = next.unwrap_or(units.len());
+    if next.is_some() && stop > start && units[stop - 1] == u16::from(b'\r') {
+        stop -= 1;
+    }
+    Line {
+        number: units[..at].iter().filter(|c| end(c)).count(),
+        start,
+        len: stop - start,
+        last: next.is_none(),
+    }
 }
 
 unsafe fn say_where(edit: HWND) {
     let text = text_of(edit);
-    let said = whereabouts(&text, caret_line(edit));
+    let said = whereabouts(&text, line_at(&text, caret(edit)).number);
     crate::announce::say(edit, &said);
 }
 
@@ -119,22 +151,10 @@ unsafe fn offer_tags(edit: HWND) {
     // The tag has a line of its own: at the end of a line with words, on a
     // new line after it, with the caret on a fresh line below; anywhere
     // else in such a line, on a line before it; on an empty line, there.
-    let line = caret_line(edit);
-    let start = SendMessageW(edit, EM_LINEINDEX, Some(WPARAM(line)), None)
-        .0
-        .max(0) as usize;
-    let len = SendMessageW(edit, EM_LINELENGTH, Some(WPARAM(start)), None)
-        .0
-        .max(0) as usize;
-    let mut from = 0u32;
-    SendMessageW(
-        edit,
-        EM_GETSEL,
-        Some(WPARAM(&mut from as *mut u32 as usize)),
-        None,
-    );
-    let last = SendMessageW(edit, EM_GETLINECOUNT, None, None).0.max(1) as usize == line + 1;
-    let (at, insert) = placing(tag, len, from as usize - start.min(from as usize), last);
+    let from = caret(edit);
+    let line = line_at(&text_of(edit), from);
+    let start = line.start;
+    let (at, insert) = placing(tag, line.len, from - start, line.last);
     let at = start + at;
     SendMessageW(edit, EM_SETSEL, Some(WPARAM(at)), Some(LPARAM(at as isize)));
     let w = crate::wide(&insert);
@@ -236,6 +256,23 @@ mod tests {
         );
         assert_eq!(placing("[Verse]", 5, 0, false), (0, "[Verse]\r\n".into()));
         assert_eq!(placing("[Verse]", 5, 2, true), (0, "[Verse]\r\n".into()));
+    }
+
+    #[test]
+    fn finds_the_line_as_typed() {
+        let text = "\u{e9}t\u{e9}\r\n[Verse]\r\nA long line";
+        let line = |number, start, len, last| Line {
+            number,
+            start,
+            len,
+            last,
+        };
+        assert_eq!(line_at(text, 0), line(0, 0, 3, false));
+        assert_eq!(line_at(text, 3), line(0, 0, 3, false));
+        assert_eq!(line_at(text, 5), line(1, 5, 7, false));
+        assert_eq!(line_at(text, 25), line(2, 14, 11, true));
+        assert_eq!(line_at("", 0), line(0, 0, 0, true));
+        assert_eq!(line_at("la\r\n", 4), line(1, 4, 0, true));
     }
 
     #[test]
