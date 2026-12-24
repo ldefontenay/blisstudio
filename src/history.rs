@@ -8,9 +8,11 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
@@ -23,9 +25,13 @@ const IDC_H_LIST: i32 = 1390;
 const IDC_H_DELETE: i32 = 1391;
 const IDC_H_CLEAR: i32 = 1392;
 
+/// Copy, in the context menu only.
+const IDM_H_COPY: i32 = 1393;
+
 const MOST: usize = 50;
 /// The Delete key, as WM_VKEYTOITEM gives it.
 const VK_DEL: u16 = 0x2E;
+const VK_C: u16 = b'C' as u16;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Entry {
@@ -121,6 +127,26 @@ fn line(e: &Entry) -> String {
     parts.join(", ")
 }
 
+/// The prompt as text, for the clipboard: the description, or the title,
+/// style and lyrics, each named.
+fn text(r: &Request) -> String {
+    if !r.custom {
+        return r.description.trim().to_string();
+    }
+    let mut parts = Vec::new();
+    for (what, words) in [
+        ("Title: ", &r.title),
+        ("Style: ", &r.style),
+        ("Styles to avoid: ", &r.avoid),
+        ("Lyrics:\n", &r.lyrics),
+    ] {
+        if !words.trim().is_empty() {
+            parts.push(format!("{what}{}", words.trim()));
+        }
+    }
+    parts.join("\n").replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
 struct Shown {
     all: Vec<Entry>,
     pick: Option<Request>,
@@ -166,6 +192,60 @@ unsafe fn fill(hwnd: HWND, all: &[Entry], at: usize) {
     SendMessageW(lb, LB_SETCURSEL, Some(WPARAM(at)), None);
 }
 
+/// The context menu of the prompt chosen: at it, from the keyboard, or
+/// under the mouse, which chooses it first (milestone 18 test).
+unsafe fn context_menu(hwnd: HWND, at: LPARAM) {
+    let lb = list(hwnd);
+    let mut point = POINT {
+        x: (at.0 & 0xFFFF) as i16 as i32,
+        y: ((at.0 >> 16) & 0xFFFF) as i16 as i32,
+    };
+    if (point.x, point.y) == (-1, -1) {
+        let i = SendMessageW(lb, LB_GETCURSEL, None, None).0.max(0) as usize;
+        let mut r = RECT::default();
+        SendMessageW(
+            lb,
+            LB_GETITEMRECT,
+            Some(WPARAM(i)),
+            Some(LPARAM(&mut r as *mut RECT as isize)),
+        );
+        point = POINT {
+            x: r.left + 8,
+            y: r.bottom,
+        };
+        let _ = ClientToScreen(lb, &mut point);
+    } else {
+        let mut p = point;
+        let _ = ScreenToClient(lb, &mut p);
+        let hit = SendMessageW(
+            lb,
+            LB_ITEMFROMPOINT,
+            None,
+            Some(LPARAM(((p.y as isize) << 16) | (p.x as isize & 0xFFFF))),
+        )
+        .0;
+        if (hit >> 16) & 0xFFFF == 0 {
+            SendMessageW(
+                lb,
+                LB_SETCURSEL,
+                Some(WPARAM((hit & 0xFFFF) as usize)),
+                None,
+            );
+        }
+    }
+    let Ok(menu) = CreatePopupMenu() else { return };
+    for (id, words) in [
+        (IDOK.0, "&Use this prompt\tEnter"),
+        (IDM_H_COPY, "&Copy to clipboard\tCtrl+C"),
+        (IDC_H_DELETE, "&Delete\tDelete"),
+    ] {
+        let w = wide(words);
+        let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(w.as_ptr()));
+    }
+    let _ = TrackPopupMenu(menu, TPM_LEFTALIGN, point.x, point.y, None, hwnd, None);
+    let _ = DestroyMenu(menu);
+}
+
 /// Takes the chosen one out of the history.
 unsafe fn delete(hwnd: HWND, shown: &mut Shown) {
     let at = SendMessageW(list(hwnd), LB_GETCURSEL, None, None).0;
@@ -193,14 +273,20 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             focus(hwnd, IDC_H_LIST);
             0
         }
+        WM_CONTEXTMENU if HWND(wparam.0 as _) == list(hwnd) => {
+            context_menu(hwnd, lparam);
+            1
+        }
         WM_VKEYTOITEM => {
-            if (wparam.0 & 0xFFFF) as u16 == VK_DEL {
-                let _ = PostMessageW(
-                    Some(hwnd),
-                    WM_COMMAND,
-                    WPARAM(IDC_H_DELETE as usize),
-                    LPARAM(0),
-                );
+            let key = (wparam.0 & 0xFFFF) as u16;
+            let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
+            let does = match key {
+                VK_DEL if !ctrl => Some(IDC_H_DELETE),
+                VK_C if ctrl => Some(IDM_H_COPY),
+                _ => None,
+            };
+            if let Some(id) = does {
+                let _ = PostMessageW(Some(hwnd), WM_COMMAND, WPARAM(id as usize), LPARAM(0));
                 return -2;
             }
             // -1: the list does what it always does with the key.
@@ -216,6 +302,23 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             }
             if id == IDC_H_DELETE {
                 delete(hwnd, shown);
+                return 1;
+            }
+            if id == IDM_H_COPY {
+                let at = SendMessageW(list(hwnd), LB_GETCURSEL, None, None).0;
+                if let Some(e) = usize::try_from(at).ok().and_then(|i| shown.all.get(i)) {
+                    let words = text(&e.request);
+                    crate::announce::say(
+                        hwnd,
+                        if words.is_empty() {
+                            "This prompt has no words to copy: only settings."
+                        } else if crate::ui::copy(hwnd, &words) {
+                            "Copied."
+                        } else {
+                            "Windows would not let BlisStudio use the clipboard. Try again."
+                        },
+                    );
+                }
                 return 1;
             }
             if id == IDC_H_CLEAR {
@@ -299,6 +402,10 @@ mod tests {
             title: "Low tide".into(),
             ..r
         };
+        assert_eq!(
+            text(&r),
+            "Title: Low tide\r\nStyle: folk, warm\r\nLyrics:\r\n[Verse]\r\nThe tide is out\r\nand so am I"
+        );
         assert_eq!(
             line(&e(r)),
             "Low tide, folk, warm, Custom, 24 December 2026"

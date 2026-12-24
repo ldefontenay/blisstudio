@@ -1,0 +1,13 @@
+BlisStudio 1.1 is out: make music with Suno on Windows, from the keyboard, built for screen readers first.
+
+New:
+🎵 Hear two takes, like one and bin the other, without leaving the player
+📜 Prompt history: your last 50 ideas, one key away
+🔔 Nothing interrupts your typing when a song is ready
+💡 See the likely cost before you create
+📖 A new guide: ten tutorials, from first song to your own voice
+
+Free and open source:
+https://github.com/ldefontenay/blisstudio/releases/latest
+
+#Accessibility #Blind #ScreenReader #Suno

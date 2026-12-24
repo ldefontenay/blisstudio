@@ -17,24 +17,24 @@ SECTION 1: THE PROMPT HISTORY
 1. Press Ctrl+N, then Alt+P. Expected: "The prompt history is empty", as
    nothing has been sent yet from this version.
 
-ANSWER:
+ANSWER: Ok
 
 2. Describe a song and create it. Then press Ctrl+N again, and Alt+P.
    Expected: a list with your prompt in it.
 
-ANSWER:
+ANSWER: Ok
 
 3. Press Enter on it. Expected: the prompt is back in New song, and you
    are in the box with its words. Press Escape: nothing is sent.
 
-ANSWER:
+ANSWER: Ok
 
 4. Is there anything you miss in the list, or that you would rather not
    hear in each line?
 
-ANSWER:
+ANSWER: No. Make pressing the delete key also delete the currently selected prompt. Context menu for each prompt offers to delete and copy to clipboard.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 2: STREAMING AND OPTIONS
@@ -44,14 +44,14 @@ SECTION 2: STREAMING AND OPTIONS
    not downloaded. Expected: it plays after a few seconds, and nothing
    says that it failed.
 
-ANSWER:
+ANSWER: Ok.
 
 6. Look at the Options menu and at All options. Is the wording right
    now?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No
 
 
 SECTION 3: THE GUIDE
@@ -59,16 +59,16 @@ SECTION 3: THE GUIDE
 7. Press F1, and read "Find your own way of working". Does it say what
    you had in mind?
 
-ANSWER:
+ANSWER: Yes
 
 8. Read tutorials 6 to 10. If one tempts you, follow it with a real
    song. Does each step match what you find?
 
-ANSWER:
+ANSWER: Not tested, but they make sense from memory.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 ANYTHING ELSE you would like to say:
 
-ANSWER:
+ANSWER: No.

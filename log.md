@@ -26,17 +26,20 @@ a prompt back, and deleting one, in the running app with made-up prompts. **I ha
 tutorials 6 to 10 step by step with real songs,** as they cost credits: they are written from the windows
 themselves and from what your earlier tests showed.
 
+**After the test:** the prompt history has a context menu to use, copy or delete a prompt, and Ctrl+C copies. The Delete key
+already deleted one; I checked it with a real key message. The Mastodon post is in `docs\mastodon-1.1.0.txt`.
+
 ### Questions
 
 Q1. If the short test goes well, shall I merge this into `main`, push it to GitHub, and publish version 1.1.0?
 The release notes are in `docs\release-notes-1.1.0.md`.
 
-ANSWER:
+ANSWER: Yes. Also write a mastodon post explaining the changes from the previous release in a way that will be attractive to users.
 
 Q2. After that comes 1.2: songs that go on playing while you do other things. Is that still what you would
 like next?
 
-ANSWER:
+ANSWER: Yes for now.
 
 ## Entry 30 — Round 2 is built, with the first half of the new guide (2026-12-24)
 

@@ -2,7 +2,7 @@ This version makes BlisStudio calmer and quicker to use, and brings a new guide.
 
 ## New
 
-- **Prompt history.** In New song, Alt+P lists the last 50 prompts you sent. Enter puts one back, to change or send again.
+- **Prompt history.** In New song, Alt+P lists the last 50 prompts you sent. Enter puts one back, to change or send again; the context menu also copies or deletes one.
 - **Choose between two takes in the Play window.** Ctrl+L likes the song playing. Delete marks it for the trash, where it goes when you close the window; Delete again keeps it.
 - **What is going on**, Ctrl+G: what is being made, uploaded, downloaded or changed, and for how long.
 - **What a song costs.** New song, Cover and the others say what the songs will probably cost before you create them.
