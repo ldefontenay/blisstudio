@@ -91,6 +91,9 @@ const READY_PAGE: &str = "https://suno.com/explore";
 /// How long a song's page may take to show its Play button.
 const START_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long the page's player has to get over an error.
+const TROUBLE_LIMIT: Duration = Duration::from_secs(8);
+
 /// Run in every page before the page's own scripts. It watches the site's
 /// player and tells BlisStudio where it is, and offers the few things
 /// BlisStudio asks of the page.
@@ -120,7 +123,7 @@ const WATCH: &str = r#"
   // does: held, it is stopped as soon as it sounds (milestone 4c test: a
   // song played on, out of reach, while the Play window still waited).
   document.addEventListener('playing', e => { if (hold && ours(e)) { try { e.target.pause(); } catch (x) {} } }, true);
-  document.addEventListener('error', e => { if (ours(e)) post({ kind: 'error' }); }, true);
+  document.addEventListener('error', e => { if (ours(e)) post({ kind: 'error', step: 'player error ' + ((e.target.error || {}).code || '') }); }, true);
   // What suno.com's own trash page is sent as it loads, 20 songs at a
   // time with the total: read as it comes, so the whole trash is known
   // without waiting for its rows to show (log entry 12, Q1). Nothing is
@@ -242,7 +245,9 @@ const WATCH: &str = r#"
     release: () => { hold = false; },
     // The Play window has moved on or closed: nothing may sound until
     // BlisStudio asks again.
-    stop: () => { hold = true; const a = document.getElementById('active-audio-play'); if (a) a.pause(); },
+    // Any start still waiting to press Play gives up too, or the song would
+    // play after the Play window said it could not (milestone 17 test).
+    stop: () => { asked++; hold = true; const a = document.getElementById('active-audio-play'); if (a) a.pause(); },
     // Makes a change Suno lets apps make only on its own pages: renames,
     // deletes or publishes a playlist, renames or deletes a workspace, as a
     // person would with the page's own menus. Says 'done', with a reason
@@ -980,6 +985,10 @@ struct Song {
     playing: bool,
     /// When `at` was said, so that time moves on between reports.
     stamp: Instant,
+    /// The page's player said it had an error, when, and where it was. It
+    /// often gets over it by itself, or once Play is pressed again: only
+    /// if it does not is the song said to have failed.
+    trouble: Option<(Instant, f64)>,
     started: bool,
     ended: bool,
     failed: Option<String>,
@@ -1594,6 +1603,9 @@ fn navigated(ok: bool) {
             } else {
                 b.doing = Doing::Nothing;
                 tell(b, false);
+                if b.song.is_some() {
+                    begin(b, true);
+                }
             }
         }
         // Signed in, the site moves on from its sign-in page by itself: the
@@ -1879,14 +1891,18 @@ fn heard(text: &str) {
             if b.doing == Doing::Checking {
                 b.doing = Doing::Nothing;
                 tell(b, yes);
+                // A song asked for meanwhile has waited for this.
+                if b.song.is_some() {
+                    begin(b, false);
+                }
             }
             return;
         }
-        if b.doing != Doing::Playing && !matches!(kind, "state" | "ended") {
+        if b.doing != Doing::Playing && !matches!(kind, "state" | "ended" | "error") {
             return;
         }
         // The page is still a change's, not the song's that waits for it.
-        if b.doing == Doing::Acting {
+        if matches!(b.doing, Doing::Acting | Doing::Checking) {
             return;
         }
         let view = b.view.clone();
@@ -1904,8 +1920,13 @@ fn heard(text: &str) {
                 s.failed = Some("suno.com showed no Play button for this song. Suno may have changed its site. Song, Open on suno.com, plays it in your own browser.".into());
                 b.doing = Doing::Nothing;
             }
-            "error" => {
-                s.failed = Some("suno.com could not play this song.".into());
+            // Before it has started, Play is being pressed until it does.
+            "error" if s.started && s.trouble.is_none() => {
+                s.trouble = Some((Instant::now(), s.at));
+                b.doing = Doing::Playing;
+                if let Some(id) = &b.song_id {
+                    run(&view, &format!("window.__blisstudio.start('{id}')"));
+                }
             }
             "state" | "ended" if s.started => {
                 let at = m["at"].as_f64().unwrap_or(0.0);
@@ -1919,6 +1940,9 @@ fn heard(text: &str) {
                     s.want_playing = false;
                     // Its "ended" may not have come: held all the same.
                     run(&view, "window.__blisstudio && window.__blisstudio.stop();");
+                }
+                if playing && s.trouble.is_some_and(|(_, was)| (at - was).abs() > 0.3) {
+                    s.trouble = None;
                 }
                 s.at = at;
                 if secs > 0.0 {
@@ -2214,6 +2238,7 @@ impl WebPlayer {
                 secs: 0.0,
                 playing: false,
                 stamp: now,
+                trouble: None,
                 started: false,
                 ended: false,
                 failed: None,
@@ -2225,7 +2250,7 @@ impl WebPlayer {
                 applied: false,
             });
             b.song_id = Some(id.to_string());
-            if b.doing != Doing::Acting {
+            if !matches!(b.doing, Doing::Acting | Doing::Checking) {
                 begin(b, stopped);
             }
             Ok(())
@@ -2321,6 +2346,10 @@ impl WebPlayer {
                     "suno.com took too long to start this song. Check your internet connection, then try again."
                         .into(),
                 );
+            }
+            if s.failed.is_none() && s.trouble.is_some_and(|(t, _)| t.elapsed() > TROUBLE_LIMIT) {
+                s.trouble = None;
+                s.failed = Some("suno.com could not play this song.".into());
             }
             s.failed.take()
         })
