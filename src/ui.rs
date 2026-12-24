@@ -211,8 +211,13 @@ struct App {
     songs: Vec<Song>,
     /// What the list shows now, one line per song.
     shown: Vec<String>,
+    /// The songs those lines are for, by ID.
+    shown_ids: Vec<String>,
     /// The song to choose again when the list is filled afresh.
     keep: Option<String>,
+    /// The songs chosen before the list was fetched again, when there were
+    /// several: chosen again as they come.
+    keep_all: HashSet<String>,
     /// The songs downloaded once, which play in BlisStudio; None until known.
     downloaded: Option<HashSet<String>>,
     playlists: Vec<Group>,
@@ -247,6 +252,8 @@ struct App {
     /// The Show tree's lines as last filled, so it is filled again only
     /// when something in it has changed.
     tree_lines: Vec<String>,
+    /// The list the tree was last put on.
+    tree_view: Option<View>,
     /// The last words found, offered again by Ctrl+F.
     last_find: String,
     me: Option<Me>,
@@ -297,7 +304,9 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         list: 0,
         songs: Vec::new(),
         shown: Vec::new(),
+        shown_ids: Vec::new(),
         keep: None,
+        keep_all: HashSet::new(),
         downloaded: None,
         playlists: Vec::new(),
         workspaces: Vec::new(),
@@ -321,6 +330,7 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         web_more: std::collections::HashMap::new(),
         more_from: None,
         tree_lines: Vec::new(),
+        tree_view: None,
         last_find: String::new(),
         me: None,
         usage: None,
@@ -846,6 +856,7 @@ fn forget_account(app: &mut App) {
     app.more_from = None;
     app.back.clear();
     app.keep = None;
+    app.keep_all.clear();
     app.play_new.clear();
     app.write_next = false;
     app.last_find.clear();
@@ -1237,6 +1248,12 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             }
             if first {
                 app.keep = chosen(hwnd, app).map(|s| s.id.clone()).or(app.keep.take());
+                let all = chosen_all(hwnd, app);
+                app.keep_all = if all.len() > 1 {
+                    all.into_iter().map(|i| app.songs[i].id.clone()).collect()
+                } else {
+                    HashSet::new()
+                };
                 app.songs = songs;
             } else {
                 app.songs.extend(songs);
@@ -1254,6 +1271,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
                 return;
             }
             app.fetching = false;
+            app.keep_all.clear();
             if failed {
                 return;
             }
@@ -1682,8 +1700,26 @@ fn fill_show(hwnd: HWND, app: &mut App) {
         .iter()
         .map(|l| format!("{}{}", l.depth, l.words))
         .collect();
-    let at = offered.iter().position(|v| *v == app.view).unwrap_or(0);
     let tv = tree(hwnd);
+    let shown = offered.iter().position(|v| *v == app.view).unwrap_or(0);
+    // Someone looking through the tree stays where they are when it is
+    // brought up to date; it goes to the list shown when that has changed,
+    // or when they are elsewhere (log entry 27, item 10).
+    let changed = app.tree_view.as_ref() != Some(&app.view);
+    let here = (!changed && unsafe { GetFocus() } == tv).then(|| selected_item(tv));
+    let on = here
+        .and_then(|h| item_view(tv, h))
+        .and_then(|i| app.offered.get(i));
+    let on_branch = here
+        .filter(|&h| h.0 != 0 && item_view(tv, h).is_none())
+        .map(|h| branch_name(&item_words(tv, h)).to_string());
+    let at = on
+        .and_then(|v| offered.iter().position(|o| same_place(o, v)))
+        .unwrap_or(shown);
+    let is_wanted = |l: &TreeLine| match &on_branch {
+        Some(b) => l.view.is_none() && branch_name(&l.words) == b,
+        None => l.view == Some(at),
+    };
     let mut chosen = None;
     unsafe {
         if words != app.tree_lines {
@@ -1700,7 +1736,7 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                     .0 & TVIS_EXPANDED.0 as isize
                         != 0
                 })
-                .map(|(_, w)| w)
+                .map(|(_, w)| branch_name(&w).to_string())
                 .collect();
             SendMessageW(tv, TVM_DELETEITEM, None, Some(LPARAM(TVI_ROOT.0)));
             // The last item at each depth: the parent of the next one down.
@@ -1732,12 +1768,12 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                 if d < parents.len() {
                     parents[d] = h;
                 }
-                if l.view == Some(at) {
+                if is_wanted(l) {
                     chosen = Some((h, parents[..d].to_vec()));
                 }
             }
             for (h, w) in tree_items(tv) {
-                if open.contains(&w) {
+                if open.iter().any(|o| o == branch_name(&w)) {
                     SendMessageW(
                         tv,
                         TVM_EXPAND,
@@ -1761,7 +1797,7 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                 );
             }
             app.tree_lines = words;
-        } else {
+        } else if here.is_none() {
             chosen = tree_items(tv)
                 .into_iter()
                 .find(|&(h, _)| item_view(tv, h) == Some(at))
@@ -1776,7 +1812,7 @@ fn fill_show(hwnd: HWND, app: &mut App) {
                     Some(LPARAM(parent.0)),
                 );
             }
-            if item_view(tv, selected_item(tv)) != Some(at) {
+            if selected_item(tv) != h {
                 SendMessageW(
                     tv,
                     TVM_SELECTITEM,
@@ -1787,7 +1823,24 @@ fn fill_show(hwnd: HWND, app: &mut App) {
         }
     }
     app.offered = offered;
+    app.tree_view = Some(app.view.clone());
     set_text(hwnd, IDC_LIST_LABEL, &list_label(&app.view));
+}
+
+/// A tree line's name without the count after it, such as "Playlists" for
+/// "Playlists, 5": the count changes, and it is still the same line.
+fn branch_name(words: &str) -> &str {
+    words.rsplit_once(", ").map_or(words, |(name, _)| name)
+}
+
+/// The same line of the tree, even if what it is called has changed.
+fn same_place(a: &View, b: &View) -> bool {
+    match (a, b) {
+        (View::Playlist(a, _), View::Playlist(b, _)) => a == b,
+        (View::Workspace(a, _), View::Workspace(b, _)) => a == b,
+        (View::Web(a, _), View::Web(b, _)) => a == b,
+        _ => a == b,
+    }
 }
 
 /// Every item in the tree, with its words, top to bottom, branches open
@@ -1984,6 +2037,7 @@ fn show_view(hwnd: HWND, app: &mut App, view: View, asked: bool) {
     app.fetching = true;
     if changed {
         app.keep = None;
+        app.keep_all.clear();
         app.songs.clear();
         fill_list(hwnd, app, true);
         fill_show(hwnd, app);
@@ -2081,54 +2135,147 @@ impl LowerFirst for String {
 }
 
 /// Fill the list from `app.songs`. Afresh: everything again, choosing the
-/// song chosen before; otherwise songs not yet shown are added, and any whose
-/// words have changed are replaced where they are, so focus stays put.
+/// songs chosen before. Otherwise what is new is added where it belongs and
+/// what has changed is replaced where it is, so focus stays on its song and
+/// the songs chosen stay chosen (log entry 27, items 9 and 14).
 fn fill_list(hwnd: HWND, app: &mut App, afresh: bool) {
     let lb = list(hwnd);
     let empty = HashSet::new();
     let texts = suno::list_texts(&app.songs, app.downloaded.as_ref().unwrap_or(&empty));
+    let ids: Vec<String> = app.songs.iter().map(|s| s.id.clone()).collect();
     unsafe {
-        if afresh {
-            SendMessageW(lb, LB_RESETCONTENT, None, None);
-            app.shown.clear();
+        // How many new songs are above those shown.
+        let above = (!afresh)
+            .then(|| added_above(&app.shown_ids, &ids))
+            .flatten();
+        let Some(above) = above else {
+            return refill(hwnd, app, texts, ids, afresh);
+        };
+        if above > 0 {
+            let caret = chosen_index(hwnd);
+            for (i, text) in texts.iter().enumerate().take(above) {
+                insert_row(lb, Some(i), text);
+            }
+            app.shown.splice(0..0, texts[..above].iter().cloned());
+            match caret {
+                Some(at) => put_caret(lb, at + above),
+                None => select_only(lb, 0),
+            }
         }
-        let shown = app.shown.len().min(texts.len());
-        let chosen_now = SendMessageW(lb, LB_GETCARETINDEX, None, None).0;
+        let shown = app.shown.len();
         for (i, text) in texts.iter().enumerate().take(shown) {
             if app.shown[i] != *text {
-                let t = wide(text);
+                let caret = chosen_index(hwnd);
+                let on = SendMessageW(lb, LB_GETSEL, Some(WPARAM(i)), None).0 > 0;
                 SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(i)), None);
-                SendMessageW(
-                    lb,
-                    LB_INSERTSTRING,
-                    Some(WPARAM(i)),
-                    Some(LPARAM(t.as_ptr() as isize)),
-                );
-                if chosen_now == i as isize {
-                    select_only(lb, i);
+                insert_row(lb, Some(i), text);
+                if on {
+                    SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(i as isize)));
+                }
+                if let Some(at) = caret {
+                    put_caret(lb, at);
                 }
             }
         }
-        for text in texts.iter().skip(shown) {
-            let t = wide(text);
-            SendMessageW(lb, LB_ADDSTRING, None, Some(LPARAM(t.as_ptr() as isize)));
+        let caret = chosen_index(hwnd);
+        let mut found = None;
+        for (id, text) in ids.iter().zip(&texts).skip(shown) {
+            insert_row(lb, None, text);
+            let at = SendMessageW(lb, LB_GETCOUNT, None, None).0 - 1;
+            // Songs chosen before the refresh that are on a later page.
+            if app.keep_all.contains(id) {
+                SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(at)));
+            }
+            if app.keep.as_ref() == Some(id) {
+                found = Some(at as usize);
+            }
+        }
+        // Last, as choosing a row moves the focus to it.
+        if let Some(at) = found {
+            if app.keep_all.is_empty() {
+                select_only(lb, at);
+            } else {
+                put_caret(lb, at);
+            }
+            app.keep = None;
+        } else if let Some(at) = caret {
+            put_caret(lb, at);
+        }
+        if shown == 0 && !ids.is_empty() && caret.is_none() && chosen_index(hwnd).is_none() {
+            select_only(lb, 0);
         }
         app.shown = texts;
-        if afresh && !app.songs.is_empty() {
-            let at = app
-                .keep
-                .as_ref()
-                .and_then(|id| app.songs.iter().position(|s| &s.id == id))
+        app.shown_ids = ids;
+    }
+}
+
+/// The whole list again, with the songs chosen before still chosen.
+fn refill(hwnd: HWND, app: &mut App, texts: Vec<String>, ids: Vec<String>, afresh: bool) {
+    let lb = list(hwnd);
+    // Not a list fetched again: what is chosen now is what to keep.
+    let (all, caret) = if afresh {
+        (app.keep_all.clone(), app.keep.clone())
+    } else {
+        let name = |i: usize| app.shown_ids.get(i).cloned();
+        (
+            selected_rows(lb).into_iter().filter_map(name).collect(),
+            chosen_index(hwnd).and_then(name),
+        )
+    };
+    unsafe {
+        SendMessageW(lb, LB_RESETCONTENT, None, None);
+        for text in &texts {
+            insert_row(lb, None, text);
+        }
+        if !ids.is_empty() {
+            let at = caret
+                .and_then(|c| ids.iter().position(|id| *id == c))
                 .unwrap_or(0);
             select_only(lb, at);
-        } else if !afresh
-            && let Some(id) = &app.keep
-            && let Some(at) = app.songs.iter().position(|s| &s.id == id)
-            && at >= shown
-        {
-            // The song chosen before the refresh is on a later page.
-            select_only(lb, at);
-            app.keep = None;
+            for (i, _) in ids.iter().enumerate().filter(|(_, id)| all.contains(*id)) {
+                SendMessageW(lb, LB_SETSEL, Some(WPARAM(1)), Some(LPARAM(i as isize)));
+            }
+            // Several chosen, and the one with the focus not among them.
+            if all.len() > 1 && !all.contains(&ids[at]) {
+                SendMessageW(lb, LB_SETSEL, Some(WPARAM(0)), Some(LPARAM(at as isize)));
+            }
+            put_caret(lb, at);
+        }
+    }
+    app.shown = texts;
+    app.shown_ids = ids;
+}
+
+/// How many of `now` come before all of `before`, which are otherwise still
+/// there in the same order, with any more after them. None if not so.
+fn added_above(before: &[String], now: &[String]) -> Option<usize> {
+    let Some(first) = before.first() else {
+        return Some(0);
+    };
+    let at = now.iter().position(|id| id == first)?;
+    now[at..].starts_with(before).then_some(at)
+}
+
+/// A line in the list box, before row `at`, or last.
+unsafe fn insert_row(lb: HWND, at: Option<usize>, text: &str) {
+    let t = wide(text);
+    let at = at.unwrap_or(usize::MAX);
+    unsafe {
+        SendMessageW(
+            lb,
+            LB_INSERTSTRING,
+            Some(WPARAM(at)),
+            Some(LPARAM(t.as_ptr() as isize)),
+        );
+    }
+}
+
+/// The focus on row `at`, whatever is chosen: nothing is sent if it is
+/// there already, so nothing is read out again.
+unsafe fn put_caret(lb: HWND, at: usize) {
+    unsafe {
+        if SendMessageW(lb, LB_GETCARETINDEX, None, None).0 != at as isize {
+            SendMessageW(lb, LB_SETCARETINDEX, Some(WPARAM(at)), Some(LPARAM(0)));
         }
     }
 }
@@ -2150,27 +2297,31 @@ fn chosen_index(hwnd: HWND) -> Option<usize> {
     }
 }
 
+/// The rows chosen in the list box, in order.
+fn selected_rows(lb: HWND) -> Vec<usize> {
+    let n = unsafe { SendMessageW(lb, LB_GETSELCOUNT, None, None).0 };
+    if n <= 0 {
+        return Vec::new();
+    }
+    let mut items = vec![0i32; n as usize];
+    unsafe {
+        SendMessageW(
+            lb,
+            LB_GETSELITEMS,
+            Some(WPARAM(n as usize)),
+            Some(LPARAM(items.as_mut_ptr() as isize)),
+        );
+    }
+    items
+        .into_iter()
+        .filter_map(|i| usize::try_from(i).ok())
+        .collect()
+}
+
 /// Every song chosen in the list, in order; the focused one if none is.
 fn chosen_all(hwnd: HWND, app: &App) -> Vec<usize> {
-    let lb = list(hwnd);
-    let n = unsafe { SendMessageW(lb, LB_GETSELCOUNT, None, None).0 };
-    let mut out = Vec::new();
-    if n > 0 {
-        let mut items = vec![0i32; n as usize];
-        unsafe {
-            SendMessageW(
-                lb,
-                LB_GETSELITEMS,
-                Some(WPARAM(n as usize)),
-                Some(LPARAM(items.as_mut_ptr() as isize)),
-            );
-        }
-        out = items
-            .into_iter()
-            .filter_map(|i| usize::try_from(i).ok())
-            .filter(|&i| i < app.songs.len())
-            .collect();
-    }
+    let mut out = selected_rows(list(hwnd));
+    out.retain(|&i| i < app.songs.len());
     if out.is_empty()
         && let Some(i) = chosen_index(hwnd).filter(|&i| i < app.songs.len())
     {
@@ -4072,22 +4223,32 @@ fn trash_arrived(hwnd: HWND, app: &mut App, found: &serde_json::Value, partial: 
     );
 }
 
-/// A song or playlist has left the list: its line goes, and the next is
-/// chosen.
+/// A song or playlist has left the list: its line goes. Focus stays on the
+/// song it is on, wherever that now is, or goes to the next if it was this
+/// one; the other songs chosen stay chosen.
 fn remove_row(hwnd: HWND, app: &mut App, id: &str) {
-    if let Some(at) = app.songs.iter().position(|s| s.id == id) {
-        app.songs.remove(at);
-        let lb = self::list(hwnd);
-        unsafe {
-            SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(at)), None);
-            if at < app.shown.len() {
-                app.shown.remove(at);
-            }
-            if !app.songs.is_empty() {
-                let next = at.min(app.songs.len() - 1);
-                select_only(lb, next);
-            }
-        }
+    let Some(at) = app.songs.iter().position(|s| s.id == id) else {
+        return;
+    };
+    app.songs.remove(at);
+    if app.shown_ids.get(at).map(String::as_str) != Some(id) {
+        return fill_list(hwnd, app, false);
+    }
+    app.shown.remove(at);
+    app.shown_ids.remove(at);
+    let lb = list(hwnd);
+    let caret = chosen_index(hwnd).unwrap_or(0);
+    unsafe {
+        SendMessageW(lb, LB_DELETESTRING, Some(WPARAM(at)), None);
+    }
+    if app.songs.is_empty() {
+        return;
+    }
+    let to = if at < caret { caret - 1 } else { caret }.min(app.songs.len() - 1);
+    if selected_rows(lb).is_empty() {
+        select_only(lb, to);
+    } else {
+        unsafe { put_caret(lb, to) };
     }
 }
 
@@ -5780,11 +5941,7 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str, told: bool) 
         }
     }
     if changed {
-        let at = chosen_index(hwnd);
         fill_list(hwnd, app, false);
-        if let Some(at) = at {
-            select_only(list(hwnd), at);
-        }
     }
     let can_play = playable(app, &ready[0]);
     let how = if listen::is_open() {
@@ -5808,12 +5965,8 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str, told: bool) 
             .cloned()
             .collect();
         if !fresh.is_empty() {
-            let at = chosen_index(hwnd);
-            let n = fresh.len();
             app.songs.splice(0..0, fresh);
             fill_list(hwnd, app, false);
-            let lb = self::list(hwnd);
-            select_only(lb, at.map_or(0, |i| i + n));
         }
     }
     send(app, Command::Groups);
@@ -6842,6 +6995,26 @@ mod tests {
         assert!(same_list(&web("/search?q=a#songs"), &web("/search?q=a")));
         assert!(!same_list(&web("/search?q=a"), &web("/search?q=b")));
         assert!(!same_list(&View::Mine, &View::Liked));
+    }
+
+    #[test]
+    fn new_songs_go_above_those_shown() {
+        let ids = |s: &str| s.chars().map(String::from).collect::<Vec<_>>();
+        assert_eq!(added_above(&ids("abc"), &ids("xyabc")), Some(2));
+        assert_eq!(added_above(&ids("abc"), &ids("abcd")), Some(0));
+        assert_eq!(added_above(&ids(""), &ids("ab")), Some(0));
+        // One gone, or in another order: the list is filled again.
+        assert_eq!(added_above(&ids("abc"), &ids("ac")), None);
+        assert_eq!(added_above(&ids("abc"), &ids("")), None);
+    }
+
+    #[test]
+    fn a_branch_keeps_its_name_when_its_count_changes() {
+        assert_eq!(
+            branch_name("Playlists, 5"),
+            branch_name("Playlists, none yet")
+        );
+        assert_eq!(branch_name("Discover"), "Discover");
     }
 
     #[test]
