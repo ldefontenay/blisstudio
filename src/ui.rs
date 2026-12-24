@@ -171,6 +171,12 @@ const WM_WARM: u32 = WM_APP + 15;
 /// Posted when new songs are ready and Play new songs when ready is on, so
 /// the Play window opens outside the handling of events.
 const WM_PLAY_NEW: u32 = WM_APP + 17;
+/// Posted by play_songs: the Play window opens with nothing else going on,
+/// so that what arrives while it plays can change the lists.
+const WM_PLAY_SONGS: u32 = WM_APP + 19;
+/// Looks again at what waits for a window to close, this often.
+const WAITING_TIMER: usize = 45;
+const WAITING_MS: u32 = 400;
 
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
@@ -492,13 +498,29 @@ unsafe extern "system" fn dialog_proc(
                 1
             }
             WM_PLAY_NEW => {
-                if let Some(app) = app(hwnd) {
-                    let songs = std::mem::take(&mut app.play_new);
-                    if !songs.is_empty() && !listen::is_open() {
-                        play_songs(hwnd, app, songs, 0, false);
-                    }
-                }
+                arrived(hwnd, Waiting::PlayNew);
                 1
+            }
+            WM_PLAY_SONGS => {
+                play_window(hwnd);
+                1
+            }
+            // A menu is open: what arrives waits, as for a window.
+            WM_ENTERMENULOOP | WM_EXITMENULOOP => {
+                IN_MENU.with(|m| m.set(message == WM_ENTERMENULOOP));
+                0
+            }
+            WM_TIMER if wparam.0 == WAITING_TIMER => {
+                // Seen free twice running: what was said as the window
+                // closed is heard before anything opens.
+                if front(hwnd) == Front::Busy {
+                    SEEN_FREE.with(|f| f.set(false));
+                } else if SEEN_FREE.with(|f| f.replace(true)) {
+                    let _ = KillTimer(Some(hwnd), WAITING_TIMER);
+                    SEEN_FREE.with(|f| f.set(false));
+                    catch_up(hwnd);
+                }
+                0
             }
             WM_TIMER if wparam.0 == PROBE_TIMER => {
                 let _ = KillTimer(Some(hwnd), PROBE_TIMER);
@@ -508,52 +530,47 @@ unsafe extern "system" fn dialog_proc(
                 0
             }
             crate::web::WM_WEB_SIGNED_IN => {
-                if let Some(app) = app(hwnd) {
-                    if lparam.0 == 1 {
-                        signed_in_both(hwnd, app, wparam.0 == 1);
-                    } else {
-                        streaming_checked(hwnd, app, wparam.0 == 1);
-                    }
-                    next_task(hwnd, app);
-                }
+                arrived(
+                    hwnd,
+                    Waiting::WebSignedIn {
+                        both: lparam.0 == 1,
+                        yes: wparam.0 == 1,
+                    },
+                );
                 1
             }
             crate::web::WM_WEB_DONE => {
-                if let Some(app) = app(hwnd) {
-                    acted(hwnd, app, wparam.0 == 1);
-                }
+                arrived(hwnd, Waiting::WebDone(wparam.0 == 1));
                 1
             }
             crate::web::WM_WEB_CLOSED => {
-                if let Some(app) = app(hwnd) {
-                    let _ = SetForegroundWindow(hwnd);
-                    focus(hwnd, IDC_LIST);
-                    if let Some(c) = app.signing_in.take() {
-                        c.cancel();
-                    }
-                    next_task(hwnd, app);
-                }
+                arrived(hwnd, Waiting::WebClosed);
                 1
             }
             WM_APP_EVENTS => {
-                let Some(app) = app(hwnd) else { return 1 };
+                let Some(events) = app(hwnd).map(|a| a.events.clone()) else {
+                    return 1;
+                };
                 loop {
-                    let next = app.events.lock().ok().and_then(|mut q| q.pop_front());
+                    let next = events.lock().ok().and_then(|mut q| q.pop_front());
                     let Some(event) = next else { break };
-                    event_arrived(hwnd, app, event);
+                    arrived(hwnd, Waiting::Event(Box::new(event)));
                 }
                 1
             }
             WM_TIMER if wparam.0 == CHOSEN_TIMER => {
                 let _ = KillTimer(Some(hwnd), CHOSEN_TIMER);
-                if let Some(app) = app(hwnd) {
+                if front(hwnd) == Front::Free
+                    && let Some(app) = app(hwnd)
+                {
                     say(hwnd, &chosen_words(hwnd, app));
                 }
                 0
             }
             WM_TIMER if wparam.0 == PREFETCH_TIMER => {
                 let _ = KillTimer(Some(hwnd), PREFETCH_TIMER);
-                if let Some(app) = app(hwnd)
+                if front(hwnd) == Front::Free
+                    && let Some(app) = app(hwnd)
                     && app.signed_in
                     && let Some(song) = chosen(hwnd, app).filter(|s| playable(app, s))
                 {
@@ -643,14 +660,7 @@ unsafe extern "system" fn dialog_proc(
                 1
             }
             WM_ACTIVATEAPP if wparam.0 != 0 => {
-                // Back from suno.com's voice page: a new voice may be ready.
-                if let Some(app) = app(hwnd)
-                    && app.voices_stale
-                    && app.signed_in
-                {
-                    app.voices_stale = false;
-                    send(app, Command::Voices);
-                }
+                arrived(hwnd, Waiting::Activated);
                 0
             }
             WM_CLOSE => {
@@ -699,6 +709,7 @@ fn send_cancellable(app: &App, command: Command, cancel: Cancel) {
 /// After the window is shown: problems in the settings file, the first-run
 /// welcome, and the offer to sign in.
 fn start(hwnd: HWND, app: &mut App) {
+    SOUNDS.with(|s| s.set((app.cfg.sounds, app.cfg.sound_volume)));
     if !app.problems.is_empty() {
         let text = format!(
             "Some of your settings could not be read, so BlisStudio used its own for those. The settings file is {}.\n\n{}",
@@ -842,6 +853,283 @@ fn forget_account(app: &mut App) {
     app.last_remix = Default::default();
     app.last_effect = Default::default();
     app.last_speech = Default::default();
+}
+
+/// Something that has arrived for the main window: from the worker, or from
+/// the internal browser.
+enum Waiting {
+    Event(Box<UiEvent>),
+    /// New songs, whose arrival has been said already.
+    Made(Vec<Song>, String),
+    /// `app.play_new` is to be played.
+    PlayNew,
+    WebSignedIn {
+        both: bool,
+        yes: bool,
+    },
+    WebDone(bool),
+    WebClosed,
+    /// BlisStudio has come to the front.
+    Activated,
+}
+
+/// What is over the main window now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Front {
+    Free,
+    /// The Play window, with nothing over it.
+    Playing,
+    /// Any other window or question, or a menu. The user is in the middle
+    /// of something, and what opened it still holds the window's data.
+    Busy,
+}
+
+thread_local! {
+    static WAITING: std::cell::RefCell<VecDeque<Waiting>> = const { std::cell::RefCell::new(VecDeque::new()) };
+    static IN_MENU: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SEEN_FREE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Whether sounds are on, and how loud, for `chime`.
+    static SOUNDS: std::cell::Cell<(bool, config::Volume)> = const { std::cell::Cell::new((false, config::Volume::Quiet)) };
+    /// What the Play window is to play: the songs, which one, and whether
+    /// they are the list's.
+    static TO_PLAY: std::cell::RefCell<Option<(Vec<Song>, usize, bool)>> = const { std::cell::RefCell::new(None) };
+}
+
+fn front(hwnd: HWND) -> Front {
+    if IN_MENU.with(|m| m.get()) {
+        return Front::Busy;
+    }
+    // A window over another disables it, message boxes and file windows too.
+    let enabled = |w: HWND| {
+        unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(w) }.as_bool()
+    };
+    if enabled(hwnd) {
+        Front::Free
+    } else if listen::window().is_some_and(enabled) {
+        Front::Playing
+    } else {
+        Front::Busy
+    }
+}
+
+/// Everything that arrives comes through here. What is only said is said
+/// now. The rest may change the lists or open a window: it is done now if
+/// nothing is in the way, and otherwise once the user closes the window
+/// they are in (log entry 27, items 11 and 39, and Q2).
+fn arrived(hwnd: HWND, what: Waiting) {
+    let what = match what {
+        Waiting::Event(e) => match *e {
+            UiEvent::Say(text, s) => {
+                if let Some(s) = s {
+                    chime(s);
+                }
+                return say(hwnd, &text);
+            }
+            UiEvent::Note(text) => return set_text(hwnd, IDC_STATUS, &text),
+            UiEvent::Used(ticket) => return crate::drafts::used(&ticket),
+            UiEvent::Lines { id, lines, status } => {
+                return listen::lines_arrived(&id, lines, &status);
+            }
+            other => Waiting::Event(Box::new(other)),
+        },
+        w => w,
+    };
+    let now = front(hwnd);
+    let waits = !may_go(hwnd, &what, now);
+    let what = if waits { tell(hwnd, what) } else { what };
+    WAITING.with(|w| {
+        let mut w = w.borrow_mut();
+        // Once is enough for these.
+        let again = |a: &Waiting, b: &Waiting| {
+            matches!(
+                (a, b),
+                (Waiting::Activated, Waiting::Activated) | (Waiting::PlayNew, Waiting::PlayNew)
+            ) || matches!((a, b), (Waiting::Event(a), Waiting::Event(b))
+                if matches!((&**a, &**b), (UiEvent::SignInNeeded(_), UiEvent::SignInNeeded(_))))
+        };
+        if !w.iter().any(|x| again(x, &what)) {
+            w.push_back(what);
+        }
+    });
+    catch_up(hwnd);
+}
+
+/// Whether `what` can be dealt with while `now` is over the main window.
+fn may_go(hwnd: HWND, what: &Waiting, now: Front) -> bool {
+    match now {
+        Front::Free => true,
+        Front::Busy => false,
+        // Over a song, only what was asked for there opens a window: the
+        // credit question, and what Suno says about the song.
+        Front::Playing => match what {
+            Waiting::Event(e) => !matches!(
+                **e,
+                UiEvent::Details(_)
+                    | UiEvent::Reuse(_)
+                    | UiEvent::EditSong(_)
+                    | UiEvent::VoiceList(_)
+                    | UiEvent::SignInNeeded(_)
+                    | UiEvent::Newer { .. }
+                    | UiEvent::Installed { .. }
+            ),
+            Waiting::WebDone(ok) => !(*ok && opens_window(hwnd).is_some()),
+            _ => true,
+        },
+    }
+}
+
+/// What the task under way on suno.com brings, if it opens a window.
+fn opens_window(hwnd: HWND) -> Option<String> {
+    match unsafe { app(hwnd) }?.acting.as_ref()? {
+        (Task::Comments { .. }, g) => Some(format!("The comments on {} are here.", g.name)),
+        (Task::Notifications, _) => Some("Your notifications are here.".into()),
+        _ => None,
+    }
+}
+
+/// `what` has to wait: a sound, and what it is, if the user is waiting for
+/// it.
+fn tell(hwnd: HWND, what: Waiting) -> Waiting {
+    let what = match what {
+        Waiting::Event(e) => match *e {
+            UiEvent::Created { songs, what } => {
+                let (sound, said) = made_words(&songs, &what);
+                chime(sound);
+                say(hwnd, &said);
+                return Waiting::Made(songs, what);
+            }
+            other => Waiting::Event(Box::new(other)),
+        },
+        w => w,
+    };
+    let opens = |s: String| format!("{s} It opens when you close this window.");
+    let (sound, said) = match &what {
+        Waiting::Event(e) => match &**e {
+            UiEvent::Report { said, .. } => (Sound::Finished, opens(said.clone())),
+            UiEvent::Details(s) => (
+                Sound::Finished,
+                format!(
+                    "The details of {} are here. They open when you close this window.",
+                    suno::title_of(s)
+                ),
+            ),
+            UiEvent::Reuse(s) => (
+                Sound::Finished,
+                format!(
+                    "The words and style of {} are here. New song opens with them when you close this window.",
+                    suno::title_of(s)
+                ),
+            ),
+            UiEvent::EditSong(s) => (
+                Sound::Finished,
+                opens(format!(
+                    "The text of {} is here to edit.",
+                    suno::title_of(s)
+                )),
+            ),
+            UiEvent::VoiceList(_) => (
+                Sound::Finished,
+                opens("Your list of voices is here.".into()),
+            ),
+            UiEvent::NeedsCredit { song, .. } => (
+                Sound::Attention,
+                format!(
+                    "{} needs a download credit. BlisStudio asks about it when you close this window.",
+                    suno::title_of(song)
+                ),
+            ),
+            UiEvent::StemsNeedCredit { set, .. } => (
+                Sound::Attention,
+                format!(
+                    "The stems of {} need download credits. BlisStudio asks about it when you close this window.",
+                    set.name
+                ),
+            ),
+            UiEvent::Newer { asked: true, .. } => (
+                Sound::Finished,
+                opens("GitHub has answered about a newer version.".into()),
+            ),
+            _ => return what,
+        },
+        Waiting::WebDone(true) => match opens_window(hwnd) {
+            Some(s) => (
+                Sound::Finished,
+                format!("{s} They open when you close this window."),
+            ),
+            None => return what,
+        },
+        _ => return what,
+    };
+    chime(sound);
+    say(hwnd, &said);
+    what
+}
+
+/// Deals with what is waiting, as far as it can be now; a timer comes back
+/// for the rest.
+fn catch_up(hwnd: HWND) {
+    loop {
+        let now = front(hwnd);
+        // Taken out before it is dealt with: a window it opens brings more.
+        let next = WAITING.with(|w| {
+            let mut w = w.borrow_mut();
+            let at = w.iter().position(|x| may_go(hwnd, x, now))?;
+            w.remove(at)
+        });
+        let Some(next) = next else { break };
+        let Some(app) = (unsafe { app(hwnd) }) else {
+            return;
+        };
+        match next {
+            Waiting::Event(e) => event_arrived(hwnd, app, *e),
+            Waiting::Made(songs, what) => created(hwnd, app, songs, &what, true),
+            Waiting::PlayNew => {
+                let songs = std::mem::take(&mut app.play_new);
+                if !songs.is_empty() && !listen::is_open() {
+                    play_songs(hwnd, songs, 0, false);
+                }
+            }
+            Waiting::WebSignedIn { both, yes } => {
+                if both {
+                    signed_in_both(hwnd, app, yes);
+                } else {
+                    streaming_checked(hwnd, app, yes);
+                }
+                next_task(hwnd, app);
+            }
+            Waiting::WebDone(ok) => acted(hwnd, app, ok),
+            Waiting::WebClosed => {
+                unsafe {
+                    let _ = SetForegroundWindow(hwnd);
+                }
+                focus(hwnd, IDC_LIST);
+                if let Some(c) = app.signing_in.take() {
+                    c.cancel();
+                }
+                next_task(hwnd, app);
+            }
+            Waiting::Activated => {
+                // Back from suno.com's voice page: a new voice may be ready.
+                if app.voices_stale && app.signed_in {
+                    app.voices_stale = false;
+                    send(app, Command::Voices);
+                }
+            }
+        }
+    }
+    if WAITING.with(|w| !w.borrow().is_empty()) {
+        unsafe {
+            SetTimer(Some(hwnd), WAITING_TIMER, WAITING_MS, None);
+        }
+    }
+}
+
+/// A sound, if sounds are on, without the window's data.
+fn chime(s: Sound) {
+    let (on, volume) = SOUNDS.with(|s| s.get());
+    if on {
+        sound::play(s, volume);
+    }
 }
 
 fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
@@ -1177,7 +1465,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
                 },
             );
         }
-        UiEvent::Created { songs, what } => created(hwnd, app, songs, &what),
+        UiEvent::Created { songs, what } => created(hwnd, app, songs, &what, false),
         UiEvent::Removed { list, id } => {
             if list == app.list {
                 remove_row(hwnd, app, &id);
@@ -5418,35 +5706,70 @@ fn pick_file(
     }
 }
 
-/// New songs have been made: an earcon, what is ready, the list brought up
-/// to date, and, with Play new songs when ready, the first played.
-fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
-    let ready: Vec<Song> = songs
+/// The songs that can be heard.
+fn ready_of(songs: &[Song]) -> Vec<Song> {
+    songs
         .iter()
         .filter(|s| matches!(s.status.as_str(), "streaming" | "complete"))
         .cloned()
-        .collect();
+        .collect()
+}
+
+/// What is said of new songs: which are ready, and any that failed, or why
+/// none could be made.
+fn made_words(songs: &[Song], what: &str) -> (Sound, String) {
+    let ready = ready_of(songs);
+    // Suno's reason, such as "Prompt likely malformed" for speech whose
+    // words Suno was to write (log entry 16).
+    let why = songs
+        .iter()
+        .map(|s| s.error.trim())
+        .find(|e| !e.is_empty())
+        .map(|e| {
+            if e.contains("not found") {
+                " Suno dropped them. A song from a MIDI file is dropped when its notes match a known work, which Suno checks for; nothing is charged for that.".to_string()
+            } else {
+                format!(" Suno said: {e}. Try again with other words.")
+            }
+        });
     if ready.is_empty() {
-        // Suno's reason, such as "Prompt likely malformed" for speech whose
-        // words Suno was to write (log entry 16).
-        let why = songs
-            .iter()
-            .map(|s| s.error.trim())
-            .find(|e| !e.is_empty())
-            .map(|e| {
-                if e.contains("not found") {
-                    " Suno dropped them. A song from a MIDI file is dropped when its notes match a known work, which Suno checks for; nothing is charged for that.".to_string()
-                } else {
-                    format!(" Suno said: {e}. Try again with other words.")
-                }
-            })
-            .unwrap_or_else(|| {
-                " Suno may be taking too long: Refresh, with F5, shows them if they come later."
-                    .into()
-            });
-        return refused(hwnd, app, &format!("Suno could not make {what}.{why}"));
+        let why = why.unwrap_or_else(|| {
+            " Suno may be taking too long: Refresh, with F5, shows them if they come later.".into()
+        });
+        return (Sound::Refused, format!("Suno could not make {what}.{why}"));
     }
-    play(app, Sound::Finished);
+    let names = song_names(&ready);
+    let list = match names.as_slice() {
+        [one] => one.clone(),
+        [a, b] => format!("{a} and {b}"),
+        // Twelve stems make 24 songs: their names would take a minute to hear.
+        more if more.len() > 4 => format!("{what}, {} in all, from {}", more.len(), more[0]),
+        more => more.join(", "),
+    };
+    let failed = songs.iter().filter(|s| s.status == "error").count();
+    let failed = match failed {
+        0 => String::new(),
+        n => format!(" {n} of the {} could not be made.", songs.len()),
+    };
+    (Sound::SongReady, format!("Ready: {list}.{failed}"))
+}
+
+/// New songs have been made: an earcon, what is ready, the list brought up
+/// to date, and, with Play new songs when ready, the first played. `told`:
+/// their arrival was said already, while another window was open.
+fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str, told: bool) {
+    let ready = ready_of(&songs);
+    let (sound, said) = made_words(&songs, what);
+    if ready.is_empty() {
+        if !told {
+            play(app, sound);
+            say(hwnd, &said);
+        }
+        return;
+    }
+    if !told {
+        play(app, sound);
+    }
     // A line already in the list, put there while the song was being made,
     // now says it is ready (milestone 5 test).
     let mut changed = false;
@@ -5463,23 +5786,19 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str) {
             select_only(list(hwnd), at);
         }
     }
-    let names = song_names(&ready);
-    let list = match names.as_slice() {
-        [one] => one.clone(),
-        [a, b] => format!("{a} and {b}"),
-        // Twelve stems make 24 songs: their names would take a minute to hear.
-        more if more.len() > 4 => format!("{what}, {} in all, from {}", more.len(), more[0]),
-        more => more.join(", "),
-    };
     let can_play = playable(app, &ready[0]);
-    let how = if can_play && app.cfg.play_new_songs {
+    let how = if listen::is_open() {
+        "They are at the top of My songs."
+    } else if can_play && app.cfg.play_new_songs {
         "Playing the first."
     } else if can_play {
         "They are at the top of My songs."
     } else {
         "They are at the top of My songs, where Enter opens them on suno.com, or Options, Stream songs using internal browser, plays them here."
     };
-    say(hwnd, &format!("Ready: {list}. {how}"));
+    if !told {
+        say(hwnd, &format!("{said} {how}"));
+    }
     // Put at the top of My songs at once: Suno's own list may not hold
     // them yet, so fetching it afresh showed nothing new (milestone 4 test).
     if app.view == View::Mine {
@@ -5537,12 +5856,31 @@ fn play_chosen(hwnd: HWND, app: &mut App) {
     if !playable(app, &song) || !app.signed_in {
         return open_page(hwnd, app, &song, true);
     }
-    play_songs(hwnd, app, app.songs.clone(), i, true);
+    play_songs(hwnd, app.songs.clone(), i, true);
 }
 
 /// The Play window on `songs[i]`, with the others before and after it. With
-/// `in_list`, they are the list's, and the list follows what plays.
-fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bool) {
+/// `in_list`, they are the list's, and the list follows what plays. It opens
+/// in a moment, by a message of its own, when nothing holds `App`.
+fn play_songs(hwnd: HWND, songs: Vec<Song>, i: usize, in_list: bool) {
+    TO_PLAY.with(|t| *t.borrow_mut() = Some((songs, i, in_list)));
+    unsafe {
+        let _ = PostMessageW(Some(hwnd), WM_PLAY_SONGS, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// Opens the Play window on what play_songs left. `App` is let go before it
+/// shows, and taken up again once it closes.
+fn play_window(hwnd: HWND) {
+    let Some((songs, i, in_list)) = TO_PLAY.with(|t| t.borrow_mut().take()) else {
+        return;
+    };
+    if front(hwnd) != Front::Free {
+        return;
+    }
+    let Some(app) = (unsafe { app(hwnd) }) else {
+        return;
+    };
     let Some(worker) = app.worker.clone() else {
         return;
     };
@@ -5559,6 +5897,7 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
     let models = offer(app);
     let credits = app.usage.as_ref().map(|u| u.credits);
     let workspaces = app.workspaces.clone();
+    let play_next = app.cfg.play_next;
     let track_at = {
         let worker = worker.clone();
         let songs = songs.clone();
@@ -5611,11 +5950,14 @@ fn play_songs(hwnd: HWND, app: &mut App, songs: Vec<Song>, i: usize, in_list: bo
         track: first,
         // Every song starts at normal speed (milestone 2c test).
         speed: 1.0,
-        play_next: app.cfg.play_next,
+        play_next,
         step: Some(&mut step),
     };
     listen::show(hwnd, &mut listen);
     drop(listen);
+    let Some(app) = (unsafe { self::app(hwnd) }) else {
+        return;
+    };
     app.last_remix = last_remix.borrow().clone();
     focus(hwnd, IDC_LIST);
     next_task(hwnd, app);
@@ -6314,6 +6656,7 @@ fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
 }
 
 fn save(hwnd: HWND, app: &App) -> bool {
+    SOUNDS.with(|s| s.set((app.cfg.sounds, app.cfg.sound_volume)));
     match app.cfg.save() {
         Ok(()) => true,
         Err(e) => {
