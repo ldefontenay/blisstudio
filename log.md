@@ -2,6 +2,42 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 31 — Version 1.1.0 is ready to try (2026-12-24)
+
+Thank you for your answers. Everything agreed for 1.1 is now built, on the branch `round-2`. A short test is in
+`test-milestone-18.txt`. Nothing has been pushed. No credits were spent by me: still 54 of the 200.
+
+- **The song that "could not be played", and then played** (test 17, step 7). There were two faults. BlisStudio gave
+  up at the first error from suno.com's player, even one it gets over by itself; now it presses Play again and
+  gives it 8 seconds. And after giving up, it went on pressing Play out of sight, which is why the song played.
+  I also found that a song asked for while the sign-in was being checked did not wait for the check. I
+  worked these out from the code. With a public song, I checked that a passing error no longer stops it, and that a
+  song waits for the check. I could not make your exact message happen again.
+- **Your wording:** "Continuous playback", "Play earcons" and "Offer test versions when checking for updates". The
+  menu matches, and so does "Earcon volume".
+- **Prompt history:** in New song, Alt+P. Your answer to entry 30 was to add it, and entry 29, Q1 was still blank, so I
+  built what I suggested there: the last 50 prompts, in a plain file, forgotten on signing out. Delete takes one
+  out. It starts empty, and fills as you create.
+- **The guide is complete:** your point about finding your own way of working is in "Start here". There are five more
+  tutorials: fix one line, make a song longer, a hummed tune, your own voice, and stems for a music program.
+
+All 101 automatic tests pass. The accessibility probe found nothing wrong in the prompt history window. I checked putting
+a prompt back, and deleting one, in the running app with made-up prompts. **I have not carried out
+tutorials 6 to 10 step by step with real songs,** as they cost credits: they are written from the windows
+themselves and from what your earlier tests showed.
+
+### Questions
+
+Q1. If the short test goes well, shall I merge this into `main`, push it to GitHub, and publish version 1.1.0?
+The release notes are in `docs\release-notes-1.1.0.md`.
+
+ANSWER:
+
+Q2. After that comes 1.2: songs that go on playing while you do other things. Is that still what you would
+like next?
+
+ANSWER:
+
 ## Entry 30 — Round 2 is built, with the first half of the new guide (2026-12-24)
 
 Items 9 to 21, 29 to 39 and your two File Explorer ideas are done, on the branch `round-2`. **It is ready

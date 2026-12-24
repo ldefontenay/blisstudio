@@ -1,0 +1,74 @@
+BlisStudio milestone 18 test: version 1.1.0, before it is released
+
+A short one. It checks what is new since milestone 17. See log entry 31.
+
+SPENDING: step 2 makes one New song from your song credits, about 10.
+Section 3 is optional, and may use more. The rest is free.
+
+Please write your answers after each ANSWER line, then save the file.
+
+Use the copy built for this test. Close any BlisStudio that is open
+first:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: THE PROMPT HISTORY
+
+1. Press Ctrl+N, then Alt+P. Expected: "The prompt history is empty", as
+   nothing has been sent yet from this version.
+
+ANSWER:
+
+2. Describe a song and create it. Then press Ctrl+N again, and Alt+P.
+   Expected: a list with your prompt in it.
+
+ANSWER:
+
+3. Press Enter on it. Expected: the prompt is back in New song, and you
+   are in the box with its words. Press Escape: nothing is sent.
+
+ANSWER:
+
+4. Is there anything you miss in the list, or that you would rather not
+   hear in each line?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: STREAMING AND OPTIONS
+
+5. In the Options menu, turn off "Stream songs using internal browser",
+   then turn it on again, and at once press Enter on a song you have
+   not downloaded. Expected: it plays after a few seconds, and nothing
+   says that it failed.
+
+ANSWER:
+
+6. Look at the Options menu and at All options. Is the wording right
+   now?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: THE GUIDE
+
+7. Press F1, and read "Find your own way of working". Does it say what
+   you had in mind?
+
+ANSWER:
+
+8. Read tutorials 6 to 10. If one tempts you, follow it with a real
+   song. Does each step match what you find?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you would like to say:
+
+ANSWER:

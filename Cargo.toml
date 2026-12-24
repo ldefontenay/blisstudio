@@ -5,7 +5,7 @@ exclude = ["spike"]
 
 [package]
 name = "blisstudio"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 description = "An accessible interface for Suno"
 license = "MIT"

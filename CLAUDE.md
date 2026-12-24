@@ -194,6 +194,11 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `config.streaming_declined` and `betas`. **The probe variables (`crate::dev_var`) work only in a debug
   build.** The guide's Part 1 is new; Part 2 is the old text in order. Next: the user's answers, the prompt
   history (entry 29, Q1), the guide's remaining tutorials, then 1.1.
+- Then (log entry 31, `test-milestone-18.txt`): 1.0.1 is published; 1.1.0 is built on `round-2`, not pushed. Prompt
+  history (`src\history.rs`, IDD_HISTORY, Alt+P in New song, `history.json`); in web.rs an "error" from the page's
+  player is `trouble`, a failure only after 8 seconds, and `stop()` ends a start still pressing Play; a song
+  waits for a sign-in check. The guide has ten tutorials. The user says "earcons" and "continuous playback".
+  Next: the user's test, then release 1.1.0 (entry 31, Q1), then 1.2, playing in the background.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
