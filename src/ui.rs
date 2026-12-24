@@ -266,7 +266,7 @@ struct App {
     /// The lists left by opening a playlist or creator from a list, with
     /// the row that was chosen: Backspace goes back to them, like a folder
     /// (milestone 9 test).
-    back: Vec<(View, String)>,
+    back: Vec<Left>,
     /// The comments window opens with focus in its box to write in.
     write_next: bool,
     /// How many times a Discover page is scrolled for more, by page, once
@@ -902,6 +902,16 @@ fn forget_account(app: &mut App) {
     app.last_speech = Default::default();
 }
 
+/// A list left for another, to go back to.
+struct Left {
+    view: View,
+    /// The song that was chosen, by ID; empty if none.
+    row: String,
+    /// What it held, to be shown again at once, as a folder is. None if it
+    /// had not all arrived, or has changed since: it is then fetched again.
+    songs: Option<Vec<Song>>,
+}
+
 /// Something that has arrived for the main window: from the worker, or from
 /// the internal browser.
 enum Waiting {
@@ -1436,6 +1446,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         }
         UiEvent::Saved { id, .. } => {
             app.downloaded.get_or_insert_with(HashSet::new).insert(id);
+            left_changed(app, |v| *v == View::Downloaded);
             fill_list(hwnd, app, false);
         }
         UiEvent::Details(song) => message::details(hwnd, &song.details()),
@@ -1462,6 +1473,14 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         UiEvent::Edited { id, title, lyrics } => {
             crate::drafts::used(&crate::songedit::draft_key(&id));
             let mut name = String::new();
+            change_left(app, &id, |s| {
+                if let Some(t) = &title {
+                    s.title = t.clone();
+                }
+                if let Some(l) = &lyrics {
+                    s.lyrics = l.clone();
+                }
+            });
             for s in app.songs.iter_mut().filter(|s| s.id == id) {
                 if let Some(t) = &title {
                     s.title = t.clone();
@@ -1491,9 +1510,11 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             }
         }
         UiEvent::Published { id, public } => {
+            let seen = if public { "public" } else { "private" };
             for s in app.songs.iter_mut().filter(|s| s.id == id) {
-                s.visibility = if public { "public" } else { "private" }.into();
+                s.visibility = seen.into();
             }
+            change_left(app, &id, |s| s.visibility = seen.into());
             fill_list(hwnd, app, false);
         }
         UiEvent::Liked { id, on } => {
@@ -1503,6 +1524,8 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
             for s in app.web_cache.values_mut().flatten().filter(|s| s.id == id) {
                 s.liked = on;
             }
+            change_left(app, &id, |s| s.liked = on);
+            left_changed(app, |v| *v == View::Liked);
             fill_list(hwnd, app, false);
         }
         UiEvent::Browse(url) => {
@@ -2091,7 +2114,7 @@ fn show_chosen(hwnd: HWND, app: &mut App) {
 /// from, on the row that was chosen there. With nothing to go back to,
 /// Backspace goes up to the Show tree, on this list; Escape says nothing.
 fn go_back(hwnd: HWND, app: &mut App, escape: bool) {
-    let Some((view, row)) = app.back.pop() else {
+    let Some(Left { view, row, songs }) = app.back.pop() else {
         if !escape {
             say(hwnd, &format!("{}, in the Show tree.", app.view.name()));
             focus(hwnd, IDC_SHOW);
@@ -2101,8 +2124,11 @@ fn go_back(hwnd: HWND, app: &mut App, escape: bool) {
     // What was opened on the way is closed, and leaves the tree, as a folder
     // window's search does; chosen in the tree instead, it stays there.
     let left = app.view.clone();
-    if !app.back.iter().any(|(v, _)| same_list(v, &left)) && !same_list(&view, &left) {
+    if !app.back.iter().any(|b| same_list(&b.view, &left)) && !same_list(&view, &left) {
         app.discovered.retain(|v| !same_list(v, &left));
+    }
+    if let Some(songs) = songs {
+        return show_again(hwnd, app, view, row, songs);
     }
     show_view(hwnd, app, view, false);
     if row.is_empty() {
@@ -2113,6 +2139,37 @@ fn go_back(hwnd: HWND, app: &mut App, escape: bool) {
         Some(at) if !app.fetching => select_only(list(hwnd), at),
         // On its way: chosen when it comes.
         _ => app.keep = Some(row),
+    }
+}
+
+/// A list gone back to, as it was, on the same song: at once, with nothing
+/// fetched. F5 fetches it again.
+fn show_again(hwnd: HWND, app: &mut App, view: View, row: String, songs: Vec<Song>) {
+    app.view = view;
+    app.list += 1;
+    app.fetching = false;
+    app.songs = songs;
+    app.keep = Some(row).filter(|r| !r.is_empty());
+    app.keep_all.clear();
+    fill_list(hwnd, app, true);
+    app.keep = None;
+    fill_show(hwnd, app);
+    say(hwnd, &list_said(&app.view, app.songs.len()));
+}
+
+/// Lists to go back to that hold other songs now are fetched again then.
+fn left_changed(app: &mut App, which: impl Fn(&View) -> bool) {
+    for b in app.back.iter_mut().filter(|b| which(&b.view)) {
+        b.songs = None;
+    }
+}
+
+/// A song has changed, wherever it is kept to go back to.
+fn change_left(app: &mut App, id: &str, change: impl Fn(&mut Song)) {
+    for b in app.back.iter_mut() {
+        for s in b.songs.iter_mut().flatten().filter(|s| s.id == id) {
+            change(s);
+        }
     }
 }
 
@@ -2133,10 +2190,21 @@ fn closable(hwnd: HWND, app: &App) -> Option<View> {
 fn close_list(hwnd: HWND, app: &mut App, view: View) {
     let shown = same_list(&app.view, &view);
     app.discovered.retain(|v| !same_list(v, &view));
-    app.back.retain(|(v, _)| !same_list(v, &view));
+    app.back.retain(|b| !same_list(&b.view, &view));
     say(hwnd, &format!("{} is out of the tree.", view.name()));
     if shown {
-        let (before, row) = app.back.pop().unwrap_or((View::Mine, String::new()));
+        let Left {
+            view: before,
+            row,
+            songs,
+        } = app.back.pop().unwrap_or(Left {
+            view: View::Mine,
+            row: String::new(),
+            songs: None,
+        });
+        if let Some(songs) = songs {
+            return show_again(hwnd, app, before, row, songs);
+        }
         if !app.signed_in && !matches!(before, View::Web(..)) {
             // Nothing can be fetched: My songs, empty, as before signing in.
             app.view = View::Mine;
@@ -3507,6 +3575,11 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
         }
         Task::TrashSong { id } => {
             groups = false;
+            for b in app.back.iter_mut() {
+                if let Some(songs) = &mut b.songs {
+                    songs.retain(|s| s.id != *id);
+                }
+            }
             remove_row(hwnd, app, id);
             format!(
                 "Moved {} to the trash. The Trash, in the Show tree, can restore it.",
@@ -3515,6 +3588,7 @@ fn acted(hwnd: HWND, app: &mut App, ok: bool) {
         }
         Task::RestoreSong { id, .. } => {
             groups = false;
+            left_changed(app, |_| true);
             remove_row(hwnd, app, id);
             format!("Restored {} to your library.", g.name)
         }
@@ -3890,7 +3964,13 @@ fn others(song: &Song) -> bool {
 /// Escape to go back to.
 fn leave_trail(hwnd: HWND, app: &mut App) {
     let row = chosen(hwnd, app).map(|s| s.id.clone()).unwrap_or_default();
-    app.back.push((app.view.clone(), row));
+    // A Discover list is kept in `web_cache` already.
+    let songs = (!app.fetching && !matches!(app.view, View::Web(..))).then(|| app.songs.clone());
+    app.back.push(Left {
+        view: app.view.clone(),
+        row,
+        songs,
+    });
     if app.back.len() > 30 {
         app.back.remove(0);
     }
@@ -4802,7 +4882,7 @@ fn change_these(hwnd: HWND, app: &mut App, change: Change, mut songs: Vec<Song>)
 }
 
 /// Sends one song's change to the worker.
-fn change_one(app: &App, change: Change, song: Song, also: Vec<(String, String)>) {
+fn change_one(app: &mut App, change: Change, song: Song, also: Vec<(String, String)>) {
     // Out of the playlist or workspace shown, the song leaves the list.
     let leaves = matches!(
         (&change, &app.view),
@@ -4812,6 +4892,11 @@ fn change_one(app: &App, change: Change, song: Song, also: Vec<(String, String)>
                 View::Workspace(..)
             )
     );
+    if !matches!(change, Change::Visibility(_)) {
+        left_changed(app, |v| {
+            matches!(v, View::Playlist(..) | View::Workspace(..))
+        });
+    }
     send(
         app,
         Command::Change {
@@ -6105,6 +6190,8 @@ fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str, told: bool) 
     if !told {
         say(hwnd, &format!("{said} {how}"));
     }
+    // My songs, left for another list, holds them too when gone back to.
+    left_changed(app, |v| *v == View::Mine);
     // Put at the top of My songs at once: Suno's own list may not hold
     // them yet, so fetching it afresh showed nothing new (milestone 4 test).
     if app.view == View::Mine {
@@ -6704,7 +6791,7 @@ fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 }
                 IDM_CREATOR | IDM_FOLLOW | IDM_UNFOLLOW if !by || in_trash => {}
                 // Enter does this on a creator.
-                IDM_CREATOR if row_only => {}
+                IDM_CREATOR if song.status == "creator" => {}
                 IDM_FOLLOW if row_only && song.liked => {}
                 IDM_UNFOLLOW if row_only && !song.liked => {}
                 IDM_COMMENTS if in_trash => {}
