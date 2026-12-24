@@ -2,6 +2,208 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 27 — A critical review of version 1.0.0, and a plan to go through together (2026-12-23)
+
+You asked for a critical look at the code, the design and the guide, as a blind screen reader user
+would meet them, and a plan before any change. **Nothing in the app or the guide has changed.** No
+credits were spent and nothing was sent to Suno.
+
+How I did it: I read all the code and the guide, and ran the automatic checks. All 79 tests pass (5
+more need a real sound file or your Windows account, and were skipped). **The faults below come
+from reading the code.** I have not made them happen in the running app, so each one gets
+confirmed before it is mended. I tried to check where focus lands in New song with the probe, but
+the window did not open in my test copy, so item 22 is from the code too.
+
+Every item has a number, so you can answer with "yes to 1 to 8, not 14".
+
+### In short
+
+- The foundations are good: real Windows controls, labels in the right order, plain error
+  messages, safe answers first, sounds, and speech that reaches both JAWS and NVDA. None of that
+  needs redoing.
+- **Eight faults should be mended soon**, as they can touch the wrong song, spend credits twice,
+  lose your writing, or stop part of the app working until it is restarted. I suggest a 1.0.1 for
+  them.
+- The commonest annoyance is likely to be **focus moving, or a window opening, when you did not
+  ask for it**.
+- The biggest improvement would be **letting music play while you do other things**.
+- The guide is accurate on most things, but its first example is wrong, and it reads as a
+  reference book more than a way in.
+
+### Part 1. Mend first (suggested for 1.0.1)
+
+1. **Publishing can publish more than it asks about.** With several songs chosen, the question
+   names one song, but all the chosen ones are made public.
+2. **Move to trash can take the wrong songs.** With several chosen, BlisStudio remembers their
+   places in the list, not the songs. If new songs arrive while the question is open, the places
+   shift. They can be restored from the Trash, but it should never happen. BlisStudio could also
+   close by itself.
+3. **What you type is lost on Cancel or Escape.** New song says "What you typed is kept for next
+   time", and it is not. The Remix, Speech, Sound effect, Edit the song's text and Comments windows
+   lose it too, without a word. Also, if Suno refuses a cover or an extension, the lyrics typed
+   for it are gone. I suggest keeping a draft for each window, even after closing BlisStudio.
+4. **A song could be made, and paid for, twice.** When the connection fails in the middle of a
+   request, BlisStudio sends it again, up to three times. That is right for reading a list, but
+   wrong for making something: the first request may have arrived. Instead it should look in your
+   library, and tell you what it found.
+5. **Playing a streamed song can jam changes on suno.com.** If you start one while the internal
+   browser is busy, such as while songs move to the trash or a Discover list loads, that work is
+   dropped without a word. Everything after it (trash, Discover, comments, renaming) then waits
+   for ever, until BlisStudio is restarted.
+6. **Signing out leaves some of the last account behind** until BlisStudio closes: Discover lists,
+   voices, custom models, and what was last typed. This matters when two people share a computer.
+7. **Get the list again (F5) can stay refused.** If the connection fails at the wrong moment, F5
+   says it is already fetching, for as long as BlisStudio is open.
+8. **Signing in can wait for five minutes.** Browsers sometimes open a spare connection and send
+   nothing on it. BlisStudio would wait on that one and miss the real reply. Also, any refusal when
+   renewing the sign-in, even "too many requests", is taken to mean you must sign in again.
+
+### Part 2. Focus and speech
+
+9. **Focus jumps in the list after a removal.** When a song reaches the trash some seconds later,
+   the list goes to where it was, even if you have moved on. The next Enter or Delete then acts on
+   a different song. Focus should stay on the song you are on.
+10. **Focus jumps in the Show tree.** When the lists are refreshed, the tree goes back to the list
+    being shown, and a branch closes if its count has changed.
+11. **Windows open while you are typing.** Answers, details, credit questions and the Play window
+    open as soon as they are ready, even in the middle of a lyric in New song. I suggest they wait:
+    a sound and "Ask Suno has answered" now, and the window once you close the one you are in.
+12. **Downloading several songs stacks questions,** one for each song needing a credit, each on top
+    of the last. One question would do: "4 of these 10 need a download credit each. Spend 4?"
+13. **"One after another" is not true for downloads and playlists.** They all start at once, so
+    songs can go into a playlist in the wrong order, and Suno may refuse some.
+14. **Several songs chosen are lost as a choice** when the list refreshes or a new song arrives.
+15. **The way back misses Find.** After Ctrl+F, Escape does not go back to the list you were in.
+16. **Menus.** In the context menu, "Edit the song's text" and "Remix" share the letter X. In the
+    Song menu, "Make private" and "Save as a MIDI file" share V. On someone else's song the context
+    menu offers things that only refuse, and leaves out Follow, Comments and Songs by this creator.
+17. **Rows that are not songs,** such as creators or "More from this page", can be sent to Like,
+    Copy link or Add to playlist.
+18. **Say what matters first in a row.** "Still being made" and "failed" come last, after the style,
+    length and date. I suggest straight after the title.
+19. **Ctrl+T and Ctrl+Shift+T count long lines wrongly.** A lyric line too long for the box wraps,
+    and each piece counts as a line. The line number is then too high, and a tag can land in the
+    middle of a sentence.
+20. **Closing the Play window can freeze BlisStudio** for some seconds if a downloaded song is
+    still opening on a slow connection. JAWS would hear nothing meanwhile.
+21. **Small things:**
+    - A song being ready plays the same sound as a list arriving. A special one for it is in the
+      app, but never used.
+    - A second WAV or MIDI file of the same name is called ".mp3" at its end.
+    - "Playing the first" is said even when a Play window is already open and nothing plays.
+    - If one of the two takes fails, nothing says so.
+    - Closing BlisStudio during a download, an upload or trash changes gives no warning.
+    - Volume when streaming goes back to full each time BlisStudio starts.
+    - A long upload on a slow connection may be cut off at 90 seconds. This needs a test.
+    - The README still says "This is an early beta".
+
+### Part 3. The guide
+
+22. **Example 1 is wrong at its second step.** It says focus is on Simple, and to press Tab to reach
+    the description. Focus is already in the description, so Tab leaves it. Example 2 has you press
+    Enter after adding the Verse tag, but you are already on a new line.
+23. **The examples come before Signing in,** which they need. Signing in should be step one.
+24. **Streaming contradicts itself:** "off until you turn it on", then "signing in turns it on". About
+    and the introduction say BlisStudio works through Suno's official connection, without
+    mentioning the internal browser. Both should say so plainly.
+25. **It never explains Suno's own words.** Weirdness, style influence, variety, Max Mode; cover,
+    extend or edit with words; playlist or workspace; song credits or download credits.
+26. **It says how to describe a sound effect, but not a song,** which is what most people want.
+27. **It is dense:** no list of contents, some very long paragraphs, and the Play window's keys are
+    in the text rather than the table of keys.
+
+The shape I suggest, keeping what is already well written:
+
+- **Contents**, with a link to each part, and three ways in: "I'm new to Suno", "I know suno.com",
+  "I know BlisStudio".
+- **Your first song in five minutes:** sign in, make it, hear it. Nothing else.
+- **Describing the song you want:** a simple recipe (kind of music, mood, voice, instruments), with
+  good and weak examples to compare, and what to change when Suno gets it wrong.
+- **If you know suno.com:** a table of what you know there and where it is here.
+- **Recipes,** each a few steps: choose between two takes; fix one line of a song; make a song
+  longer and join it up; turn a hummed tune into a song; sing in your own voice; get stems into a
+  music program.
+- **Suno's words explained,** a short glossary.
+- **When something goes wrong:** no sound, a song that opens in the browser, no credits, a song
+  that failed, signing in again.
+- **Tips for JAWS and NVDA,** then the reference parts, with keys grouped by window.
+
+### Part 4. Making it nicer to use
+
+28. **Play in the background.** Today the Play window must close before you can do anything else. I
+    suggest that closing it can leave the song playing, with a few keys in the main window to
+    pause, go on and hear what is playing. Then you could browse, write lyrics or read comments
+    while listening. This is the biggest piece of work here, and needs the most testing. Trash and
+    Discover also use the browser that plays streamed songs, so they need a second hidden page or
+    must wait. I would try that out first.
+29. **Choose between two takes in the Play window:** like, or move to trash, without leaving it. After
+    making a song, that is what everyone does next.
+30. **Say the cost before Create.** New song says what you have, but not what this will take.
+31. **"What is going on":** one command that says what is being made, downloaded or waiting.
+32. **An Options window,** with the download folder in it. Today that means editing a text file.
+33. **Respect streaming being turned off.** Signing in again turns it back on. One sign-in for both
+    was your decision and stays; this only remembers a "no".
+34. **An empty library should say** "Press Ctrl+N to make your first song", not only name suno.com.
+35. **Betas only for those who ask.** At present every user of 1.0 would be offered the next beta.
+
+### Part 5. Speed, and the code itself
+
+36. **Start quicker.** Your account, credits, downloaded songs and list are fetched one after
+    another. Fetching them together should show your songs sooner.
+37. **Fewer needless requests.** Playlists, voices and models are fetched again after each song of a
+    large change; once at the end is enough. Lyrics timing goes on being asked for, up to ten
+    minutes, for songs you have skipped.
+38. **Tidy the largest file.** `ui.rs` is about 6,500 lines, and the released program contains my
+    testing commands, some of which change an account. They only work if someone sets them up on
+    purpose, but they do not belong in a release.
+39. **A safer way to handle the main window's data.** Items 2 and 11 share a cause: the code can
+    change the same data twice at once while a question is open. Mending that properly
+    prevents more faults of this kind.
+
+### The order I suggest
+
+- **Round 1, version 1.0.1:** items 1 to 8, and the guide's wrong steps and contradictions (22 to 24).
+  A short test for you, mostly without credits.
+- **Round 2, version 1.1:** focus and speech (9 to 21), the safer data (39), and the small comforts
+  (29 to 35). The tidying (36 to 38) goes along with it.
+- **The guide,** written alongside round 2 and read by you part by part (25 to 27).
+- **Round 3, version 1.2:** playing in the background (28), on its own, as it touches the most.
+- Custom models and Visuals after that. This also stands in for entry 26, Q1, unless you would
+  rather have one of those sooner.
+
+### Questions
+
+Q1. Do you agree with the order: 1.0.1 for safety, 1.1 for focus and comforts with the new guide,
+then playing in the background? Is there any item you would drop, or move earlier?
+
+ANSWER: I agree, happy with the order you suggest.
+
+Q2. When something finishes while you are typing in another window (item 11), what would you like? I
+suggest a sound and a short announcement, with its window opening when you close the one you are
+in. The other way is that it never opens by itself, and you fetch it with a key.
+
+ANSWER: Sounds good.
+
+Q3. For playing in the background (item 28), should Escape in the Play window stop the song, as now,
+with another key to leave it playing? I suggest that, so nothing you know changes.
+
+ANSWER: Yes.
+
+Q4. Should what you typed be kept only until BlisStudio closes, or on your computer until you use it
+or clear it (item 3)? I suggest on your computer, with a Clear button in the window. Your lyrics
+would then be in a plain file in BlisStudio's own folder.
+
+ANSWER: Sounds great.
+
+Q5. The guide: does the shape in part 3 suit you? Which recipes would you add, and are there things
+you found hard at the start that it should say?
+
+ANSWER: I like the shape you suggest. See if you can find the tutorials file I created for Andre Loui's Clipman and Shaun Preece's Claudio, which are a good source of inspiration for the hands-on structured discovery I like to use.
+
+Q6. As a daily user, what annoys you most in BlisStudio that is not in this list?
+
+ANSWER: New app, still need to live with it forr a while. However, it could be good to see whether the list and tree view could be optimised to work more like Windows Explorer. E.g. ctrl+f to find songs opens a new branch at the bottom of the tree and one can't get rid of it. Think through how to do that -- pressing escape or backspace to get out of the search results without having the tree remaining altered. I haven't rubbed along with the app sufficiently to propperly understand my preferences and use-case frictions.
+
 ## Entry 26 — Your answers: the free account, and version 1.0.0 (2026-12-23)
 
 Thank you for the free-account test (`test-milestone-15.txt`). As you said it is good enough for
