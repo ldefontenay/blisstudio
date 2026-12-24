@@ -1078,6 +1078,20 @@ pub enum Task {
 }
 
 impl Task {
+    /// Only reads suno.com, so it can be stopped and done again. A change
+    /// must be left to finish.
+    pub fn reads(&self) -> bool {
+        matches!(
+            self,
+            Task::ListTrash | Task::Browse { .. } | Task::Comments { .. } | Task::Notifications
+        )
+    }
+
+    /// Fetches a list for the main window.
+    pub fn lists(&self) -> bool {
+        matches!(self, Task::ListTrash | Task::Browse { .. })
+    }
+
     fn id(&self) -> &str {
         match self {
             Task::RenamePlaylist { id, .. }
@@ -1187,6 +1201,8 @@ struct Browser {
     found: serde_json::Value,
     /// The ID of the navigation to the change's page.
     act_nav: Option<u64>,
+    /// The task under way only reads, so it can be stopped and done again.
+    reading: bool,
 }
 
 thread_local! {
@@ -1480,6 +1496,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             outcome: String::new(),
             found: serde_json::Value::Null,
             act_nav: None,
+            reading: false,
         })
     });
     Ok(())
@@ -1623,6 +1640,55 @@ fn act_over(b: &mut Browser, ok: bool, why: &str) {
             let _ = PostMessageW(Some(to), WM_WEB_DONE, WPARAM(ok as usize), LPARAM(0));
         }
     }
+    // A song asked for meanwhile has waited for this.
+    if b.song.is_some() {
+        begin(b, false);
+    }
+}
+
+/// The browser is wanted for something else: a task under way ends here,
+/// and the main window hears of it, or every later one would wait for it
+/// for ever (log entry 27, item 5).
+fn interrupt(b: &mut Browser) {
+    if b.doing == Doing::Acting {
+        b.song = None;
+        act_over(b, false, INTERRUPTED);
+    }
+}
+
+/// The outcome of a task that was stopped for something else.
+pub const INTERRUPTED: &str = "interrupted";
+
+/// Goes to the page of the song wanted, to press its Play button. `afresh`:
+/// the page is loaded anew, ending any script still running in it.
+fn begin(b: &mut Browser, afresh: bool) {
+    let Some(id) = b.song_id.clone() else { return };
+    b.doing = Doing::Playing;
+    if let Some(s) = &mut b.song {
+        s.opened = Instant::now();
+    }
+    // Already on suno.com, it moves to the song within the site; otherwise
+    // the song's page loads, and starts when it has.
+    if !afresh && source(&b.view).is_some_and(|u| u.starts_with("https://suno.com/")) {
+        run(&b.view, &format!("window.__blisstudio.open('{id}')"));
+    } else {
+        go(&b.view, &format!("https://suno.com/song/{id}"));
+    }
+}
+
+/// Whether a task can start now: nothing else is using the browser.
+pub fn free() -> bool {
+    with(|b| b.doing == Doing::Nothing && b.song.is_none()).unwrap_or(true)
+}
+
+/// Whether a song is playing through suno.com, or about to.
+pub fn playing() -> bool {
+    with(|b| b.song.is_some()).unwrap_or(false)
+}
+
+/// Whether a song is waiting for a change on suno.com to finish.
+pub fn finishing_change() -> bool {
+    with(|b| b.song.is_some() && b.doing == Doing::Acting).unwrap_or(false)
 }
 
 fn source(view: &ICoreWebView2) -> Option<String> {
@@ -1795,6 +1861,10 @@ fn heard(text: &str) {
         if b.doing != Doing::Playing && !matches!(kind, "state" | "ended") {
             return;
         }
+        // The page is still a change's, not the song's that waits for it.
+        if b.doing == Doing::Acting {
+            return;
+        }
         let view = b.view.clone();
         let Some(s) = &mut b.song else { return };
         match kind {
@@ -1880,6 +1950,7 @@ pub fn warm(owner: HWND) {
 pub fn check(owner: HWND) -> Result<(), String> {
     ensure(owner)?;
     with(|b| {
+        interrupt(b);
         b.doing = Doing::Checking;
         b.tell = Some(owner);
         b.after = 2;
@@ -1912,6 +1983,7 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
             return Err(busy.to_string());
         }
         b.doing = Doing::Acting;
+        b.reading = task.reads();
         b.tell = Some(owner);
         b.outcome.clear();
         // Known before the navigation starts, so that its ID is kept.
@@ -1946,6 +2018,7 @@ pub fn found() -> serde_json::Value {
 pub fn forget_suno(owner: HWND) -> Result<(), String> {
     ensure(owner)?;
     with(|b| {
+        interrupt(b);
         b.doing = Doing::Nothing;
         b.task = None;
         go(&b.view, "about:blank");
@@ -1996,6 +2069,7 @@ pub fn suno_sign_in_over() {
 fn show_sign_in(owner: HWND, url: &str, doing: Doing) -> Result<(), String> {
     ensure(owner)?;
     with(|b| {
+        interrupt(b);
         b.doing = doing;
         b.tell = Some(owner);
         b.after = 0;
@@ -2101,6 +2175,15 @@ impl WebPlayer {
         log("browser ready");
         let speed = speed.clamp(crate::player::SLOWEST, crate::player::FASTEST);
         with(|b| {
+            if b.doing == Doing::SigningInSuno {
+                return Err("Suno's sign-in page is open in the browser that plays songs. Finish signing in, or close it with Alt+F4, then try again.".to_string());
+            }
+            // A list being read is stopped, and read again afterwards; a
+            // change is left to finish, and the song waits for it.
+            let stopped = b.doing == Doing::Acting && b.reading;
+            if stopped {
+                interrupt(b);
+            }
             let now = Instant::now();
             b.song = Some(Song {
                 at: 0.0,
@@ -2110,22 +2193,20 @@ impl WebPlayer {
                 started: false,
                 ended: false,
                 failed: None,
-                opened: now,
+                // A change has as long as ACT_MS to finish first.
+                opened: now + Duration::from_millis(ACT_MS as u64),
                 want_playing: true,
                 speed,
                 volume: b.volume,
                 applied: false,
             });
-            b.doing = Doing::Playing;
             b.song_id = Some(id.to_string());
-            // Already on suno.com, it moves to the song within the site;
-            // otherwise the song's page loads, and starts when it has.
-            if source(&b.view).is_some_and(|u| u.starts_with("https://suno.com/")) {
-                run(&b.view, &format!("window.__blisstudio.open('{id}')"));
-            } else {
-                go(&b.view, &format!("https://suno.com/song/{id}"));
+            if b.doing != Doing::Acting {
+                begin(b, stopped);
             }
-        });
+            Ok(())
+        })
+        .unwrap_or(Ok(()))?;
         Ok(WebPlayer { speed })
     }
 
@@ -2265,7 +2346,7 @@ impl Drop for WebPlayer {
         // Whether or not it had started: the page must not go on playing
         // by itself, out of the Play window's reach.
         with(|b| {
-            if b.song.is_some() {
+            if b.song.is_some() && b.doing != Doing::Acting {
                 run(
                     &b.view,
                     "window.__blisstudio && window.__blisstudio.stop();",

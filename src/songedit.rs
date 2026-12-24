@@ -10,6 +10,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
+use crate::drafts::{self, Field};
 use crate::wide;
 
 const IDD_EDIT_SONG: u16 = 135;
@@ -31,16 +32,23 @@ impl Changes {
     }
 }
 
+/// The name of the draft for the song `id`.
+pub fn draft_key(id: &str) -> String {
+    format!("edit:{id}")
+}
+
 struct Shown {
+    key: String,
     title: String,
     lyrics: String,
     changes: Option<Changes>,
 }
 
 /// Asks for the new title, lyrics and description, starting from the
-/// song's own. None if the window was closed.
-pub fn ask(owner: HWND, title: &str, lyrics: &str) -> Option<Changes> {
+/// song's own, or from a draft of them. None if the window was closed.
+pub fn ask(owner: HWND, id: &str, title: &str, lyrics: &str) -> Option<Changes> {
     let mut shown = Shown {
+        key: draft_key(id),
         title: title.to_string(),
         lyrics: lyrics.to_string(),
         changes: None,
@@ -115,12 +123,27 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             if let Ok(caption) = GetDlgItem(Some(hwnd), IDC_E_CAPTION) {
                 SendMessageW(caption, EM_LIMITTEXT, Some(WPARAM(500)), None);
             }
+            drafts::open(
+                hwnd,
+                &shown.key,
+                &[
+                    Field::Words(IDC_E_TITLE),
+                    Field::Words(IDC_E_LYRICS),
+                    Field::Words(IDC_E_CAPTION),
+                ],
+                drafts::Clear::Back,
+            );
             1 // the dialog puts focus on the title, with it all selected
         }
         WM_COMMAND => {
             let id = (wparam.0 & 0xFFFF) as i32;
             let shown = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Shown);
+            if id == drafts::IDC_CLEAR {
+                drafts::clear(hwnd);
+                return 1;
+            }
             if id == IDCANCEL.0 {
+                drafts::keep(hwnd, false);
                 let _ = EndDialog(hwnd, 0);
                 return 1;
             }
@@ -142,6 +165,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     &text_of(hwnd, IDC_E_CAPTION),
                 );
                 shown.changes = Some(c);
+                drafts::keep(hwnd, true);
                 let _ = EndDialog(hwnd, 1);
                 return 1;
             }

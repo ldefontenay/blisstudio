@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
 use crate::create::{check, checked, chosen, fill, number};
+use crate::drafts::{self, Field};
 use crate::message;
 use crate::suno::Group;
 use crate::ui::{focus, get_text, set_text};
@@ -28,6 +29,30 @@ const IDC_S_LOOP: i32 = 1302;
 const IDC_S_TEMPO: i32 = 1303;
 const IDC_S_KEY: i32 = 1304;
 const IDC_S_TITLE: i32 = 1305;
+
+/// What a draft of the Sound effect window holds, and its name.
+const EFFECT_DRAFTED: [Field; 5] = [
+    Field::Words(IDC_S_DESC),
+    Field::Words(IDC_S_TITLE),
+    Field::Tick(IDC_S_LOOP),
+    Field::Number(IDC_S_TEMPO),
+    Field::Pick(IDC_S_KEY),
+];
+pub const EFFECT_DRAFT: &str = "sound";
+
+/// What a draft of the Speech window holds, and its name.
+const SPEECH_DRAFTED: [Field; 9] = [
+    Field::Words(IDC_P_WORDS),
+    Field::Words(IDC_P_STYLE),
+    Field::Words(IDC_P_AVOID),
+    Field::Words(IDC_P_TITLE),
+    Field::Tick(IDC_P_EXACT),
+    Field::Tick(IDC_P_WRITE),
+    Field::Tick(IDC_P_MUSIC),
+    Field::Pick(IDC_P_VOICE),
+    Field::Number(IDC_P_LENGTH),
+];
+pub const SPEECH_DRAFT: &str = "speech";
 
 const IDD_STEMS: u16 = 133;
 const IDC_T_ABOUT: i32 = 1340;
@@ -334,6 +359,7 @@ unsafe fn effect_init(hwnd: HWND, a: &AskedEffect) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_S_KEY, &keys, at);
     set_text(hwnd, IDC_S_TITLE, &e.title);
+    drafts::open(hwnd, EFFECT_DRAFT, &EFFECT_DRAFTED, drafts::Clear::Empty);
     focus(hwnd, IDC_S_DESC);
 }
 
@@ -380,6 +406,7 @@ unsafe extern "system" fn effect_proc(
                     match effect_read(hwnd) {
                         Ok(e) => {
                             a.effect = e;
+                            drafts::keep(hwnd, true);
                             let _ = EndDialog(hwnd, IDOK.0 as isize);
                         }
                         Err((why, at)) => {
@@ -389,7 +416,12 @@ unsafe extern "system" fn effect_proc(
                     }
                     1
                 }
+                drafts::IDC_CLEAR => {
+                    drafts::clear(hwnd);
+                    1
+                }
                 x if x == IDCANCEL.0 => {
+                    drafts::keep(hwnd, false);
                     let _ = EndDialog(hwnd, IDCANCEL.0 as isize);
                     1
                 }
@@ -487,7 +519,9 @@ unsafe fn speech_init(hwnd: HWND, a: &AskedSpeech) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_P_WORKSPACE, &spaces, at);
     set_text(hwnd, IDC_P_TITLE, &s.title);
-    focus(hwnd, if s.write { IDC_P_WRITE } else { IDC_P_EXACT });
+    drafts::open(hwnd, SPEECH_DRAFT, &SPEECH_DRAFTED, drafts::Clear::Empty);
+    let write = checked(hwnd, IDC_P_WRITE);
+    focus(hwnd, if write { IDC_P_WRITE } else { IDC_P_EXACT });
 }
 
 unsafe fn speech_read(hwnd: HWND, a: &AskedSpeech) -> Result<Speech, (String, i32)> {
@@ -542,6 +576,7 @@ unsafe extern "system" fn speech_proc(
                     match speech_read(hwnd, a) {
                         Ok(s) => {
                             a.speech = s;
+                            drafts::keep(hwnd, true);
                             let _ = EndDialog(hwnd, IDOK.0 as isize);
                         }
                         Err((why, at)) => {
@@ -551,7 +586,12 @@ unsafe extern "system" fn speech_proc(
                     }
                     1
                 }
+                drafts::IDC_CLEAR => {
+                    drafts::clear(hwnd);
+                    1
+                }
                 x if x == IDCANCEL.0 => {
+                    drafts::keep(hwnd, false);
                     let _ = EndDialog(hwnd, IDCANCEL.0 as isize);
                     1
                 }

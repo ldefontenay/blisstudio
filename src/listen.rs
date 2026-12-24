@@ -493,7 +493,14 @@ fn hush_opening(hwnd: HWND, s: &mut State) {
         }
         let waiting = s.player.as_ref().is_none_or(|p| !p.ready());
         if waiting && in_front {
-            say(hwnd, "Please wait.");
+            say(
+                hwnd,
+                if crate::web::finishing_change() {
+                    "Please wait. A change on suno.com is being finished first, which can take up to a minute."
+                } else {
+                    "Please wait."
+                },
+            );
         }
     }
 }

@@ -31,6 +31,23 @@ use crate::error::{Error, Result};
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const RETRIES: u32 = 3;
 
+/// Tools that make something, or spend credits, each time they are called:
+/// sent once only, unless Suno certainly did not act on it (log entry 27,
+/// item 4). `audio-download` is not one: a second time is free.
+const ONCE: [&str; 11] = [
+    "audio-create",
+    "audio-covers-create",
+    "audio-extensions-create",
+    "audio-mashups-create",
+    "audio-full-song",
+    "audio-stems-create",
+    "sounds-create",
+    "speech-create",
+    "audio-listen",
+    "playlists-create",
+    "workspaces-create",
+];
+
 pub struct Client {
     http: reqwest::Client,
     tokens: Mutex<Tokens>,
@@ -60,7 +77,11 @@ impl Client {
         self.next_id.fetch_add(1, Ordering::SeqCst) + 1
     }
 
-    async fn post_once(&self, body: &Value, access_token: &str) -> Result<reqwest::Response> {
+    async fn post_once(
+        &self,
+        body: &Value,
+        access_token: &str,
+    ) -> std::result::Result<reqwest::Response, reqwest::Error> {
         let mut req = self
             .http
             .post(MCP_URL)
@@ -72,7 +93,7 @@ impl Client {
         if let Some(sid) = session {
             req = req.header("Mcp-Session-Id", sid);
         }
-        Ok(req.send().await?)
+        req.send().await
     }
 
     /// Renew the sign-in, unless another task already has since `used` was read.
@@ -136,14 +157,16 @@ impl Client {
 
     /// Call a tool and return the JSON inside its reply. Retries network
     /// failures, 429 and 5xx three times with increasing delay, and renews the
-    /// sign-in once on 401.
+    /// sign-in once on 401. A tool in [`ONCE`] is retried only when Suno
+    /// cannot have acted on it; otherwise the error is `Error::Unsure`.
     pub async fn call_tool(&self, name: &str, arguments: Value) -> Result<Value> {
         let mut attempt = 0;
         loop {
             match self.call_tool_once(name, &arguments).await {
                 Ok(v) => return Ok(v),
                 Err(Failure::Final(e)) => return Err(e),
-                Err(Failure::Retry(e)) => {
+                Err(Failure::Lost(_)) if ONCE.contains(&name) => return Err(Error::Unsure),
+                Err(Failure::Retry(e) | Failure::Lost(e)) => {
                     if attempt >= RETRIES {
                         return Err(e);
                     }
@@ -168,7 +191,7 @@ impl Client {
         let mut resp = self
             .post_once(&body, &token)
             .await
-            .map_err(Failure::Retry)?;
+            .map_err(Failure::from_sending)?;
         if resp.status().as_u16() == 401 {
             self.renew(&token).await.map_err(Failure::from_error)?;
             if let Ok(mut s) = self.session.lock() {
@@ -179,7 +202,7 @@ impl Client {
             resp = self
                 .post_once(&body, &token)
                 .await
-                .map_err(Failure::Retry)?;
+                .map_err(Failure::from_sending)?;
         }
         match resp.status().as_u16() {
             200 => {}
@@ -190,7 +213,7 @@ impl Client {
                 )));
             }
             s if s >= 500 => {
-                return Err(Failure::Retry(Error::Suno(format!(
+                return Err(Failure::Lost(Error::Suno(format!(
                     "it had an internal error (HTTP {s}). Try again later."
                 ))));
             }
@@ -200,7 +223,7 @@ impl Client {
                 ))));
             }
         }
-        let reply = read_reply(resp, id).await.map_err(Failure::Retry)?;
+        let reply = read_reply(resp, id).await.map_err(Failure::Lost)?;
         if let Some(err) = reply.get("error") {
             let msg = err["message"].as_str().unwrap_or("unknown error");
             return Err(Failure::Final(Error::Suno(sentence(msg))));
@@ -278,12 +301,26 @@ fn sentence(text: &str) -> String {
     }
 }
 
+#[derive(Debug)]
 enum Failure {
+    /// Suno did not act on it: safe to send again.
     Retry(Error),
+    /// Suno may have acted on it, but its answer did not come.
+    Lost(Error),
     Final(Error),
 }
 
 impl Failure {
+    /// The request could not be sent, or its answer did not come. Without a
+    /// connection, it never left.
+    fn from_sending(e: reqwest::Error) -> Failure {
+        if e.is_connect() {
+            Failure::Retry(e.into())
+        } else {
+            Failure::Lost(e.into())
+        }
+    }
+
     fn from_error(e: Error) -> Failure {
         match e {
             Error::Network(_) => Failure::Retry(e),
@@ -338,6 +375,39 @@ fn parse_event_stream(text: &str) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A request that never left may be sent again; one whose answer was
+    /// lost may have been acted on.
+    #[tokio::test]
+    async fn a_lost_answer_is_not_a_failed_connection() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let http = reqwest::Client::new();
+        let taken = tokio::spawn(async move {
+            use tokio::io::AsyncReadExt;
+            let (mut s, _) = listener.accept().await.unwrap();
+            let _ = s.read(&mut [0u8; 1024]).await;
+            // Dropped without an answer, and the listener with it.
+        });
+        let lost = http.post(&url).body("x").send().await.unwrap_err();
+        assert!(matches!(Failure::from_sending(lost), Failure::Lost(_)));
+        taken.await.unwrap();
+        let refused = http.post(&url).body("x").send().await.unwrap_err();
+        assert!(matches!(Failure::from_sending(refused), Failure::Retry(_)));
+    }
+
+    /// Every tool that makes something is sent once only, as Suno names it.
+    #[test]
+    fn what_makes_something_is_sent_once() {
+        let tools = include_str!("../docs/suno-tools.json");
+        for name in ONCE {
+            assert!(tools.contains(&format!("\"{name}\"")), "{name}");
+        }
+        use crate::remix::Kind;
+        for kind in [Kind::Cover, Kind::Extend, Kind::Mashup, Kind::Words] {
+            assert!(ONCE.contains(&kind.tool()));
+        }
+    }
 
     #[test]
     fn event_stream_skips_notifications() {

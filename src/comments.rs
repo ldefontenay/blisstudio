@@ -12,6 +12,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
+use crate::drafts::{self, Field};
 use crate::wide;
 
 const IDD_COMMENTS: u16 = 134;
@@ -22,23 +23,28 @@ const IDC_C_WRITE: i32 = 1351;
 /// when posting, and BlisStudio says so if it is shorter.
 pub const LONGEST: usize = 500;
 
+/// The name of the draft of a comment on the song `id`.
+pub fn draft_key(id: &str) -> String {
+    format!("comment:{id}")
+}
+
 struct Shown {
+    key: String,
     title: Vec<u16>,
     body: Vec<u16>,
-    draft: Vec<u16>,
     write: bool,
     posted: Option<String>,
 }
 
-/// Shows the comments, with `draft` in the box to write in. Focus starts on
+/// Shows the comments on the song `id`, with any draft in the box to write in. Focus starts on
 /// the comments, or in the box when `write` is true. Gives the words to
 /// post, if the user chose Post; None if the window was closed.
-pub fn show(owner: HWND, title: &str, text: &str, draft: &str, write: bool) -> Option<String> {
+pub fn show(owner: HWND, id: &str, title: &str, text: &str, write: bool) -> Option<String> {
     let mut shown = Shown {
+        key: draft_key(id),
         title: wide(title),
         // Edit controls want CRLF; a bare newline is read as a stray character.
         body: wide(&text.replace("\r\n", "\n").replace('\n', "\r\n")),
-        draft: wide(draft),
         write,
         posted: None,
     };
@@ -89,10 +95,15 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             let _ = SetWindowLongPtrW(hwnd, GWLP_USERDATA, lparam.0);
             let _ = SetWindowTextW(hwnd, PCWSTR(shown.title.as_ptr()));
             let _ = SetDlgItemTextW(hwnd, IDC_C_TEXT, PCWSTR(shown.body.as_ptr()));
-            let _ = SetDlgItemTextW(hwnd, IDC_C_WRITE, PCWSTR(shown.draft.as_ptr()));
             if let Some(box_) = item(hwnd, IDC_C_WRITE) {
                 SendMessageW(box_, EM_LIMITTEXT, Some(WPARAM(LONGEST)), None);
             }
+            drafts::open(
+                hwnd,
+                &shown.key,
+                &[Field::Words(IDC_C_WRITE)],
+                drafts::Clear::Empty,
+            );
             focus_first(hwnd, shown.write);
             let _ = PostMessageW(Some(hwnd), WM_REFOCUS, WPARAM(0), LPARAM(0));
             0 // focus set
@@ -105,7 +116,12 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
         WM_COMMAND => {
             let id = (wparam.0 & 0xFFFF) as i32;
             let shown = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Shown);
+            if id == drafts::IDC_CLEAR {
+                drafts::clear(hwnd);
+                return 1;
+            }
             if id == IDCANCEL.0 {
+                drafts::keep(hwnd, false);
                 let _ = EndDialog(hwnd, 0);
                 return 1;
             }
@@ -126,6 +142,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     return 1;
                 }
                 shown.posted = Some(words);
+                drafts::keep(hwnd, true);
                 let _ = EndDialog(hwnd, 1);
                 return 1;
             }

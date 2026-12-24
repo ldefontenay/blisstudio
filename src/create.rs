@@ -17,6 +17,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
+use crate::drafts::{self, Field};
 use crate::message;
 use crate::suno::Group;
 use crate::ui::{focus, get_text, set_text};
@@ -60,6 +61,26 @@ const CUSTOM_ONLY: [i32; 11] = [
     IDC_C_VARIETY_LABEL,
     IDC_C_VARIETY,
     IDC_C_MAX,
+];
+
+/// What a draft of this window holds: all but the workspace, which follows
+/// the one shown.
+const DRAFTED: [Field; 15] = [
+    Field::Words(IDC_C_DESC),
+    Field::Words(IDC_C_LYRICS),
+    Field::Words(IDC_C_STYLE),
+    Field::Words(IDC_C_TITLE),
+    Field::Words(IDC_C_AVOID),
+    Field::Tick(IDC_C_SIMPLE),
+    Field::Tick(IDC_C_CUSTOM),
+    Field::Tick(IDC_C_INSTRUMENTAL),
+    Field::Tick(IDC_C_MAX),
+    Field::Pick(IDC_C_MODEL),
+    Field::Pick(IDC_C_GENDER),
+    Field::Pick(IDC_C_VARIETY),
+    Field::Number(IDC_C_LENGTH),
+    Field::Number(IDC_C_WEIRD),
+    Field::Number(IDC_C_INFLUENCE),
 ];
 
 const GENDERS: [(&str, Option<&str>); 3] = [
@@ -158,9 +179,31 @@ pub struct Request {
     pub variety: Option<u32>,
     pub workspace: Option<Group>,
     pub max_mode: bool,
+    /// The song it makes again, by its ID: it has a draft of its own.
+    pub again: Option<String>,
 }
 
 impl Request {
+    /// The name of its draft (drafts.rs).
+    pub fn draft_key(&self) -> String {
+        match &self.again {
+            Some(id) => format!("again:{id}"),
+            None => "create".into(),
+        }
+    }
+
+    /// Itself without the words typed, for after they were cleared.
+    pub fn without_words(&self) -> Request {
+        Request {
+            description: String::new(),
+            lyrics: String::new(),
+            style: String::new(),
+            title: String::new(),
+            avoid: String::new(),
+            ..self.clone()
+        }
+    }
+
     /// What is wrong with it, said plainly, and the box to go back to.
     pub fn problem(&self) -> Option<(String, i32)> {
         let too_long = |what: &str, text: &str, most: usize, id: i32| {
@@ -435,8 +478,16 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
         None => "Each Create makes two songs, from your song credits.".into(),
     };
     set_text(hwnd, IDC_C_CREDITS, &credits);
-    show_mode(hwnd, r.custom);
-    focus(hwnd, if r.custom { IDC_C_LYRICS } else { IDC_C_DESC });
+    let clear = if r.again.is_some() {
+        drafts::Clear::Back
+    } else {
+        drafts::Clear::Empty
+    };
+    drafts::open(hwnd, &r.draft_key(), &DRAFTED, clear);
+    // As the draft has it, if there is one.
+    let custom = checked(hwnd, IDC_C_CUSTOM);
+    show_mode(hwnd, custom);
+    focus(hwnd, if custom { IDC_C_LYRICS } else { IDC_C_DESC });
 }
 
 /// The boxes read into a request, or what is wrong and where.
@@ -480,6 +531,7 @@ unsafe fn read(hwnd: HWND, a: &Asked) -> Result<Request, (String, i32)> {
             .checked_sub(1)
             .and_then(|i| a.workspaces.get(i).cloned()),
         max_mode: checked(hwnd, IDC_C_MAX),
+        again: a.request.again.clone(),
     };
     match r.problem() {
         Some(p) => Err(p),
@@ -499,6 +551,11 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             let id = (wparam.0 & 0xFFFF) as i32;
             let a = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Asked);
             match id {
+                drafts::IDC_CLEAR => {
+                    drafts::clear(hwnd);
+                    show_mode(hwnd, checked(hwnd, IDC_C_CUSTOM));
+                    1
+                }
                 IDC_C_SIMPLE | IDC_C_CUSTOM => {
                     show_mode(hwnd, id == IDC_C_CUSTOM);
                     0
@@ -507,6 +564,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     match read(hwnd, a) {
                         Ok(r) => {
                             a.request = r;
+                            drafts::keep(hwnd, true);
                             let _ = EndDialog(hwnd, IDOK.0 as isize);
                         }
                         Err((why, at)) => {
@@ -519,9 +577,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 x if x == IDCANCEL.0 => {
                     // Kept for next time, even unsent: typing lyrics again
                     // would be a loss.
-                    if let Ok(r) = read(hwnd, a) {
-                        a.request = r;
-                    }
+                    drafts::keep(hwnd, false);
                     let _ = EndDialog(hwnd, IDCANCEL.0 as isize);
                     1
                 }

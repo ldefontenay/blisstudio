@@ -240,7 +240,11 @@ pub enum UiEvent {
     SignInEnded,
     /// Suno's sign-in page, to show. It holds the client ID: never logged.
     SignInPage(String),
-    SignedIn(Me),
+    /// Who is signed in, and the list their songs come in: the one given
+    /// with SignIn, or 0 at start.
+    SignedIn(Me, u64),
+    /// Suno has taken what was sent with this draft (drafts.rs).
+    Used(String),
     SignedOut,
     /// The sign-in is missing or no longer works, so the window offers to
     /// sign in. True if there was one and it has expired.
@@ -367,6 +371,17 @@ impl Sink {
         }
     }
 
+    /// List `list` is not coming, for a reason already said.
+    fn no_list(&self, list: u64) {
+        self.send(UiEvent::ListDone {
+            list,
+            count: 0,
+            asked: false,
+            more: false,
+            failed: true,
+        });
+    }
+
     fn say(&self, text: impl Into<String>, sound: Option<Sound>) {
         self.send(UiEvent::Say(text.into(), sound));
     }
@@ -434,6 +449,13 @@ struct Shared {
 }
 
 impl Shared {
+    /// Another account may come next: none of this one's links stay.
+    fn forget_links(&self) {
+        if let Ok(mut links) = self.links.lock() {
+            links.clear();
+        }
+    }
+
     fn kept_link(&self, id: &str) -> Option<String> {
         let links = self.links.lock().ok()?;
         links
@@ -502,6 +524,12 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         _ => {}
     }
     let Some(client) = client(&shared, &sink).await else {
+        // The window waits for the list: it must hear that none comes.
+        match command {
+            Command::Start => sink.no_list(0),
+            Command::Show { list, .. } => sink.no_list(list),
+            _ => {}
+        }
         return;
     };
     match command {
@@ -578,6 +606,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
                 serde_json::json!({ "id": id }),
                 format!("Joining {name} with the songs it continues, into one song. It costs nothing. You will hear when it is ready."),
                 format!("the whole of {name}"),
+                None,
             )
             .await
         }
@@ -611,6 +640,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
                 effect.args(),
                 format!("Making {what}. You will hear when they are ready."),
                 what,
+                Some(crate::extras::EFFECT_DRAFT),
             )
             .await
         }
@@ -623,6 +653,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
                 speech.args(),
                 format!("Making {what}. You will hear when they are ready."),
                 what,
+                Some(crate::extras::SPEECH_DRAFT),
             )
             .await
         }
@@ -718,8 +749,11 @@ async fn connect() -> Result<Client, Error> {
 /// workspaces, and which songs can be played: all that is wanted at start.
 async fn everything(client: &Client, sink: &Sink, asked: bool, list: u64) {
     match suno::me(client).await {
-        Ok(me) => sink.send(UiEvent::SignedIn(me)),
-        Err(e) => return sink.error(e),
+        Ok(me) => sink.send(UiEvent::SignedIn(me, list)),
+        Err(e) => {
+            sink.error(e);
+            return sink.no_list(list);
+        }
     }
     match suno::usage(client).await {
         Ok(u) => {
@@ -783,6 +817,7 @@ async fn create(client: &Client, sink: &Sink, request: &crate::create::Request) 
         request.args(),
         format!("Creating two songs: {what}. You will hear when they are ready."),
         what,
+        Some(&request.draft_key()),
     )
     .await
 }
@@ -834,12 +869,14 @@ async fn make_remix(client: &Client, sink: &Sink, r: &crate::remix::Remix) {
         r.args(&lyrics, end),
         format!("Making {what}. You will hear when it is ready."),
         what,
+        Some(&r.draft_key()),
     )
     .await
 }
 
 /// Starts `tool` making songs, says `begun`, then waits until they can be
-/// heard; `what` is said when they are ready.
+/// heard; `what` is said when they are ready. `draft`: what was typed for
+/// it, no longer needed once Suno has taken it.
 async fn make(
     client: &Client,
     sink: &Sink,
@@ -847,10 +884,17 @@ async fn make(
     args: serde_json::Value,
     begun: String,
     what: String,
+    draft: Option<&str>,
 ) {
     sink.say(begun, Some(Sound::Done));
+    // What is there before, to tell what is new should the answer be lost.
+    let before = newest(client).await;
     let ids = match suno::create(client, tool, args).await {
         Ok(ids) => ids,
+        Err(Error::Unsure) => match look_for_new(client, sink, before).await {
+            Some(ids) => ids,
+            None => return,
+        },
         // Suno's own words were "Audio is not an extension" (milestone 5
         // test): said plainly, with what to do instead.
         Err(e) if tool == "audio-full-song" && e.to_string().contains("not an extension") => {
@@ -861,6 +905,9 @@ async fn make(
         }
         Err(e) => return sink.error(e),
     };
+    if let Some(key) = draft {
+        sink.send(UiEvent::Used(key.to_string()));
+    }
     // The credits are fewer now.
     if let Ok(u) = suno::usage(client).await {
         sink.send(UiEvent::Usage(u));
@@ -868,19 +915,93 @@ async fn make(
     wait_for(client, sink, &ids, what).await;
 }
 
+/// The newest songs in the library, by ID; None if Suno would not say.
+async fn newest(client: &Client) -> Option<HashSet<String>> {
+    let page = suno::songs(client, &View::Mine, None).await.ok()?;
+    Some(page.songs.into_iter().map(|s| s.id).collect())
+}
+
+/// The connection was lost before Suno said whether it is making songs: the
+/// library is looked in, for up to a minute, for songs that were not there
+/// `before`. Says what it found; the new songs, if any.
+async fn look_for_new(
+    client: &Client,
+    sink: &Sink,
+    before: Option<HashSet<String>>,
+) -> Option<Vec<String>> {
+    let Some(before) = before else {
+        sink.error(Error::Unsure);
+        return None;
+    };
+    sink.say(
+        "The connection was lost before Suno answered. Looking in your library to see whether it is making it.",
+        None,
+    );
+    let mut looked = false;
+    for _ in 0..4 {
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        let Some(now) = newest(client).await else {
+            continue;
+        };
+        looked = true;
+        let new: Vec<String> = now.difference(&before).cloned().collect();
+        if !new.is_empty() {
+            sink.say(
+                "Suno did get it, and is making it. You will hear when it is ready.",
+                Some(Sound::Done),
+            );
+            return Some(new);
+        }
+    }
+    if looked {
+        sink.say(
+            "Nothing new has appeared in your library, so Suno most likely did not get it. It was not sent again, so that nothing is paid for twice. Ctrl+I says your credits; if they are as before, try again.",
+            Some(Sound::Refused),
+        );
+    } else {
+        sink.error(Error::Unsure);
+    }
+    None
+}
+
+/// How many times in a row Suno may fail to answer while it is waited for,
+/// before giving up: what it is making goes on meanwhile.
+const MOST_MISSES: u32 = 6;
+
+/// Whether waiting may go on after this error: a lost connection may come
+/// back, but a sign-in that has expired will not.
+fn may_pass(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Network(_) | Error::Suno(_) | Error::Unreadable | Error::Unsure
+    )
+}
+
 /// Waits until the songs are finished or have failed, then says so.
 async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String) {
     let mut songs = Vec::new();
+    let mut misses = 0;
     for _ in 0..MOST_WAITS {
         match suno::wait(client, ids).await {
             Ok(s) => {
+                misses = 0;
                 let done = !s.is_empty() && s.iter().all(suno::settled);
                 songs = s;
                 if done {
                     break;
                 }
             }
-            Err(e) => return sink.error(e),
+            Err(e) => {
+                misses += 1;
+                if !may_pass(&e) || misses >= MOST_MISSES {
+                    sink.error(e);
+                    return sink.say(
+                        format!("BlisStudio stopped waiting for {what}. Suno goes on making it, and F5 shows it in My songs once it is done."),
+                        None,
+                    );
+                }
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
         }
     }
     // Suno takes the credits once the songs are made, so they are asked for
@@ -1003,6 +1124,7 @@ async fn stems(
         return sink.error(Error::Unreadable);
     }
     let mut last = group;
+    let mut misses = 0;
     for _ in 0..180 {
         if suno::text(&last["status"]) != "pending" {
             break;
@@ -1015,8 +1137,16 @@ async fn stems(
             )
             .await
         {
-            Ok(v) => last = v,
-            Err(e) => return sink.error(e),
+            Ok(v) => {
+                misses = 0;
+                last = v;
+            }
+            Err(e) => {
+                misses += 1;
+                if !may_pass(&e) || misses >= MOST_MISSES {
+                    return sink.error(e);
+                }
+            }
         }
     }
     let ids = stem_ids(&last);
@@ -1395,6 +1525,7 @@ async fn from_midi(client: &Client, sink: &Sink, path: &Path, description: &str)
         args,
         format!("Suno has {name}. Making a song that plays it: Suno checks the notes first, so it takes longer than most."),
         format!("the song from {name}"),
+        None,
     )
     .await
 }
@@ -1928,6 +2059,7 @@ async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink, list: u64) {
         Ok(c) => {
             let c = Arc::new(c);
             *shared.client.lock().await = Some(c.clone());
+            shared.forget_links();
             sink.say("Signed in to Suno.", Some(Sound::Finished));
             everything(&c, sink, true, list).await;
         }
@@ -1945,6 +2077,7 @@ async fn sign_in(shared: &Shared, cancel: Cancel, sink: &Sink, list: u64) {
 /// happens even if Suno cannot be reached.
 async fn sign_out(shared: &Shared, sink: &Sink) {
     let client = shared.client.lock().await.take();
+    shared.forget_links();
     let tokens = match client {
         Some(c) => Some(c.tokens().await),
         None => crate::auth::load().ok().flatten(),

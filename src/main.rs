@@ -10,6 +10,7 @@ mod comments;
 mod config;
 mod copies;
 mod create;
+mod drafts;
 mod error;
 mod extras;
 mod listen;

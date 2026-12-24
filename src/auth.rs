@@ -71,6 +71,9 @@ const CLIENT_NAME: &str = "BlisStudio";
 /// Every scope the MCP resource offers, as asked for in phase 0.
 const SCOPES: &str = "api:v0 credits:spend download library:read library:search library:write offline_access profile:read";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long a connection from the browser may stay silent. Browsers open
+/// spare ones and send nothing on them, and the reply must not wait behind.
+const CALLBACK_READ: Duration = Duration::from_secs(2);
 const AUTH_FILE: &str = "auth.bin";
 
 /// Everything needed to call Suno as the signed-in user. Never logged.
@@ -376,6 +379,12 @@ pub async fn refresh(http: &reqwest::Client, tokens: &Tokens) -> Result<Tokens> 
     Ok(fresh)
 }
 
+/// Whether Suno's sign-in server says the sign-in is no longer valid, as
+/// with invalid_grant. Being busy (429) or slow (408) does not say that.
+fn refused(status: u16) -> bool {
+    matches!(status, 400 | 401 | 403)
+}
+
 async fn tokens_from_reply(
     resp: reqwest::Response,
     client_id: String,
@@ -383,13 +392,12 @@ async fn tokens_from_reply(
 ) -> Result<Tokens> {
     let status = resp.status();
     let reply: Value = resp.json().await.unwrap_or(Value::Null);
-    if status.is_client_error() {
-        // invalid_grant and the like: the sign-in is no longer valid.
+    if refused(status.as_u16()) {
         return Err(Error::SignInExpired);
     }
     if !status.is_success() {
         return Err(Error::Suno(format!(
-            "its sign-in server returned HTTP {}.",
+            "its sign-in server could not answer now (HTTP {}). Try again in a minute.",
             status.as_u16()
         )));
     }
@@ -433,7 +441,10 @@ async fn wait_for_callback(listener: TcpListener, expected_state: &str) -> Resul
             continue;
         };
         let mut buf = vec![0u8; 8192];
-        let n = stream.read(&mut buf).await.unwrap_or(0);
+        let n = match tokio::time::timeout(CALLBACK_READ, stream.read(&mut buf)).await {
+            Ok(Ok(n)) if n > 0 => n,
+            _ => continue,
+        };
         let request = String::from_utf8_lossy(&buf[..n]);
         let target = request
             .lines()
@@ -517,6 +528,30 @@ async fn respond(stream: &mut TcpStream, status: &str, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_refusal_ends_the_sign_in() {
+        assert!(refused(400) && refused(401));
+        assert!(!refused(429) && !refused(408) && !refused(500));
+    }
+
+    /// A browser's spare, silent connection does not hold up the reply.
+    #[tokio::test]
+    async fn a_silent_connection_does_not_block_the_reply() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        let waiting = tokio::spawn(wait_for_callback(listener, "s1"));
+        let _silent = TcpStream::connect(at).await.unwrap();
+        let mut real = TcpStream::connect(at).await.unwrap();
+        real.write_all(b"GET /callback?code=c1&state=s1 HTTP/1.1\r\n\r\n")
+            .await
+            .unwrap();
+        let code = tokio::time::timeout(Duration::from_secs(10), waiting)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(code.unwrap(), "c1");
+    }
 
     #[test]
     fn tokens_never_show_in_debug_output() {

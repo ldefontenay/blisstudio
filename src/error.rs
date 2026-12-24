@@ -20,6 +20,9 @@ pub enum Error {
     Network(String),
     /// Suno answered, but with an error. The text says which.
     Suno(String),
+    /// The request may have reached Suno, but no answer came back. It was
+    /// not sent again, as it makes or spends something.
+    Unsure,
     /// Suno answered with something BlisStudio could not read, which is most
     /// likely a change on Suno's side.
     Unreadable,
@@ -48,6 +51,10 @@ impl fmt::Display for Error {
                 "Could not reach Suno: {why} Check your internet connection, then try again."
             ),
             Error::Suno(why) => write!(f, "Suno reported a problem: {why}"),
+            Error::Unsure => write!(
+                f,
+                "The connection was lost before Suno answered, so BlisStudio cannot tell whether this was done. It was not asked for again, so that nothing is made or paid for twice. F5 shows how things are now, and Ctrl+I your credits: look before you try again."
+            ),
             Error::Unreadable => write!(
                 f,
                 "BlisStudio could not understand Suno's reply. Try again later. If it keeps happening, Suno may have changed how it answers, and a newer version of BlisStudio may be needed."

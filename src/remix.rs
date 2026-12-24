@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
 use crate::create::{check, checked, chosen, fill, item, number};
+use crate::drafts::{self, Field};
 use crate::message;
 use crate::suno::Group;
 use crate::ui::{focus, get_text, set_text};
@@ -189,6 +190,29 @@ const SOMETIMES: [i32; 23] = [
     IDC_R_MAX,
 ];
 
+/// What a draft of this window holds: all but the workspace, which follows
+/// the one shown, and the time to continue from, which is last and left out
+/// when the Play window gave one.
+const DRAFTED: [Field; 17] = [
+    Field::Words(IDC_R_WORDS),
+    Field::Words(IDC_R_LYRICS),
+    Field::Words(IDC_R_STYLE),
+    Field::Words(IDC_R_TITLE),
+    Field::Words(IDC_R_AVOID),
+    Field::Tick(IDC_R_KEEP),
+    Field::Tick(IDC_R_INSTRUMENTAL),
+    Field::Tick(IDC_R_MAX),
+    Field::Pick(IDC_R_OTHER),
+    Field::Pick(IDC_R_MODEL),
+    Field::Pick(IDC_R_VOICE),
+    Field::Pick(IDC_R_VARIETY),
+    Field::Number(IDC_R_LENGTH),
+    Field::Number(IDC_R_WEIRD),
+    Field::Number(IDC_R_INFLUENCE),
+    Field::Number(IDC_R_AUDIO),
+    Field::Number(IDC_R_AT),
+];
+
 /// A song, as the remix needs it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Source {
@@ -257,6 +281,17 @@ fn clock(secs: f64) -> String {
 }
 
 impl Remix {
+    /// The name of its draft (drafts.rs): one for each song and kind.
+    pub fn draft_key(&self) -> String {
+        let kind = match self.kind {
+            Kind::Cover => "cover",
+            Kind::Extend => "extend",
+            Kind::Mashup => "mashup",
+            Kind::Words => "words",
+        };
+        format!("{kind}:{}", self.source.id)
+    }
+
     /// What is wrong with it, said plainly, and the box to go back to.
     pub fn problem(&self) -> Option<(String, i32)> {
         let too_long = |what: &str, text: &str, most: usize, id: i32| {
@@ -606,6 +641,12 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_R_WORKSPACE, &spaces, at);
     check(hwnd, IDC_R_MAX, r.max_mode);
+    let drafted = if r.at.is_some() {
+        &DRAFTED[..DRAFTED.len() - 1]
+    } else {
+        &DRAFTED[..]
+    };
+    drafts::open(hwnd, &r.draft_key(), drafted, drafts::Clear::Back);
     let shown = r.kind.shows();
     for id in SOMETIMES {
         let on = shown.contains(&id);
@@ -694,6 +735,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     match read(hwnd, a) {
                         Ok(r) => {
                             a.remix = r;
+                            drafts::keep(hwnd, true);
                             let _ = EndDialog(hwnd, IDOK.0 as isize);
                         }
                         Err((why, at)) => {
@@ -703,7 +745,12 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     }
                     1
                 }
+                drafts::IDC_CLEAR => {
+                    drafts::clear(hwnd);
+                    1
+                }
                 x if x == IDCANCEL.0 => {
+                    drafts::keep(hwnd, false);
                     let _ = EndDialog(hwnd, IDCANCEL.0 as isize);
                     1
                 }
