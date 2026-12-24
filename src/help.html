@@ -9,85 +9,268 @@
     h1, h2, h3 { line-height: 1.25; }
     h2 { margin-top: 2.5rem; border-top: 1px solid #ccc; padding-top: 1rem; }
     kbd { font-family: Consolas, "Courier New", monospace; border: 1px solid #999; border-radius: 0.2rem; padding: 0 0.25rem; background: #f7f7f7; }
+    dt { font-weight: 600; margin-top: 0.6rem; }
+    blockquote { margin-left: 1rem; padding-left: 1rem; border-left: 3px solid #999; }
     th, td { text-align: left; padding: 0.3rem 1rem 0.3rem 0; vertical-align: top; }
   </style>
 </head>
 <body>
 <h1>BlisStudio guide</h1>
-<p>Version {{VERSION}}. New to BlisStudio? Start with <a href="#sign-in">Signing in</a>, then <a href="#first-song">Getting started: your first song</a>, three worked examples that take a few minutes each.</p>
+<p>Version {{VERSION}}. Make, play and look after your Suno songs, from the keyboard, with a screen reader.</p>
 
-<h2>What BlisStudio is</h2>
-<p>BlisStudio is an accessible interface for <a href="https://suno.com">Suno</a>, the music maker, built for screen readers first. It works with your own Suno account. It never sees your password: you sign in on Suno's own page.</p>
-<p>It reaches Suno in two ways. Making songs, and most of what concerns your library, goes through Suno's official connection for apps. What that connection does not offer is done on suno.com's own pages, in a browser kept out of sight inside BlisStudio, called the internal browser in this guide: streaming songs, Discover, comments, notifications, the trash, and renaming, deleting or publishing playlists and workspaces.</p>
+<h2 id="contents">Contents</h2>
+<nav aria-label="Contents">
+<ul>
+  <li><a href="#start">Start here</a>
+    <ul>
+      <li><a href="#what">What BlisStudio is</a></li>
+      <li><a href="#how-written">How this guide is written</a></li>
+      <li><a href="#sign-in">Signing in</a></li>
+      <li><a href="#words">Words you will meet</a></li>
+    </ul>
+  </li>
+  <li><a href="#part-1">Part 1: Tutorials</a>
+    <ul>
+      <li><a href="#tutorial-first">Tutorial 1: Your first song, in five minutes</a></li>
+      <li><a href="#tutorial-describe">Tutorial 2: Describe the song you want</a></li>
+      <li><a href="#tutorial-takes">Tutorial 3: Choose between two takes</a></li>
+      <li><a href="#tutorial-lyrics">Tutorial 4: Your own lyrics</a></li>
+      <li><a href="#tutorial-again">Tutorial 5: Make it again, with changes</a></li>
+      <li><a href="#from-suno">If you know suno.com</a></li>
+    </ul>
+  </li>
+  <li><a href="#reference">Part 2: Everything BlisStudio does</a>
+    <ul>
+      <li><a href="#your-songs">Your songs</a></li>
+      <li><a href="#playing">Playing a song</a></li>
+      <li><a href="#streaming">Streaming every song, using the internal browser</a></li>
+      <li><a href="#downloading">Downloading</a></li>
+      <li><a href="#about-song">More about a song</a></li>
+      <li><a href="#several">Choosing several songs</a></li>
+      <li><a href="#trash">Publishing a song, and the trash</a></li>
+      <li><a href="#groups">Playlists and workspaces</a></li>
+      <li><a href="#making">Making a song</a></li>
+      <li><a href="#from-another">Making a song from another</a></li>
+      <li><a href="#sounds-speech">Sound effects and speech</a></li>
+      <li><a href="#stems">Stems and MIDI</a></li>
+      <li><a href="#discover">Discover: other people's music</a></li>
+      <li><a href="#free">On a free Suno account</a></li>
+      <li><a href="#options">Options and sounds</a></li>
+      <li><a href="#how-it-works">How BlisStudio reaches Suno, and what it keeps</a></li>
+      <li><a href="#newer">Newer versions</a></li>
+    </ul>
+  </li>
+  <li><a href="#trouble">When something goes wrong</a></li>
+  <li><a href="#keys">Keys</a></li>
+  <li><a href="#credits">Credits</a>
+</li>
+</ul>
+</nav>
 
-<h2 id="sign-in">Signing in</h2>
+<h2 id="start">Start here</h2>
+<p>Choose the line that sounds like you:</p>
+<ul>
+  <li><strong>"I'm new to Suno."</strong> <a href="#sign-in">Sign in</a>, which takes about two minutes, then do <a href="#tutorial-first">Tutorial 1</a>, your first song, in about five. <a href="#tutorial-describe">Tutorial 2</a>, about ten minutes, is the one that will make your songs better.</li>
+  <li><strong>"I know suno.com."</strong> <a href="#sign-in">Sign in</a>, then read <a href="#from-suno">If you know suno.com</a>: a table of what you do there, and where it is here.</li>
+  <li><strong>"I know BlisStudio, and want to look something up."</strong> Go to <a href="#keys">the keys</a>, or to <a href="#reference">Part 2</a>, which describes everything. Your screen reader's list of headings is a quick way through it.</li>
+  <li><strong>"Something is not working."</strong> Go to <a href="#trouble">When something goes wrong</a>.</li>
+</ul>
+
+<h3 id="what">What BlisStudio is</h3>
+<p><a href="https://suno.com">Suno</a> makes music from words. You describe a song, or write its lyrics, and a minute or two later you hear it, sung and played. BlisStudio is a small Windows app for doing that with a screen reader. It works with your own Suno account, free or paid, and what you make is on suno.com too.</p>
+<p>It never sees your password: you sign in on Suno's own page.</p>
+
+<h3 id="how-written">How this guide is written</h3>
+<ul>
+  <li>Part 1 is a set of short tutorials. Each says what you will learn, gives a worked example to follow, then says what just happened. They build on each other, but you can begin anywhere.</li>
+  <li>A menu item is written with its menu first: <strong>Create, New song</strong> means open the Create menu, then choose New song.</li>
+  <li>Making songs uses song credits. Each tutorial says at its start if it does. Nothing is ever spent until you press a button named Create.</li>
+</ul>
+
+<h3 id="sign-in">Signing in</h3>
 <ol>
   <li>Open the File menu with <kbd>Alt</kbd>+<kbd>F</kbd> and choose Sign in to Suno.</li>
-  <li>A window of BlisStudio's own opens on Suno's sign-in page. It is a web page, read as in Edge. Sign in as you usually do, then allow BlisStudio in.</li>
-  <li>The window then goes away by itself. BlisStudio says when you are signed in, then lists your songs.</li>
+  <li>A window of BlisStudio's own opens on Suno's sign-in page. It is a web page, read as in Edge. Sign in as you usually do, then allow BlisStudio in. If you have no account yet, you can make one there.</li>
+  <li>The window goes away by itself. BlisStudio says when you are signed in, then lists your songs. If you have none, it says so.</li>
 </ol>
-<p>That window is BlisStudio's internal browser, so the same sign-in also signs it in to suno.com, and turns on streaming every song (see below). To cancel, close the window with <kbd>Alt</kbd>+<kbd>F4</kbd>. If the internal browser cannot start, Suno's sign-in page opens in your own browser instead; then <kbd>Escape</kbd> in BlisStudio cancels. To sign out, choose Sign out from the File menu. That signs the internal browser out of suno.com too, so you can then sign in with another Suno account, such as a free one to try.</p>
+<p>You do this once. To cancel, close the window with <kbd>Alt</kbd>+<kbd>F4</kbd>. If the window cannot open, Suno's page opens in your own browser instead; then <kbd>Escape</kbd> in BlisStudio cancels.</p>
 
-<h2 id="first-song">Getting started: your first song</h2>
-<p>These three examples make real songs, so each uses song credits: Suno makes two songs for each Create, and the New song window says how many credits you have. <a href="#sign-in">Sign in</a> first, if you have not yet.</p>
+<h3 id="words">Words you will meet</h3>
+<dl>
+  <dt>Song credits</dt>
+  <dd>What Suno charges for making songs. Your plan gives you some, and <kbd>Ctrl</kbd>+<kbd>I</kbd> says how many are left. Two songs usually take 10.</dd>
+  <dt>Download credits</dt>
+  <dd>A separate count, for saving songs to your computer. The first download of a song uses one. Playing never does.</dd>
+  <dt>Take</dt>
+  <dd>Suno makes two songs each time, from the same request. They are two takes, often quite different. BlisStudio calls them "v1" and "v2".</dd>
+  <dt>Style</dt>
+  <dd>Words for how the song sounds: the kind of music, the mood, the instruments and the voice, such as "acoustic folk, warm, female vocals".</dd>
+  <dt>Section tag</dt>
+  <dd>A word in square brackets, on a line of its own in the lyrics, such as [Verse] or [Chorus]. It tells Suno which part of the song comes next.</dd>
+  <dt>Cover</dt>
+  <dd>The same song again, in a new style or voice.</dd>
+  <dt>Extend</dt>
+  <dd>More of a song, carrying on from a time you choose.</dd>
+  <dt>Mash up</dt>
+  <dd>Two songs blended into a new one.</dd>
+  <dt>Stems</dt>
+  <dd>A song's separate parts, such as the vocals alone, for a music program.</dd>
+  <dt>Weirdness</dt>
+  <dd>How far Suno may stray from the expected: low is conventional, high is experimental.</dd>
+  <dt>Style influence</dt>
+  <dd>How closely Suno follows your style words: low takes them loosely, high keeps to them.</dd>
+  <dt>Variety</dt>
+  <dd>How far Suno rewrites your style words before it starts. Off uses them as you wrote them; Max can end up somewhere quite different.</dd>
+  <dt>Audio influence</dt>
+  <dd>In a cover or an extension, how close to the first song the new one stays.</dd>
+  <dt>Max Mode</dt>
+  <dd>Suno works harder to keep a song consistent from start to end, for more credits.</dd>
+  <dt>Playlist and workspace</dt>
+  <dd>A playlist holds songs in an order, and a song can be in many. A workspace is more like a folder: a song is in one at most.</dd>
+  <dt>The internal browser</dt>
+  <dd>A web browser kept out of sight inside BlisStudio. It does on suno.com's own pages what Suno offers no other way, such as streaming.</dd>
+</dl>
 
-<h3 id="tutorial-simple">Example 1: a song from a few words</h3>
-<h4>What you will learn</h4>
-<p>How to ask Suno for a song in your own words, and how to hear it.</p>
-<h4>Worked example</h4>
-<p>You would like a gentle song about the sea, and you do not mind what words it sings.</p>
+<h2 id="part-1">Part 1: Tutorials</h2>
+
+<h3 id="tutorial-first">Tutorial 1: Your first song, in five minutes</h3>
+<p><strong>What you will learn:</strong> how to ask for a song in your own words, and hear it. It uses song credits, usually 10.</p>
+<p><strong>Worked example:</strong> you would like a gentle song about the sea, and you do not mind what words it sings.</p>
 <ol>
-  <li>In the main window, press <kbd>Ctrl</kbd>+<kbd>N</kbd>. The New song window opens, and its first line says how many song credits you have. "Simple: describe the song, and Suno writes it" is chosen already, and you are in the box below it, "Describe the song".</li>
+  <li>In the main window, press <kbd>Ctrl</kbd>+<kbd>N</kbd>. The New song window opens. You are in a box called "Describe the song".</li>
   <li>Type: a gentle folk song about the sea, sung by a woman, with guitar and a soft violin.</li>
   <li>Press <kbd>Alt</kbd>+<kbd>R</kbd>, for Create. In this box, <kbd>Enter</kbd> only starts a new line.</li>
-  <li>The window closes, and BlisStudio says it is making the songs. Carry on with anything else.</li>
-  <li>A minute or two later, a rising sound plays and BlisStudio says the two songs' names. They are at the top of My songs, and the first one starts playing in the Play window.</li>
-  <li>In the Play window, <kbd>Alt</kbd>+<kbd>P</kbd> pauses, <kbd>Left</kbd> and <kbd>Right</kbd> move by 2 seconds, <kbd>L</kbd> says the line being sung, and <kbd>Escape</kbd> closes it. At the end, the second take plays.</li>
+  <li>The window closes, and BlisStudio says it is making the songs. Do something else if you like.</li>
+  <li>A minute or two later, a rising sound plays, BlisStudio says the two songs' names, and the first one starts playing.</li>
+  <li>While it plays, <kbd>Alt</kbd>+<kbd>P</kbd> pauses, and <kbd>Page Down</kbd> goes to the second take. <kbd>Escape</kbd> closes the Play window.</li>
 </ol>
-<h4>What just happened</h4>
-<p>Suno wrote the lyrics, chose a style and a title, and made two takes of the song, which usually differ quite a lot. Both are now in your Suno library, as on suno.com. If a new song does not start playing, see Options, Play new songs when ready; and if it opens on suno.com instead, see <a href="#streaming">Streaming every song</a>.</p>
+<p><strong>What just happened:</strong> Suno wrote the lyrics, chose a style and a title, and made two takes. Both are at the top of your list, under My songs, and on suno.com too.</p>
+<p><strong>Good to know:</strong></p>
+<ul>
+  <li>To hear a song again, find it in the list and press <kbd>Enter</kbd>.</li>
+  <li>If it does not start playing by itself, look in the Options menu: "Play new songs when ready" may be off. If it opens in your web browser instead, turn on "Stream songs using internal browser" there.</li>
+  <li>Wondering how it is getting on? <kbd>Ctrl</kbd>+<kbd>G</kbd> says what is going on.</li>
+</ul>
 
-<h3 id="tutorial-lyrics">Example 2: your own lyrics, with section tags</h3>
-<h4>What you will learn</h4>
-<p>How to give Suno your own words, marked into verses and choruses, without typing the brackets by hand.</p>
-<h4>Worked example</h4>
-<p>You have written a short song, with one verse and a chorus.</p>
+<h3 id="tutorial-describe">Tutorial 2: Describe the song you want</h3>
+<p><strong>What you will learn:</strong> how to turn "a nice song" into the song in your head. Reading it is free; trying the example uses song credits, usually 10.</p>
+<p>Suno fills in whatever you leave out, with something ordinary. So the more of these you say, the more the song is yours. Think of six questions:</p>
 <ol>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>N</kbd>, then <kbd>Alt</kbd>+<kbd>U</kbd> for "Custom: your own lyrics and style". The boxes change for your own words. Press <kbd>Alt</kbd>+<kbd>L</kbd> to reach "Lyrics".</li>
+  <li><strong>What kind of music?</strong> Folk, soul, synth-pop, bossa nova, a brass band march. Two kinds together work well too, such as "country with a disco beat".</li>
+  <li><strong>What mood?</strong> Tender, defiant, sleepy, triumphant.</li>
+  <li><strong>How fast?</strong> A slow waltz, mid-tempo, fast and breathless.</li>
+  <li><strong>What instruments?</strong> Two or three are enough: "fingerpicked guitar and cello".</li>
+  <li><strong>Who sings?</strong> A man or a woman, and how: "an older man, half spoken, close to the microphone".</li>
+  <li><strong>What is it about?</strong> One particular moment beats a big subject.</li>
+</ol>
+<p><strong>Worked example:</strong> you want a song about missing home.</p>
+<p>A weak description:</p>
+<blockquote><p>A sad song about missing home.</p></blockquote>
+<p>Suno has to guess nearly everything, so you will probably get a piano ballad about home in general. A stronger one:</p>
+<blockquote><p>A slow country waltz, tender and a little funny, with acoustic guitar and pedal steel, sung by an older man with a worn voice. He is phoning home from a motel and pretending he likes the food.</p></blockquote>
+<ol>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>N</kbd>, and type the stronger description, or one of your own that answers the six questions.</li>
+  <li>Press <kbd>Alt</kbd>+<kbd>R</kbd>, and listen to both takes when they are ready.</li>
+</ol>
+<p><strong>What just happened:</strong> you decided the things that matter to you, and left Suno the rest.</p>
+<p><strong>Three more pairs, weak then stronger:</strong></p>
+<ul>
+  <li>"Happy birthday song for my sister." Then: "A cheeky ska birthday song for my sister Jo, who is always late, with bouncy horns and a crowd shouting her name in the chorus."</li>
+  <li>"Relaxing music." Then: "A slow instrumental for falling asleep: soft felt piano, distant rain, no drums, no singing."</li>
+  <li>"A rock song." Then: "A fast garage rock song, raw and joyful, with fuzzy guitars and a woman shouting more than singing, about learning to swim at sixty."</li>
+</ul>
+<p><strong>If it did not come out right:</strong></p>
+<ul>
+  <li>Change one thing at a time, so that you hear what each change does.</li>
+  <li>Say what you want rather than what you don't. "Only voice and piano" works better than "no drums". In Custom, the box "Styles to avoid" is the place for what you don't want.</li>
+  <li>Names of famous singers are best left out. Describe the voice instead: "a deep, smoky woman's voice".</li>
+  <li>For no singing at all, tick "Instrumental", <kbd>Alt</kbd>+<kbd>I</kbd>.</li>
+</ul>
+
+<h3 id="tutorial-takes">Tutorial 3: Choose between two takes</h3>
+<p><strong>What you will learn:</strong> how to compare the two songs Suno makes, keep the one you like, and clear away the other, without leaving the Play window. It is free.</p>
+<p><strong>Worked example:</strong> you have two takes of the sea song, and only want the better one.</p>
+<ol>
+  <li>In the list, choose the first of the two and press <kbd>Enter</kbd>. It plays in the Play window.</li>
+  <li>Press <kbd>Page Down</kbd> for the other take, and <kbd>Page Up</kbd> to go back. Compare them as often as you like.</li>
+  <li>On the one you prefer, press <kbd>Ctrl</kbd>+<kbd>L</kbd>. BlisStudio says that you like it.</li>
+  <li>Go to the other one and press <kbd>Delete</kbd>. BlisStudio says it goes to the trash when you close this window. If you change your mind, <kbd>Delete</kbd> again keeps it.</li>
+  <li>Press <kbd>Escape</kbd>. The Play window closes, and the take you marked goes to the trash. That takes a few seconds, and you hear when it is done.</li>
+</ol>
+<p><strong>What just happened:</strong> the take you liked is now also under Liked songs in the Show tree. The other is in the Trash, at the end of the same tree, where <strong>Song, Restore from the trash</strong> can bring it back.</p>
+<p><strong>Good to know:</strong> to compare the same moment in both, <kbd>T</kbd> says how far into the song you are, and <kbd>Left</kbd> and <kbd>Right</kbd> move by 2 seconds.</p>
+
+<h3 id="tutorial-lyrics">Tutorial 4: Your own lyrics</h3>
+<p><strong>What you will learn:</strong> how to give Suno your own words, marked into verses and choruses, without typing brackets by hand. It uses song credits, usually 10.</p>
+<p><strong>Worked example:</strong> you have written a short song, with one verse and a chorus.</p>
+<ol>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>N</kbd>, then <kbd>Alt</kbd>+<kbd>U</kbd> for "Custom: your own lyrics and style". The boxes change. Press <kbd>Alt</kbd>+<kbd>L</kbd> to reach "Lyrics".</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>T</kbd>. A short menu of section tags opens. Press <kbd>V</kbd> for Verse. BlisStudio says "Verse added", and the line reads [Verse].</li>
   <li>You are already on a new line below the tag. Type the verse, a line each, pressing <kbd>Enter</kbd> between lines.</li>
-  <li>At the end of the verse's last line, press <kbd>Ctrl</kbd>+<kbd>T</kbd> and <kbd>C</kbd> for Chorus. The tag goes on a line of its own after the verse, and you are on a new line below it. Type the chorus.</li>
+  <li>At the end of the verse's last line, press <kbd>Ctrl</kbd>+<kbd>T</kbd>, then <kbd>C</kbd> for Chorus. You are on a new line below the new tag. Type the chorus.</li>
   <li>Anywhere in the lyrics, press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> to hear where you are, such as "Chorus, line 2".</li>
   <li>Press <kbd>Alt</kbd>+<kbd>Y</kbd> for Style, and type: acoustic pop, warm, male vocals. Leave the title blank for Suno to give one, or press <kbd>Alt</kbd>+<kbd>T</kbd> and type your own.</li>
   <li>Press <kbd>Alt</kbd>+<kbd>R</kbd> to create. As before, you hear when the songs are ready.</li>
 </ol>
-<h4>What just happened</h4>
-<p>Suno sang your words, and used the tags to shape the song: a chorus is usually sung with more lift, and repeats. Tags are only a guide, and Suno sometimes takes them freely. The same keys work in the lyrics boxes of the Remix windows and of Edit the song's text.</p>
+<p><strong>What just happened:</strong> Suno sang your words, and used the tags to shape the song: a chorus usually has more lift than a verse. Tags are a guide, and Suno sometimes takes them freely.</p>
+<p><strong>Good to know:</strong></p>
+<ul>
+  <li>The six questions of <a href="#tutorial-describe">Tutorial 2</a> work for Style too. The lyrics answer the last one, so Style covers the other five, in a few words with commas between.</li>
+  <li>If you press <kbd>Escape</kbd> before you have finished, your words are kept, and are there the next time you press <kbd>Ctrl</kbd>+<kbd>N</kbd>.</li>
+  <li>Want to sing along? In the Play window, <kbd>L</kbd> says the line being sung.</li>
+</ul>
 
-<h3 id="tutorial-again">Example 3: make it again, with changes</h3>
-<h4>What you will learn</h4>
-<p>How to start a new song from one you have made, keeping what you liked.</p>
-<h4>Worked example</h4>
-<p>You like the song from Example 2, but you would like it slower, sung by a woman.</p>
+<h3 id="tutorial-again">Tutorial 5: Make it again, with changes</h3>
+<p><strong>What you will learn:</strong> how to start a new song from one you have made, keeping what you liked. It uses song credits, usually 10.</p>
+<p><strong>Worked example:</strong> you like the song from Tutorial 4, but want it slower, and sung by a woman.</p>
 <ol>
-  <li>In My songs, choose the song, and open the Create menu with <kbd>Alt</kbd>+<kbd>C</kbd>. Choose "Make this song again, with changes". It is also first in the Remix submenu of the context menu, on <kbd>Shift</kbd>+<kbd>F10</kbd> or the Applications key.</li>
+  <li>In My songs, choose the song. Then choose <strong>Create, Make this song again, with changes</strong>.</li>
   <li>The New song window opens in Custom, with the song's title, lyrics and style filled in.</li>
   <li>Press <kbd>Alt</kbd>+<kbd>Y</kbd> for Style, and change it to: slow acoustic ballad, warm, female vocals. Change any lyrics you like.</li>
   <li>Press <kbd>Alt</kbd>+<kbd>R</kbd> to create.</li>
 </ol>
-<h4>What just happened</h4>
-<p>This is a new song, not a change to the old one, which stays as it was; suno.com calls it "reuse prompt". To keep the old song's sound and change only some of it, Cover, Extend, or Edit this song with words, in the Remix menu, start from the song's own audio instead. See <a href="#from-another">Making a song from another</a>.</p>
+<p><strong>What just happened:</strong> you made a new song from the same words. The old one stays as it was. The tune is new too.</p>
+<p><strong>To keep the tune,</strong> choose <strong>Create, Cover this song</strong> instead: it starts from the song's own sound. The Create menu has other ways to build on a song, described in <a href="#from-another">Making a song from another</a>.</p>
 
-<h2>Your songs</h2>
-<p>The list holds your songs, newest first. Each reads its title, its style, how long it is and the day it was made, then "downloaded" if it has been downloaded, and "liked" if you like it. Suno makes two songs at a time with the same title, so those read "v1" and "v2" after the title; v1 is the older.</p>
+<h3 id="from-suno">If you know suno.com</h3>
+<p>What you do on suno.com, and where it is in BlisStudio:</p>
+<table>
+  <tr><th scope="col">On suno.com</th><th scope="col">In BlisStudio</th></tr>
+  <tr><td>Create, Simple or Custom</td><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td></tr>
+  <tr><td>Reuse prompt</td><td>Create, Make this song again, with changes</td></tr>
+  <tr><td>Cover, Extend, Mashup</td><td>The Create menu, or Remix in a song's context menu</td></tr>
+  <tr><td>Get whole song</td><td>Create, Get the whole song, after extending</td></tr>
+  <tr><td>Get stems</td><td>Create, Get stems</td></tr>
+  <tr><td>Upload audio</td><td>Create, Upload your own audio</td></tr>
+  <tr><td>Voices</td><td>Create, Your voices</td></tr>
+  <tr><td>Sounds</td><td>Create, Sound effect</td></tr>
+  <tr><td>Library, liked songs, playlists, workspaces</td><td>The Show tree, <kbd>Alt</kbd>+<kbd>W</kbd></td></tr>
+  <tr><td>Search your library</td><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td></tr>
+  <tr><td>Search all of Suno</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></td></tr>
+  <tr><td>Home and Explore</td><td>Discover, in the Show tree</td></tr>
+  <tr><td>Like</td><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td></tr>
+  <tr><td>Song details, edit title and lyrics</td><td><kbd>Alt</kbd>+<kbd>Enter</kbd>, and <kbd>F2</kbd></td></tr>
+  <tr><td>Publish</td><td>Song, Make public</td></tr>
+  <tr><td>Trash</td><td><kbd>Delete</kbd>, and Trash at the end of the Show tree</td></tr>
+  <tr><td>Comments and notifications</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td></tr>
+  <tr><td>Studio, and videos</td><td>Not in BlisStudio: use suno.com</td></tr>
+</table>
+
+<h2 id="reference">Part 2: Everything BlisStudio does</h2>
+<p>For looking things up. It begins with your songs, then goes on to making new ones, other people's music, and settings.</p>
+
+<h3 id="your-songs">Your songs</h3>
+<p>The list holds your songs, newest first. Each reads its title, then "still being made" or "failed" if it is, its style, how long it is and the day it was made, then "downloaded", "liked" and "public" if they are true of it. Suno makes two songs at a time with the same title, so those read "v1" and "v2" after the title; v1 is the older.</p>
 <p>The Show tree, <kbd>Alt</kbd>+<kbd>W</kbd>, beside the list, chooses which songs the list holds: your songs, the songs you like, those you have downloaded, and, in its Playlists and Workspaces branches, each playlist and workspace with how many songs it holds. <kbd>Right Arrow</kbd> opens a branch and <kbd>Left Arrow</kbd> closes it; typing the first letters of a name goes to it. Moving through the tree with the arrows fetches nothing, so you can explore it freely. <kbd>Enter</kbd> shows the list you are on and moves to it; leaving the tree with <kbd>Tab</kbd> shows it too.</p>
-<p><kbd>Ctrl</kbd>+<kbd>F</kbd> finds your own songs by words in their title or style, and lists them. It works like a search in File Explorer: <kbd>Escape</kbd> or <kbd>Backspace</kbd> goes back to the list you were in, on the song you were on, and the search leaves the tree.</p>
+<p><kbd>Ctrl</kbd>+<kbd>F</kbd> finds your own songs by words in their title or style, and lists them. It works like a search in File Explorer: <kbd>Escape</kbd> or <kbd>Backspace</kbd> goes back to the list you were in, on the song you were on, at once, and the search leaves the tree.</p>
+<p>When something finishes while another window is open, such as New song, you hear a sound and a few words, and nothing interrupts what you are typing. If it has a window of its own, such as an answer from Ask Suno, or the Play window for a new song, that opens once you close the one you are in.</p>
+<p><strong>View, What is going on</strong>, <kbd>Ctrl</kbd>+<kbd>G</kbd>, says what is being made, uploaded, downloaded or changed, for how long, and what waits its turn. If you close BlisStudio while a download, an upload or a change is under way, it asks first. Songs Suno is making go on without BlisStudio.</p>
 
-<h2>Playing a song</h2>
+<h3 id="playing">Playing a song</h3>
 <p><kbd>Enter</kbd> on a song plays it in the Play window, if it has been downloaded once. Suno lets apps play only those. Any other song opens on suno.com in your browser, where it can be played, unless you choose to stream every song using the internal browser, as the next part explains.</p>
 <p>In the Play window:</p>
 <table>
-  <tr><th>Key</th><th>What it does</th></tr>
+  <tr><th scope="col">Key</th><th scope="col">What it does</th></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>P</kbd>, or <kbd>Enter</kbd> on the Play or pause button, where the window opens</td><td>Play or pause</td></tr>
   <tr><td><kbd>Left</kbd> and <kbd>Right</kbd></td><td>2 seconds back or forward</td></tr>
   <tr><td><kbd>Home</kbd> and <kbd>End</kbd></td><td>The start, or 10 seconds before the end</td></tr>
@@ -98,6 +281,9 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Download the song</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Extend the song from where it is: playing pauses, and the Extend window opens with that time filled in</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> and <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>About the music, and Ask Suno about this song, as in the Song menu</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Like the song, or take the like away</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Mark one of your songs for the trash, or take the mark off; it goes there when the Play window closes</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>What is going on, such as songs being made</td></tr>
   <tr><td><kbd>L</kbd></td><td>Say the line being sung</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td>Read along: each line is said as it starts, until you press it again</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Close the Play window</td></tr>
@@ -105,16 +291,17 @@
 <p>At the end of a song the next one plays, unless you turn that off in the Options menu.</p>
 <p>The lines come from Suno, which times each word of a song's lyrics against the singing. The first time a song is played, Suno may take a few minutes to time it, so <kbd>L</kbd> may say so at first; it is free. An instrumental has no lines, and Suno cannot time every song, such as some mashups. Read-along speaks over the music, so it is best with the speech a little quieter, or the song slowed down.</p>
 
-<h2 id="streaming">Streaming every song, using the internal browser</h2>
-<p>BlisStudio can play songs that have never been downloaded too, through suno.com's own player, in a browser kept out of sight inside BlisStudio. Signing in to Suno turns this on. To turn it off, or on again, choose <strong>Options, Stream songs using internal browser</strong>; the next time you sign in, it is turned on again.</p>
+<h3 id="streaming">Streaming every song, using the internal browser</h3>
+<p>BlisStudio can play songs that have never been downloaded too, through suno.com's own player, in a browser kept out of sight inside BlisStudio. Signing in to Suno turns this on. To turn it off, or on again, choose <strong>Options, Stream songs using internal browser</strong>. Once you have turned it off, it stays off, even if you sign in again.</p>
 <p>That browser needs signing in to suno.com once, as any browser does. Signing in to Suno, from the File menu, does it, as above: it is the same window. If streaming is turned on and that browser is not signed in, BlisStudio offers to sign in there and then. BlisStudio's browser remembers the sign-in, in its own folder; nothing is taken from your own browser.</p>
 <p>The Play window then works as before, with the same keys. The sound comes from suno.com, so a song takes a second or two to start, speed keeps the voice's pitch as a browser does, and playing a song this way counts as a play on suno.com, as it would there. Songs you have downloaded still play in BlisStudio's own player.</p>
 <p>Suno's terms forbid automated use of its website. Playing your own songs through Suno's own player gathers nothing, but it is automation of their site, so it is your choice whether to use it. It may stop working when Suno changes its website, until BlisStudio is mended.</p>
 
-<h2>Downloading</h2>
+<h3 id="downloading">Downloading</h3>
 <p><kbd>Ctrl</kbd>+<kbd>D</kbd> downloads the chosen song as an MP3, into the BlisStudio folder in your Music folder, named as the list names it, such as "Bubu-Bubu v2". <strong>File, Open the download folder in File Explorer</strong> takes you there. The first download of a song uses one of your download credits, so BlisStudio asks first, and says how many you have. After that the song can be played in BlisStudio whenever you like, and downloaded again at no cost. Playing never uses a credit.</p>
+<p>With several songs chosen, they download one after another, in order, and BlisStudio asks one question for all those that need a credit. To download to another folder, choose <strong>Options, All options</strong>.</p>
 
-<h2>More about a song</h2>
+<h3 id="about-song">More about a song</h3>
 <p><kbd>Alt</kbd>+<kbd>Enter</kbd> shows a song's details: its style, length, who can see it, how often it has been played, and its lyrics, in a box you can read with the arrow keys. <kbd>Ctrl</kbd>+<kbd>L</kbd> likes the song, or takes the like away.</p>
 <p>Two more, in the Song menu, cost nothing:</p>
 <ul>
@@ -123,19 +310,46 @@
 </ul>
 <p>Each answer opens in a box you can read with the arrow keys. In the Play window, <kbd>Ctrl</kbd>+<kbd>B</kbd> and <kbd>Ctrl</kbd>+<kbd>K</kbd> do the same for the song playing, and the answer opens over it.</p>
 <p><strong>Edit the song's text</strong>, in the Song menu, or <kbd>F2</kbd> in the list, changes one of your songs' title, its lyrics, and the description on its suno.com page, in one window. In the lyrics, <kbd>Enter</kbd> starts a new line; <kbd>Tab</kbd> to Save. Only what you change is sent, and it costs nothing. New lyrics change the words shown with the song, not the music: Suno times them again for the read-along within a few minutes.</p>
-<p>The context menu, on <kbd>Shift</kbd>+<kbd>F10</kbd> or the Applications key, has the details, like and others, and also opens the song's page on suno.com or copies its link.</p>
+<p>The context menu, on <kbd>Shift</kbd>+<kbd>F10</kbd> or the Applications key, has the details, like and others, and also opens the song's page on suno.com or copies its link. It holds only what fits the row you are on, so a creator or a playlist in Discover has a shorter one.</p>
 
-<h2>Publishing a song, and the trash</h2>
+<h3 id="several">Choosing several songs</h3>
+<p>The list can choose several songs at once, with the usual Windows keys. Moving with the arrow keys chooses one song, as before.</p>
 <ul>
-  <li><strong>Song, Make public</strong> asks first, then publishes the song: anyone can find it on your profile and in search on suno.com. A song still being made is published once it is finished. Suno allows 100 publishes a day. <strong>Make private</strong> undoes it. A public song says "public" in the list.</li>
-  <li><strong>Song, Move to trash</strong>, or <kbd>Delete</kbd> on a song, asks, then moves it to the trash on suno.com. It is the way to clear out the take of two you do not want. In a playlist, <kbd>Delete</kbd> takes the song out of the playlist instead, leaving it in your library. Several songs can be moved one after another: each waits its turn, and each is said when done.</li>
+  <li><kbd>Shift</kbd> with the up or down arrow, <kbd>Home</kbd> or <kbd>End</kbd> chooses every song from where you started.</li>
+  <li><kbd>Ctrl</kbd> with the up or down arrow moves without changing what is chosen. <kbd>Ctrl</kbd>+<kbd>Space</kbd> then chooses the song you are on, or leaves it out, and says how many are chosen.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>A</kbd> chooses every song in the list.</li>
+</ul>
+<p>Then <kbd>Delete</kbd> moves them all to the trash, after one question, one after another; you hear as each goes. In a playlist, Delete takes them all out of it. Download, Restore from the trash, Add to playlist and Move to workspace work on them all too; <strong>New playlist...</strong> makes one playlist with every chosen song in it. Play, details and the rest work on the song you are on. Delete permanently works on one song at a time, as it cannot be undone.</p>
+
+<h3 id="trash">Publishing a song, and the trash</h3>
+<ul>
+  <li><strong>Song, Make public</strong> asks first, then publishes the song: anyone can find it on your profile and in search on suno.com. A song still being made is published once it is finished. Suno allows 100 publishes a day. <strong>Make private, unpublish</strong> undoes it. A public song says "public" in the list.</li>
+  <li><strong>Song, Move to trash</strong>, or <kbd>Delete</kbd> on a song, asks, then moves it to the trash on suno.com. For the take of two you do not want, see <a href="#tutorial-takes">Tutorial 3</a>. In a playlist, <kbd>Delete</kbd> takes the song out of the playlist instead, leaving it in your library. Several songs can be moved one after another: each waits its turn, and each is said when done.</li>
   <li><strong>Trash</strong>, at the end of the Show tree, lists what is in the trash on suno.com: songs, and playlists, which say "a playlist". It takes a few seconds to fetch. <strong>Song, Restore from the trash</strong> puts the chosen one back. A song in the trash can still be played.</li>
   <li><strong>Song, Delete permanently</strong>, or <kbd>Delete</kbd> in the Trash, deletes the chosen song for good, after asking, with Keep it as the default. It cannot be restored afterwards. suno.com cannot delete playlists permanently, only restore them.</li>
 </ul>
 <p>Suno lets apps publish songs, so BlisStudio does that through Suno's connection for apps. It does not let apps use the trash, so BlisStudio does that on suno.com's own pages, in its internal browser, as the next part explains.</p>
 
-<h2>Making a song</h2>
-<p><strong>Create, New song</strong>, or <kbd>Ctrl</kbd>+<kbd>N</kbd>, opens the New song window. Each Create makes two songs, from your song credits; the window says how many credits you have. Nothing is spent until you press Create.</p>
+<h3 id="groups">Playlists and workspaces</h3>
+<p>A playlist holds songs in an order, and a song can be in many playlists. A workspace is a folder for songs: a song is in one workspace at most. Both are in the Show tree, under Playlists and Workspaces, with how many songs each holds.</p>
+<ul>
+  <li><strong>Song, Add to playlist</strong> lists your playlists: choose one, and the chosen song is added at its end. <strong>New playlist...</strong>, at the bottom, asks for a name, makes a private playlist, and puts the song in it.</li>
+  <li><kbd>Delete</kbd>, or <strong>Song, Remove from this playlist</strong>, takes the song out of the playlist shown. The song stays in your library; adding it back puts it at the end.</li>
+  <li><strong>Song, Move to workspace</strong> lists your workspaces: choose one, and the song moves there, out of any other. <strong>New workspace...</strong> makes one and moves the song into it.</li>
+  <li><strong>Song, Take out of this workspace</strong> takes the song out of the workspace shown. It stays in your library, in no workspace.</li>
+</ul>
+<p>The same items are in the context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. None of this spends a credit.</p>
+<h4>Renaming, deleting and publishing</h4>
+<p>The <strong>Library</strong> menu, <kbd>Alt</kbd>+<kbd>I</kbd>, acts on the playlist or workspace chosen in the Show tree, and names it in each item:</p>
+<ul>
+  <li><strong>Rename</strong>, or <kbd>F2</kbd> in the Show tree, asks for the new name.</li>
+  <li><strong>Delete</strong>, or <kbd>Delete</kbd> in the Show tree, asks first, then puts it in the trash on suno.com. A playlist can be restored from the Trash, in the Show tree. A playlist's songs stay in your library. A workspace's songs may go to the trash with it, as Suno decides; they can be recovered there too.</li>
+  <li><strong>Make public</strong> asks first, then lets anyone find the playlist on suno.com. <strong>Make private</strong> undoes it. Workspaces are always private.</li>
+</ul>
+<p>The same items are in the Show tree's context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. Suno does not let apps do these things through its connection for apps, so BlisStudio does them on suno.com's own page, in its internal browser, out of sight, as you would there. That browser must be signed in, which signing in to Suno does. It takes a few seconds; BlisStudio says when it is done, or what went wrong. It may stop working when Suno changes its website, until BlisStudio is mended; suno.com itself can always do it. While the internal browser is playing a song, close the Play window first.</p>
+
+<h3 id="making">Making a song</h3>
+<p><strong>Create, New song</strong>, or <kbd>Ctrl</kbd>+<kbd>N</kbd>, opens the New song window. Each Create makes two songs, from your song credits; the window's first line says what they will probably cost, and how many you have. Suno does not tell apps a price, so BlisStudio goes by what the last ones took. Nothing is spent until you press Create.</p>
 <p>Choose one of two ways at the top:</p>
 <ul>
   <li><strong>Simple</strong>: describe the song in your own words, such as "a gentle folk song about the sea, sung by a woman". Suno writes the lyrics and chooses the style.</li>
@@ -148,8 +362,8 @@
 <p>If the connection is lost just as you press Create, BlisStudio does not send it a second time, as you could pay twice. It looks in your library instead, for up to a minute, and says whether the songs are being made.</p>
 <p>BlisStudio says when it has begun. A song takes a minute or two. When the songs can be heard, a rising sound plays and BlisStudio says their names; they are at the top of My songs. With <strong>Options, Play new songs when ready</strong> ticked, the first one starts playing in the Play window, unless a Play window is open already.</p>
 
-<h2 id="from-another">Making a song from another</h2>
-<p>The <strong>Create</strong> menu, and <strong>Remix</strong> in the context menu, make new songs from the song chosen in the list. Each opens the Remix window, which says what will be made and how many song credits you have. Suno usually makes two songs each time. Nothing is spent until you press Create.</p>
+<h3 id="from-another">Making a song from another</h3>
+<p>The <strong>Create</strong> menu, and <strong>Remix</strong> in the context menu, make new songs from the song chosen in the list. Each opens the Remix window, which says what will be made, what it will probably cost and how many song credits you have. Suno usually makes two songs each time. Nothing is spent until you press Create.</p>
 <ul>
   <li><strong>Make this song again, with changes</strong>: the New song window, in Custom, with the song's title, lyrics and style filled in, to change before you press Create. It makes a new song from those words, not from the song's sound; suno.com calls this "reuse prompt". It works on other people's songs too, from what their page shows.</li>
   <li><strong>Cover this song</strong>: the song again, in a new style or voice. It sings the song's own lyrics unless you type others, or untick "Sing the song's own lyrics". The style starts as the song's own, to change.</li>
@@ -160,11 +374,11 @@
 </ul>
 <p>Audio influence says how close to the original the new song stays: low reinterprets freely, high stays near it. The other settings are those of the New song window. As with a new song, you hear when the songs are ready, and they go to the top of My songs.</p>
 <p>In the Play window, <kbd>Ctrl</kbd>+<kbd>E</kbd> pauses the song and opens the Extend window, carrying on from where you are. Find the moment by ear, press it, and the time is filled in for you.</p>
-<h3>Your own audio</h3>
+<h4>Your own audio</h4>
 <p><strong>Create, Upload your own audio...</strong> opens Windows' own Open window. Choose an audio file, such as an MP3, WAV or M4A, and press Upload. BlisStudio sends it to Suno, which makes it a song in your library, named after the file. Suno writes down the lyrics it hears, and may mishear some. You hear when it is ready, and it goes to the top of My songs. From there it is a song like any other: cover it, extend it, or mash it up. Suno decides which files and lengths it takes, and says so if it refuses one.</p>
 <p>A cover of an upload keeps much of how the upload is performed, as Audio influence starts high: a spoken recording tends to stay spoken, with music added around it. To hear it sung, it is worth trying a cover with Audio influence low, such as 20, a style that asks for singing, such as "melodic female vocals, sung", and the words typed in Lyrics, a line each. Suno decides in the end, and its two takes often differ, so a second try can help.</p>
 
-<h3 id="voice">Your own voice, and your own models</h3>
+<h4 id="voice">Your own voice, and your own models</h4>
 <p>Suno can sing a song in your own voice, from a recording of you singing. <strong>Create, Make your own voice, on suno.com...</strong> opens suno.com's Create page in your own browser, where you may need to sign in to suno.com the first time. There, choose the Voice button, then Create Voice, and Record, or Upload Audio for a recording you have already, of at least 10 seconds of your singing, in a quiet place. suno.com then asks you to prove it is your own voice. Making a voice is done on suno.com, as Suno lets apps use voices but not make them; some plans have no voices.</p>
 <p>Once your voice is ready, come back to BlisStudio: it asks Suno for your voices again. Your voices, and those you have saved or loved on suno.com, are then offered:</p>
 <ul>
@@ -178,14 +392,14 @@
 <p>Voices made public on suno.com have pages of their own, with a Favorite button. A voice you love there is offered in BlisStudio with your own, if Suno lets you sing in it.</p>
 <p>If your plan lets you train custom models on suno.com, they are offered in the <strong>Model</strong> box of New song and the Remix windows, after Suno's own, as "Your model" and its name, with those shared with you.</p>
 
-<h2>Sound effects and speech</h2>
+<h3 id="sounds-speech">Sound effects and speech</h3>
 <p>Two more items in the <strong>Create</strong> menu make things that are not songs. They go to the top of My songs, like songs, and play the same way.</p>
 <ul>
   <li><strong>Sound effect...</strong>: describe a sound, such as "rain on a tin roof" or "boom bap drums", and Suno makes two, for 1 song credit each. Tick "Loop" for a sound made to repeat without a join, such as a drum groove. The tempo and key are for fitting a loop to a song; leave them for Suno to choose otherwise.</li>
   <li><strong>Speech...</strong>: spoken words, for 5 song credits a take, and Suno makes two takes. Choose "Speak these words exactly" and type them, or "Let Suno write the words" and say what it should talk about. Delivery, such as "calm narrator, warm", is only for words you type. Voice chooses a man's or a woman's voice, or one of your own suno.com voices if you have any. "Music under the speech" adds a music bed.</li>
 </ul>
 <p>When Suno cannot make something, BlisStudio says so in Suno's own words. In testing, Suno charged nothing for takes it could not make.</p>
-<h3>Getting the sound you want</h3>
+<h4>Getting the sound you want</h4>
 <p>Suno made its Sounds for music: samples, drum hits, loops and effects to mix into songs. So a sound often comes out musical, and a scene, such as "a tall ship lifting anchor with the crew chanting", tends to become a short piece of music about it. Suno's own advice:</p>
 <ul>
   <li>Describe one sound, briefly, in sound words: "whoosh", "rumble", "crash", "bark", "kick drum", "ambiance". "Wind howling strong" works better than "the sound of a lot of wind outside during a storm".</li>
@@ -200,7 +414,7 @@
   <li>Speech is new at Suno, a beta: accents can wander, and pauses can be very dramatic.</li>
 </ul>
 
-<h2>Stems and MIDI</h2>
+<h3 id="stems">Stems and MIDI</h3>
 <ul>
   <li><strong>Create, Get stems, the song's parts...</strong> splits the chosen song into stems, each a song of its own in your library, named such as "Night - Vocals". Choose "Vocals and instrumental", 4 stems for 10 song credits, or "Twelve parts", such as drums, bass and strings, 24 stems for 50. Suno makes two takes of each part. A part the song does not have comes out nearly silent. A stem cannot be split again. It is also in the context menu, under Remix.
   <p>The window also asks what to do with the stems when they are ready: download them into a folder as WAV files, best for a music program; as MP3 files, which are smaller; or leave them on suno.com for now. The folder is named after the song, such as "Night stems", in your download folder, with a file for each part and take, such as "Night - Vocals, take 1.wav". Stems BlisStudio makes stay out of My songs, so they do not crowd it; <strong>Song, Download the stems into a folder...</strong> downloads them again, from the song they came from.</p>
@@ -209,7 +423,7 @@
   <li><strong>Song, Save as a MIDI file...</strong> asks Suno to write down the chosen song's notes, for music software, and saves the .mid file in the download folder. It costs 10 song credits, once: a song transcribed before is free. Suno does this only on its Premier plan, and says so on others.</li>
 </ul>
 
-<h2>Discover: other people's music</h2>
+<h3 id="discover">Discover: other people's music</h3>
 <p>Under <strong>Discover</strong> in the Show tree is music by everyone on Suno, read from suno.com's own pages in the internal browser. Suno gives apps no other way to see it. Each list takes a few seconds to fetch the first time; after that it is kept, and shows at once, until you press <kbd>F5</kbd> to fetch it again.</p>
 <p>A list of several kinds, such as Explore or what Find on suno.com found, has a branch for each kind under it in the tree, once fetched: <strong>Songs</strong>, <strong>Creators</strong> and <strong>Playlists</strong>, each with how many it holds. Each shows only that kind, so you can go straight to the playlists, say, without arrowing past every song.</p>
 <ul>
@@ -223,40 +437,13 @@
 <p>In a list holding songs, creators and playlists, <kbd>Ctrl</kbd>+<kbd>Down</kbd> goes to the first of the next kind, such as from the songs to the first creator, and says how many there are; <kbd>Ctrl</kbd>+<kbd>Up</kbd> goes back to the first of this kind, then of the kind before. Elsewhere, <kbd>Ctrl</kbd> and the arrows move without choosing, as in "Choosing several songs".</p>
 <p>A creator's page brings about a hundred of their songs at first. <strong>View, More songs from this page</strong>, <kbd>Ctrl</kbd>+<kbd>M</kbd>, brings more, and says how many came. So does <kbd>Enter</kbd> on the list's last row, "More from this page".</p>
 <p>On someone else's song, these work: <kbd>Ctrl</kbd>+<kbd>L</kbd> to like it, <strong>Add to playlist</strong>, <strong>Song details</strong>, Cover, Extend and Mash up when its creator allows remixes, <strong>Songs by this creator</strong>, <strong>Follow this creator</strong> and <strong>Unfollow this creator</strong>, in the Song menu. What works only on your own songs, such as Download or Move to trash, says so. Someone else's song in one of your own playlists, or in Liked songs, works the same way, and says who made it.</p>
-<h3>Comments</h3>
+<h4>Comments</h4>
 <p><strong>Song, Comments on this song, Read the comments</strong>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>, reads a song's comments from its page on suno.com, most liked first, and shows them in a window to read with the arrows: who wrote each, when, where in the song if they said, how many likes, then their words, and the replies under it.</p>
 <p>Under the comments, in the same window, is a box for your own: <kbd>Tab</kbd> to it, or <kbd>Alt</kbd>+<kbd>Y</kbd>, type, and press <kbd>Enter</kbd>, or the Post button. Anyone can read a comment, and the song's creator is told. Once it is posted, the comments are read again, so you hear yours among them. If posting fails, your words are kept, and the box starts with them next time. <strong>Write a comment</strong>, in the same submenu, opens the window with focus in that box. <kbd>Escape</kbd> closes the window.</p>
-<h3>Notifications</h3>
+<h4>Notifications</h4>
 <p><strong>Account, Notifications</strong>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>, reads your notifications from suno.com, such as who followed you, or liked or commented on your songs, and shows them in a window to read with the arrows.</p>
 
-<h2>Playlists and workspaces</h2>
-<p>A playlist holds songs in an order, and a song can be in many playlists. A workspace is a folder for songs: a song is in one workspace at most. Both are in the Show tree, under Playlists and Workspaces, with how many songs each holds.</p>
-<ul>
-  <li><strong>Song, Add to playlist</strong> lists your playlists: choose one, and the chosen song is added at its end. <strong>New playlist...</strong>, at the bottom, asks for a name, makes a private playlist, and puts the song in it.</li>
-  <li><kbd>Delete</kbd>, or <strong>Song, Remove from this playlist</strong>, takes the song out of the playlist shown. The song stays in your library; adding it back puts it at the end.</li>
-  <li><strong>Song, Move to workspace</strong> lists your workspaces: choose one, and the song moves there, out of any other. <strong>New workspace...</strong> makes one and moves the song into it.</li>
-  <li><strong>Song, Take out of this workspace</strong> takes the song out of the workspace shown. It stays in your library, in no workspace.</li>
-</ul>
-<p>The same items are in the context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. None of this spends a credit.</p>
-<h3>Renaming, deleting and publishing</h3>
-<p>The <strong>Library</strong> menu, <kbd>Alt</kbd>+<kbd>I</kbd>, acts on the playlist or workspace chosen in the Show tree, and names it in each item:</p>
-<ul>
-  <li><strong>Rename</strong>, or <kbd>F2</kbd> in the Show tree, asks for the new name.</li>
-  <li><strong>Delete</strong>, or <kbd>Delete</kbd> in the Show tree, asks first, then puts it in the trash on suno.com. A playlist can be restored from the Trash, in the Show tree. A playlist's songs stay in your library. A workspace's songs may go to the trash with it, as Suno decides; they can be recovered there too.</li>
-  <li><strong>Make public</strong> asks first, then lets anyone find the playlist on suno.com. <strong>Make private</strong> undoes it. Workspaces are always private.</li>
-</ul>
-<p>The same items are in the Show tree's context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. Suno does not let apps do these things through its connection for apps, so BlisStudio does them on suno.com's own page, in its internal browser, out of sight, as you would there. That browser must be signed in, which signing in to Suno does. It takes a few seconds; BlisStudio says when it is done, or what went wrong. It may stop working when Suno changes its website, until BlisStudio is mended; suno.com itself can always do it. While the internal browser is playing a song, close the Play window first.</p>
-
-<h2>Choosing several songs</h2>
-<p>The list can choose several songs at once, with the usual Windows keys. Moving with the arrow keys chooses one song, as before.</p>
-<ul>
-  <li><kbd>Shift</kbd> with the up or down arrow, <kbd>Home</kbd> or <kbd>End</kbd> chooses every song from where you started.</li>
-  <li><kbd>Ctrl</kbd> with the up or down arrow moves without changing what is chosen. <kbd>Ctrl</kbd>+<kbd>Space</kbd> then chooses the song you are on, or leaves it out, and says how many are chosen.</li>
-  <li><kbd>Ctrl</kbd>+<kbd>A</kbd> chooses every song in the list.</li>
-</ul>
-<p>Then <kbd>Delete</kbd> moves them all to the trash, after one question, one after another; you hear as each goes. In a playlist, Delete takes them all out of it. Download, Restore from the trash, Add to playlist and Move to workspace work on them all too; <strong>New playlist...</strong> makes one playlist with every chosen song in it. Play, details and the rest work on the song you are on. Delete permanently works on one song at a time, as it cannot be undone.</p>
-
-<h2 id="free">On a free Suno account</h2>
+<h3 id="free">On a free Suno account</h3>
 <p>BlisStudio works with a free Suno account too. Tried in December 2026, with 300 free credits:</p>
 <ul>
   <li><strong>Works:</strong> New song, Simple and Custom, with Male or Female; Cover; Extend; Speech; your own voices; playing songs; About the music and Ask Suno; Edit the song's text; playlists and workspaces; Discover. Songs take a little longer than on a paid plan, and a song in your own voice can take several minutes.</li>
@@ -265,17 +452,47 @@
 </ul>
 <p>As a free plan cannot download, its songs play in BlisStudio by streaming, using the internal browser: see <a href="#streaming">Streaming every song</a>.</p>
 
-<h2>Keys in the main window</h2>
+<h3 id="options">Options and sounds</h3>
+<p>The Options menu turns the settings you change most on and off. <strong>Options, All options</strong> opens a window with every setting: the folder for downloaded songs, with a button to browse for another; whether new songs, and the next song, play by themselves; streaming; sounds and how loud they are; and whether test versions of BlisStudio are offered. Songs already downloaded stay where they are when you change the folder.</p>
+<p>BlisStudio plays a short sound when something you did has worked, when something has finished, and when something could not be done.</p>
+
+<h3 id="how-it-works">How BlisStudio reaches Suno, and what it keeps</h3>
+<p>Making songs, and most of what concerns your library, goes through Suno's official connection for apps. What that does not offer is done on suno.com's own pages, in the internal browser: streaming, Discover, comments, notifications, the trash, and renaming, deleting or publishing playlists and workspaces. One sign-in serves both, and <strong>File, Sign out</strong> signs out of both, so you can then sign in with another account.</p>
+<p>Your settings are in <code>%APPDATA%\BlisStudio\blisstudio.conf</code>, a plain text file. Your sign-in is in the same folder, encrypted so only your Windows account can read it. The internal browser keeps its own sign-in and pages in <code>%LOCALAPPDATA%\BlisStudio\Browser</code>; deleting that folder, with BlisStudio closed, signs it out.</p>
+
+<h3 id="newer">Newer versions</h3>
+<p>When BlisStudio starts, it looks on GitHub for a newer version, and says so if there is one. <strong>Help, Check for a newer version</strong> looks again, and offers to install it: it takes a few seconds, then BlisStudio starts again by itself, with your sign-in, settings and downloads as they were. Only finished versions are offered, unless you ask for test versions too, in <strong>Options, All options</strong>.</p>
+
+<h2 id="trouble">When something goes wrong</h2>
+<h3>I want to know what is happening</h3>
+<p>Press <kbd>Ctrl</kbd>+<kbd>G</kbd>. BlisStudio says what it is doing, and for how long, or that nothing is going on. <kbd>Alt</kbd>+<kbd>T</kbd> goes to the Status box, which holds the last thing it said.</p>
+<h3>My song has not arrived</h3>
+<p>Most take a minute or two; a song in your own voice can take several. If BlisStudio has stopped waiting, it says so, and Suno goes on by itself: press <kbd>F5</kbd> in My songs a little later.</p>
+<h3>Enter opens my web browser instead of playing</h3>
+<p>Streaming is off. Choose <strong>Options, Stream songs using internal browser</strong>.</p>
+<h3>The Play window says "Please wait", and nothing plays</h3>
+<p>A streamed song takes a second or two to start. If nothing comes, BlisStudio says why. Check your internet connection, close the window with <kbd>Escape</kbd>, and try again. If streamed songs never play, sign out and in again, from the File menu.</p>
+<h3>The keys do nothing in the Play window</h3>
+<p>You are probably in one of its two text boxes, where the arrows read the text. Press <kbd>Tab</kbd> to leave it.</p>
+<h3>Suno says my plan does not include something</h3>
+<p>Some things need a paid plan: see <a href="#free">On a free Suno account</a>.</p>
+<h3>I moved the wrong song to the trash</h3>
+<p>Choose Trash, the last line of the Show tree, then the song, then <strong>Song, Restore from the trash</strong>.</p>
+<h3>Something on suno.com's pages has stopped working</h3>
+<p>Streaming, Discover, comments and the trash use suno.com's own pages, and can stop when Suno changes them. Choose <strong>Help, Check for a newer version</strong>. Until it is mended, the same thing can be done on suno.com itself: <strong>Song, Open on suno.com</strong> takes you to the song's page.</p>
+
+<h2 id="keys">Keys</h2>
+<p>The Play window's keys are in <a href="#playing">Playing a song</a>.</p>
+<h3>In the main window</h3>
 <table>
-  <tr><th>Key</th><th>What it does</th></tr>
+  <tr><th scope="col">Key</th><th scope="col">What it does</th></tr>
   <tr><td><kbd>Enter</kbd></td><td>Play the chosen song</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Download it</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>Its details and lyrics</td></tr>
   <tr><td><kbd>F2</kbd>, in the list</td><td>Edit the song's title, lyrics and description</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Like it, or take the like away</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Move the song to the trash, after asking; in a playlist, take it out of the playlist; in the Trash, delete it permanently, after asking; in the Show tree, delete the playlist or workspace, after asking, or take a search, or a list opened from Discover, out of the tree</td></tr>
-  <tr><td><kbd>Shift</kbd>+arrows, <kbd>Ctrl</kbd>+<kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Choose several songs; see "Choosing several songs"</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd>, in any lyrics box</td><td>Add a section tag, such as [Verse] or [Chorus]; with <kbd>Shift</kbd>, say which section and line you are in</td></tr>
+  <tr><td><kbd>Shift</kbd>+arrows, <kbd>Ctrl</kbd>+<kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Choose several songs; see <a href="#several">Choosing several songs</a></td></tr>
   <tr><td><kbd>F2</kbd>, in the Show tree</td><td>Rename the playlist or workspace</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>Make a new song</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Find your songs; <kbd>Escape</kbd> goes back</td></tr>
@@ -285,23 +502,24 @@
   <tr><td><kbd>Backspace</kbd>, in the list</td><td>Back to the list before, such as from a playlist to the list it was in; with none, up to the Show tree. <kbd>Escape</kbd> goes back too</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Down</kbd>, <kbd>Ctrl</kbd>+<kbd>Up</kbd>, in Discover</td><td>In a list of songs, creators and playlists: to the next kind, or back to the first of this one</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd>, in Discover</td><td>More songs from this page, such as a creator's older ones</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>What is going on: what is being made, downloaded or waiting</td></tr>
   <tr><td><kbd>F5</kbd></td><td>Fetch the list again</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Say your plan and credits</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>W</kbd></td><td>The Show tree</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>Go to the Status box, or say it again</td></tr>
   <tr><td><kbd>F1</kbd></td><td>This guide</td></tr>
 </table>
+<h3>In the windows that make songs</h3>
+<table>
+  <tr><th scope="col">Key</th><th scope="col">What it does</th></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd>, in a lyrics box</td><td>Add a section tag, such as [Verse] or [Chorus]</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>, in a lyrics box</td><td>Say which section and line you are in</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>R</kbd></td><td>Create, from any box</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>E</kbd></td><td>Clear: empty the window and go back to the defaults, after asking</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Close the window; your words are kept for next time</td></tr>
+</table>
 
-<h2>Sounds</h2>
-<p>BlisStudio plays a short sound when something you did has worked, when something has finished, and when something could not be done. The Options menu turns them off, or makes them quieter or louder. They are the same sounds as NoteFetch's, as the two apps come from the same family.</p>
-
-<h2>Where BlisStudio keeps things</h2>
-<p>Your settings are in <code>%APPDATA%\BlisStudio\blisstudio.conf</code>, a plain text file you can edit while BlisStudio is closed. Your sign-in is in the same folder, encrypted so only your Windows account can read it. The internal browser keeps its own sign-in and pages in <code>%LOCALAPPDATA%\BlisStudio\Browser</code>; deleting that folder, with BlisStudio closed, signs it out.</p>
-
-<h2>Newer versions</h2>
-<p>When BlisStudio starts, it looks on GitHub for a newer version, and says so if there is one. <strong>Help, Check for a newer version</strong> looks again, and offers to install it: it takes a few seconds, then BlisStudio starts again by itself, with your sign-in, settings and downloads as they were.</p>
-
-<h2>Credits</h2>
+<h2 id="credits">Credits</h2>
 <p>BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Suno is a trademark of Suno, Inc. BlisStudio is not made or endorsed by Suno.</p>
 </body>
 </html>
