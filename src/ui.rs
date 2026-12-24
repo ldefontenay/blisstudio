@@ -174,11 +174,11 @@ const WM_PLAY_NEW: u32 = WM_APP + 17;
 
 const WELCOME: &str = "Welcome to BlisStudio, an accessible interface for Suno, the music maker.
 
-BlisStudio works with your own Suno account. It talks to Suno through Suno's official connection for apps, so it never needs your password: you sign in on Suno's own page, in a window of BlisStudio's, and Suno lets BlisStudio in.
+BlisStudio works with your own Suno account, and never needs your password: you sign in on Suno's own page, in a window of BlisStudio's, and Suno lets BlisStudio in. It works through Suno's official connection for apps, and, for what that does not offer, such as streaming and Discover, through suno.com's own pages, in an internal browser kept out of sight.
 
-The list holds your songs, newest first. The Show tree beside it chooses others: the songs you like, those you have downloaded, and, in its Playlists and Workspaces branches, which Right Arrow opens, each playlist and workspace. Ctrl+F finds songs by their title or style.
+The list holds your songs, newest first. The Show tree beside it chooses others: the songs you like, those you have downloaded, and, in its Playlists and Workspaces branches, which Right Arrow opens, each playlist and workspace. Ctrl+F finds songs by their title or style, and Escape goes back.
 
-Enter plays a song in BlisStudio if it has been downloaded once. Suno lets apps play only those, so any other opens on suno.com in your browser, unless you choose Options, Stream songs using internal browser. Ctrl+D downloads a song, after asking you, as the first download of a song uses one of your download credits.
+Enter plays a song. Songs you have not downloaded stream through the internal browser, which signing in turns on; Options, Stream songs using internal browser, turns it off, and they then open on suno.com in your own browser. Ctrl+D downloads a song, after asking you, as the first download of a song uses one of your download credits.
 
 The menus hold every command, with its shortcut. Press Alt to reach them. F1 opens the guide.
 
@@ -186,7 +186,7 @@ Press Enter to close this note.";
 
 const ABOUT: &str = "BlisStudio, version {VERSION}.
 
-An accessible interface for Suno, with a screen reader first. It talks to Suno only through Suno's official MCP server.
+An accessible interface for Suno, with a screen reader first. It works through Suno's official MCP server, and, for what that does not offer, such as streaming, Discover, comments and the trash, through suno.com's own pages in an internal browser.
 
 BlisStudio is free and open source, under the MIT licence. Its sign-in comes from NoteFetch, and through it from plaud-cli by Lee Gonzales, also under the MIT licence. Its windows, player and announcements come from VidFetch.
 

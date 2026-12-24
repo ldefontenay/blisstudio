@@ -10,7 +10,7 @@ own MCP server, and plays songs through suno.com's own player when you choose to
 ## Download
 
 **[Download blisstudio.exe][exe]** or **[blisstudio.zip][zip]** (the same, zipped, which Microsoft
-Edge objects to less). Windows 10 or 11, 64-bit. **This is an early beta.**
+Edge objects to less). Windows 10 or 11, 64-bit.
 
 Nothing to install: put it in a folder of its own and run it. It needs a Suno account, and uses
 Microsoft Edge WebView2, which comes with Windows. Help, Check for a newer version keeps it up to

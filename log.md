@@ -2,6 +2,66 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 28 — Round 1 is built: version 1.0.1 (2026-12-24)
+
+Thank you for your answers. Items 1 to 8, the guide's mistakes (22 to 24) and your point about
+Ctrl+F are done, on the branch `fixes-1.0.1`. **It is ready for you to test:
+`test-milestone-16.txt`.** Nothing has been pushed or released. No credits were spent: still 54 of
+the 200.
+
+### What changed
+
+- **What you type is kept** (3): in every window that makes or writes something, on Escape, when
+  Suno refuses, and after closing BlisStudio. The Remix windows, Edit the song's text and comments
+  keep a draft for each song. Clear is Alt+E in all of them, and asks first. In the Remix windows
+  Weirdness had that letter, so it is now Alt+D.
+- **Publishing** (1) changes only the song the question names. **Trash** (2), and New playlist with
+  several songs, use the songs you chose, whatever happens to the list meanwhile.
+- **Never paid for twice** (4): if the connection is lost while creating, BlisStudio looks in your
+  library for up to a minute and says what it found. Waiting for a song also survives a short loss
+  of connection now.
+- **No more jam** (5): a list being read stops for a song, and is read afterwards. A change, such as
+  moving to the trash, finishes first, and the song waits for it.
+- **Signing out** (6) forgets everything of the account, drafts too, as you may share the computer.
+  The question says so when there are drafts.
+- **F5** (7) and **signing in** (8) no longer get stuck. A cancelled sign-in leaves your list alone.
+- **Ctrl+F** works like File Explorer's search: Escape or Backspace goes back to the list and song
+  you were on, and the search leaves the tree. The same goes for anything you go back from in
+  Discover. To keep one of those in the tree, choose another list in the tree instead.
+- **The guide:** signing in comes first, the wrong steps are put right, and it says plainly what goes
+  through suno.com's own pages. The README no longer says "early beta".
+
+### What I checked, and what I could not
+
+- All 89 automatic tests pass, 10 of them new. Three more open the real windows, type in them,
+  close them and open them again; they pass too. The probe found nothing wrong in five of the
+  windows with the new button.
+- I made item 5 happen in the real app, signed out and muted, by playing a song from Explore over a
+  list being read. That showed two more faults, now mended: the stopped page's error was taken for
+  the song's, so it would not play, and it could also make the sign-in check say "not signed in".
+- **Not tried for real:** a connection lost at the moment of creating, as I cannot do that safely
+  with your credits. Its parts are tested. Trash, publishing, Find and signing out need your
+  account, so they are in your test.
+
+### For later
+
+- I found your Claudio and Clipman tutorials. I will read them before writing the new guide, in
+  round 2.
+- The list and tree could go further towards File Explorer. Going back could show the old list at
+  once, instead of fetching it again, and Delete in the tree could remove a Discover search. I
+  suggest both for round 2.
+
+### Questions
+
+Q1. If your test goes well, may I merge this, push it to GitHub, and make the draft release 1.0.1
+for you to publish?
+
+ANSWER:
+
+Q2. Should the two File Explorer ideas above go into round 2?
+
+ANSWER:
+
 ## Entry 27 — A critical review of version 1.0.0, and a plan to go through together (2026-12-23)
 
 You asked for a critical look at the code, the design and the guide, as a blind screen reader user

@@ -1199,8 +1199,12 @@ struct Browser {
     outcome: String,
     /// What the last change found, such as what is in the trash.
     found: serde_json::Value,
-    /// The ID of the navigation to the change's page.
+    /// The ID of the navigation to the page wanted: the change's, the
+    /// song's, or the one a check looks at.
     act_nav: Option<u64>,
+    /// The page a song or a check is loading, so that only that navigation
+    /// tells how it went: not one given up for it, which fails a moment later.
+    loading: Option<String>,
     /// The task under way only reads, so it can be stopped and done again.
     reading: bool,
 }
@@ -1432,9 +1436,12 @@ fn ensure(owner: HWND) -> Result<(), String> {
                     if args.Uri(&mut uri).is_ok() && args.NavigationId(&mut id).is_ok() {
                         let uri = webview2_com::take_pwstr(uri);
                         with(|b| {
-                            if b.doing == Doing::Acting
-                                && b.task.as_ref().is_some_and(|t| same_page(&uri, &t.page()))
-                            {
+                            let wanted = match b.doing {
+                                Doing::Acting => b.task.as_ref().map(|t| t.page()),
+                                Doing::Playing | Doing::Checking => b.loading.clone(),
+                                _ => None,
+                            };
+                            if wanted.is_some_and(|w| same_page(&uri, &w)) {
                                 b.act_nav = Some(id);
                             }
                         });
@@ -1456,8 +1463,12 @@ fn ensure(owner: HWND) -> Result<(), String> {
                 }
                 // Without the ID (its start was not seen), the address
                 // decides, in navigated.
-                let theirs = with(|b| {
-                    b.doing == Doing::Acting && b.act_nav.is_some() && b.act_nav != Some(id)
+                let theirs = with(|b| match b.doing {
+                    Doing::Acting => b.act_nav.is_some() && b.act_nav != Some(id),
+                    Doing::Playing | Doing::Checking => {
+                        b.loading.is_some() && b.act_nav != Some(id)
+                    }
+                    _ => false,
                 })
                 .unwrap_or(false);
                 if theirs {
@@ -1496,6 +1507,7 @@ fn ensure(owner: HWND) -> Result<(), String> {
             outcome: String::new(),
             found: serde_json::Value::Null,
             act_nav: None,
+            loading: None,
             reading: false,
         })
     });
@@ -1589,7 +1601,7 @@ fn navigated(ok: bool) {
                 hide(b);
                 b.doing = Doing::Checking;
                 b.after = 1;
-                go(&b.view, HOME_PAGE);
+                load(b, HOME_PAGE);
             }
         }
         Doing::Acting => {
@@ -1669,11 +1681,19 @@ fn begin(b: &mut Browser, afresh: bool) {
     }
     // Already on suno.com, it moves to the song within the site; otherwise
     // the song's page loads, and starts when it has.
+    b.loading = None;
     if !afresh && source(&b.view).is_some_and(|u| u.starts_with("https://suno.com/")) {
         run(&b.view, &format!("window.__blisstudio.open('{id}')"));
     } else {
-        go(&b.view, &format!("https://suno.com/song/{id}"));
+        load(b, &format!("https://suno.com/song/{id}"));
     }
+}
+
+/// Goes to `url`, for a song or a check, and follows that page alone.
+fn load(b: &mut Browser, url: &str) {
+    b.act_nav = None;
+    b.loading = Some(url.to_string());
+    go(&b.view, url);
 }
 
 /// Whether a task can start now: nothing else is using the browser.
@@ -1955,7 +1975,7 @@ pub fn check(owner: HWND) -> Result<(), String> {
         b.tell = Some(owner);
         b.after = 2;
         b.song = None;
-        go(&b.view, HOME_PAGE);
+        load(b, HOME_PAGE);
     });
     Ok(())
 }

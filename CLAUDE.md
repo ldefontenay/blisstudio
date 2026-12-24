@@ -170,6 +170,17 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   free; models default and v6-mini); plan refusals no longer say "plan" twice; the guide has "On a
   free Suno account". **Version 1.0.0** is released (merged to main, tagged, published;
   notes in `docs\release-notes-1.0.0.md`). Next: entry 26, Q1 (fixes, custom models, Visuals).
+- Then (log entries 27 and 28, `test-milestone-16.txt`, branch `fixes-1.0.1`): a review of 1.0.0 with a
+  plan the user agreed, in rounds: 1.0.1 (safety, built, untested by the user), 1.1 (focus, speech,
+  comforts, the new guide), 1.2 (playing in the background). Drafts (`src\drafts.rs`, `drafts.json`):
+  each window calls `open`, `keep` and `clear` (IDC_CLEAR, Alt+E); `used` once Suno has taken it
+  (`UiEvent::Used`). Tools in `mcp::ONCE` are never sent twice (`Error::Unsure`, then
+  `worker::look_for_new`). In web.rs a song interrupts a task that `reads()`, and waits for a change;
+  queued tasks wait in `next_task` until `web::free()`. Always load a song's or a check's page with
+  `load`, so an abandoned page's failure is not taken for it. Take songs with `chosen_songs` before
+  any question. Find pushes onto `app.back`; going back drops the view from the tree. The window tests:
+  `cargo test drafts_ -- --ignored --test-threads=1`, with `BLISSTUDIO_DATA` set. A WebView run killed
+  by force leaves its folder locked for some seconds: close the app with WM_CLOSE instead.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

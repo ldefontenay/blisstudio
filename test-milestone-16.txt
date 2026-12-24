@@ -1,0 +1,176 @@
+BlisStudio milestone 16 test: version 1.0.1, the safer version
+
+This checks the faults mended from log entry 27, before 1.0.1 is
+released. See log entry 28.
+
+SPENDING: sections 1 to 6 spend nothing. Section 7 is optional, and
+makes one New song from your own song credits, about 10.
+
+Please write your answers after each ANSWER line. Leave any you cannot
+do blank. Save the file when you are done.
+
+Use the copy built for this test. Close any BlisStudio that is open
+first:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: WHAT YOU TYPE IS KEPT (nothing is spent)
+
+1. Press Ctrl+N. Choose Custom with Alt+U, then Alt+L for Lyrics, and
+   type a line or two. Press Escape. Expected: "No song created. What you
+   typed is kept for next time."
+
+ANSWER:
+
+2. Close BlisStudio with Alt+F4, and start it again. Press Ctrl+N.
+   Expected: the window opens in Custom, in the Lyrics box, with your
+   words there. A moment later you hear "What you typed last time is
+   back. Alt+E clears it." Did you hear that, and was it in the way?
+
+ANSWER:
+
+3. Press Alt+E, for Clear. Expected: a question, whose first answer is
+   Keep them. Choose Clear them. Expected: "Cleared.", and you are in
+   the empty Lyrics box. Press Escape.
+
+ANSWER:
+
+4. On a song, open Create, Cover (or Remix in the context menu). Type
+   some lyrics, then press Escape. Open Cover on a different song.
+   Expected: your words are not there. Open Cover on the first song
+   again. Expected: they are. Clear them, then press Escape.
+
+ANSWER:
+
+5. On one of your songs, press F2, change a word of the lyrics, then
+   press Escape. Press F2 again. Expected: your change is there, and
+   BlisStudio says so. Press Alt+E and choose Clear them. Expected: the
+   song's own lyrics are back. Press Escape.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: THE RIGHT SONGS (nothing is spent)
+
+6. In My songs, choose three private songs, with Shift+Down. In the
+   Song menu, choose Make public. Expected: the question names one song,
+   the one you are on. Choose Keep it private.
+
+ANSWER:
+
+7. Only if you are happy to have one song public for a moment: with
+   three private songs chosen again, choose Make public, and Publish.
+   Then check the details, Alt+Enter, of the other two. Expected: they
+   are still private. Make the first one private again.
+
+ANSWER:
+
+8. Choose three songs you do not need, and press Delete, then Move to
+   trash. Expected: those three go, and only those. Restore them from
+   the Trash if you want them.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: FIND, AND THE WAY BACK (nothing is spent)
+
+9. In Liked songs, or a playlist, go down to a song in the middle.
+   Press Ctrl+F, type a word, and press Enter. When the list has come,
+   press Escape. Expected: the list you were in, on the same song.
+
+ANSWER:
+
+10. Go to the Show tree. Expected: the search is no longer at the
+    bottom of it.
+
+ANSWER:
+
+11. Press Ctrl+F twice, with two different words, and press Escape
+    once. Expected: back to the list you started from, not to the first
+    search. Is that what you would want?
+
+ANSWER:
+
+12. Press Ctrl+Shift+F and find something on suno.com. Press Enter on a
+    creator, then Backspace twice. Expected: back to the search, then
+    back to your own list, and neither is left in the tree.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: PLAYING WHILE SUNO.COM IS BUSY (nothing is spent)
+
+This needs streaming to be on, and a song that has not been downloaded.
+
+13. In the Show tree, go to Explore, under Discover, and press F5 in its
+    list. At once, press Enter on a song. Expected: it plays. Press
+    Escape. Expected: the Explore list then arrives by itself.
+
+ANSWER:
+
+14. Move two songs you do not need to the trash, then at once press
+    Enter on another song. Expected: after a wait, it plays. BlisStudio
+    may say that a change on suno.com is being finished first. Press
+    Escape. Expected: the second song goes to the trash after that. Did
+    both go?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: SIGNING OUT AND IN (nothing is spent)
+
+15. Press Ctrl+N, type a word, and press Escape. Then choose File, Sign
+    out. Expected: the question says that drafts are forgotten too.
+    Choose Sign out. Expected: the tree no longer shows your playlists.
+
+ANSWER:
+
+16. Choose File, Sign in to Suno. Expected: your songs again. Press
+    Ctrl+N. Expected: the boxes are empty. Press Escape.
+
+ANSWER:
+
+17. Choose File, Sign in to Suno again, answer Sign in again, then close
+    the sign-in window with Alt+F4. Expected: "Sign-in cancelled", and
+    your list is just as it was. Press F5. Expected: it fetches the list.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 6: THE GUIDE (nothing is spent)
+
+18. Press F1 and read from the top to the end of Example 2. Signing in
+    now comes first, and two wrong steps are put right. Is anything
+    still wrong, or hard to follow? The new guide comes with the next
+    version; this is only about mistakes.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 7, OPTIONAL: ONE NEW SONG (about 10 song credits)
+
+19. Press Ctrl+N, describe a song, and press Alt+R. When it is ready,
+    press Ctrl+N again. Expected: your description is still there, as
+    before, so you can change it and try again. Is that what you want,
+    or would you rather the box were empty once a song is made?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you noticed, liked or missed:
+
+ANSWER:
