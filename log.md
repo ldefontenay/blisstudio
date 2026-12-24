@@ -2,6 +2,76 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 30 — Round 2 is built, with the first half of the new guide (2026-12-24)
+
+Items 9 to 21, 29 to 39 and your two File Explorer ideas are done, on the branch `round-2`. **It is ready
+for you to test: `test-milestone-17.txt`.** Nothing of it has been pushed. No credits were spent: still 54 of the 200.
+
+**The 1.0.1 draft release is ready for you to publish** on GitHub, as you agreed in entry 28.
+
+### What changed: focus and speech
+
+- **Nothing interrupts your typing.** What finishes while a window is open gives a sound and a few words. If it
+  has a window of its own, that opens once you close the one you are in.
+- **Focus stays put.** The song you are on, and the songs you chose, stay so when the list changes or is
+  fetched again. The tree keeps its place, and its open branches.
+- **Going back shows the old list at once,** on the same song, with nothing fetched. Delete in the tree
+  taking out a search was already in 1.0.1.
+- **Several downloads or playlist changes** go one after another, in order, with one question for all the
+  download credits.
+- **The context menu** holds only what fits the row. The Remix submenu's letter is now I.
+- **A song's state** ("still being made", "failed") comes right after its title.
+- **Closing BlisStudio** during a download, an upload or a change asks first.
+
+### What changed: comforts
+
+- **In the Play window, Ctrl+L likes the song, and Delete marks it for the trash** (29). It goes there when you
+  close the window, as suno.com's page is busy playing until then. Delete again takes the mark off. There
+  is no other question.
+- **New song says the cost** (30), in its first line, as do Cover and the others. Suno gives apps no price, so
+  BlisStudio measures what the last one took. Until it has seen one, it says "usually 10".
+- **Ctrl+G, What is going on** (31), in the View menu and the Play window.
+- **Options, All options** (32): every setting in one window, with the download folder.
+- **Streaming stays off** once you turn it off (33). **An empty library** says to press Ctrl+N (34).
+  **Test versions** are offered only if you ask, in All options (35).
+
+### What changed: underneath
+
+- At start, your account, credits, songs and playlists are asked for together (36), so your songs should show sooner.
+- Lyrics timing stops being asked for once you leave a song (37).
+- The largest file is now ten, and my testing commands are gone from the released program (38).
+
+### The guide
+
+The first half is new. It has contents with links, "Start here" for three kinds of reader, the words you will meet,
+five tutorials, a table for people who know suno.com, and "When something goes wrong". Tutorial 2,
+describing the song you want, is the one I most want your opinion on. The descriptions of everything
+follow as Part 2, in a better order and brought up to date, but not rewritten yet. Still to come: more
+tutorials (fix one line, make a song longer, a hummed tune, your own voice, stems for a music program).
+
+### What I checked, and what I could not
+
+- All 99 automatic tests pass, as do the 3 that open the real windows. The accessibility probe found nothing wrong
+  in the Options window. In the running app, signed out and with made-up songs, I checked focus, going
+  back, the menus, the questions, and marking songs in the Play window.
+- **Not tried for real, as it needs your account or credits:** several downloads, several playlist changes, the
+  measured cost, the quicker start, liking from the Play window, a marked song reaching the trash, and
+  closing during a download. The test covers most of these.
+
+The history of prompts waits for your answer to entry 29, Q1.
+
+### Questions
+
+Q1. If the test goes well, shall I add the history of prompts and the rest of the guide before releasing 1.1,
+or release 1.1 as it is and put them in 1.2? I suggest adding them first.
+
+ANSWER:
+
+Q2. Is the guide's new half the right shape and tone? Please say if anything is too long, too simple or
+too chatty, before I write the rest in the same way.
+
+ANSWER:
+
 ## Entry 29 — Your milestone 16 answers, and the 1.0.1 draft release (2026-12-24)
 
 Thank you: nearly everything passed. What you raised is mended, and in 1.0.1:

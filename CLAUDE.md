@@ -186,6 +186,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   is the same list, for the way back; Delete in the tree takes out a search or Discover list
   (`close_list`). Version 1.0.1 is merged, tagged and a draft release. Next: round 2 (1.1), with a
   prompt history (entry 29, Q1).
+- Then (log entry 30, `test-milestone-17.txt`, branch `round-2`, not pushed): round 2. `ui.rs` is split into
+  `src\ui\*.rs` (`lists`, `groups`, `website`, `discover`, `trash`, `making`, `playing`, `menus`, `probes`).
+  What arrives while a window is open waits (`arrived`, `Waiting`, `catch_up`); the Play window holds nothing
+  of `App` (`play_songs` posts, `play_window` opens); downloads and changes each go in a lane (`one_by_one`);
+  `worker::doing()` is what Ctrl+G says; `costs.rs` measures what a song cost; `options.rs` is IDD_OPTIONS;
+  `config.streaming_declined` and `betas`. **The probe variables (`crate::dev_var`) work only in a debug
+  build.** The guide's Part 1 is new; Part 2 is the old text in order. Next: the user's answers, the prompt
+  history (entry 29, Q1), the guide's remaining tutorials, then 1.1.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

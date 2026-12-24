@@ -1,0 +1,176 @@
+BlisStudio milestone 17 test: round 2, focus, comforts and the guide
+
+This checks what is new since 1.0.1. See log entry 30.
+
+SPENDING: only section 3 spends song credits: one New song, about 10.
+Section 5 may spend download credits, but only if you say yes to its
+question. Everything else is free.
+
+Please write your answers after each ANSWER line. Leave any you cannot
+do blank. Save the file when you are done.
+
+Use the copy built for this test. Close any BlisStudio that is open
+first:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: STARTING, AND FOCUS
+
+1. Start BlisStudio. Expected: your songs are listed sooner than before.
+   Does it feel quicker?
+
+ANSWER:
+
+2. Arrow down five or six songs, then press F5. Expected: the list is
+   fetched again, and you are still on the same song.
+
+ANSWER:
+
+3. Press Ctrl+F and find a word in some of your songs. When the results
+   are listed, press Escape. Expected: the list you were in is back at
+   once, on the song you were on.
+
+ANSWER:
+
+4. Press Shift+F10 on one of your songs, and look through the menu, then
+   do the same on a creator in Discover. Expected: each menu holds only
+   what makes sense there.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: OPTIONS
+
+5. Press Alt+O for the Options menu, then choose All options. Tab
+   through the window. Does every control make sense on its own?
+
+ANSWER:
+
+6. Press Browse for a folder, then cancel Windows' window with Escape.
+   Then press Cancel. Expected: "Options left as they were."
+
+ANSWER:
+
+7. In the Options menu, turn off "Stream songs using internal browser",
+   then turn it on again. Expected: it says what each does, and
+   streaming works afterwards.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: A NEW SONG (about 10 song credits)
+
+8. Press Ctrl+N. Read the first line of the window with your screen
+   reader. Expected: "Two songs each time, usually 10 song credits; you
+   have" and your number. Do you hear it as the window opens?
+
+ANSWER:
+
+9. Describe a song and create it. When BlisStudio says it is making it,
+   press Ctrl+G. Expected: "Making", and what you asked for.
+
+ANSWER:
+
+10. Now press Ctrl+N again, and start typing anything. Stay in that
+    window until the songs are ready. Expected: a sound and a few words,
+    and you go on typing undisturbed.
+
+ANSWER:
+
+11. Press Escape. Expected: the first new song starts playing.
+
+ANSWER:
+
+12. Later, press Ctrl+N once more and read the first line. Expected: it
+    now says what the last one took. Is the number right? Press Escape.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 4: TWO TAKES, IN THE PLAY WINDOW
+
+Use the two takes from section 3, or any two songs of yours that you
+can spare.
+
+13. Play the first take. Press Ctrl+L. Expected: "Liked", and its name.
+
+ANSWER:
+
+14. Press Page Down for the other take, then Delete. Expected: it goes to
+    the trash when you close this window, and Delete again keeps it.
+    Press Delete twice more, to hear both messages, ending with it
+    going to the trash.
+
+ANSWER:
+
+15. Press Escape. Expected: "Moving", its name, "to the trash", and a few
+    seconds later you hear that it is done. The other take is still in
+    the list.
+
+ANSWER:
+
+16. Is marking a song, with no question, the right way? Or would you
+    rather be asked?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 5: SEVERAL AT ONCE
+
+17. Choose three songs, with Shift+Down. Press Ctrl+D. Expected: those
+    already downloaded download again, one after another, and then there
+    is one question for those that need a credit, if any. Answer as you
+    like.
+
+ANSWER:
+
+18. Choose three songs again, and add them to a new playlist, from the
+    Song menu. Then open the playlist. Expected: all three are there, in
+    the order they had in the list.
+
+ANSWER:
+
+19. Start a download, and press Alt+F4 at once. Expected: BlisStudio
+    says it is still busy, and asks. If the download is too quick for
+    this, say so.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 6: THE NEW GUIDE
+
+20. Press F1. Read "Start here", and follow the line that suits you.
+    Is it clear where to go?
+
+ANSWER:
+
+21. Read "Words you will meet". Is any word missing, or explained badly?
+
+ANSWER:
+
+22. Read Tutorial 2, "Describe the song you want". Is it useful? Would
+    you add or change anything, from your own experience with Suno?
+
+ANSWER:
+
+23. Look through the other tutorials, and "If you know suno.com". Is the
+    tone right?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you would like to say:
+
+ANSWER:
