@@ -305,7 +305,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             Some(100),
         )
     });
-    let mut listen = Listen {
+    let listen = Listen {
         track: Track {
             id: id.clone(),
             source: Source::Website(id),
@@ -324,7 +324,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
         play_next: false,
         step: None,
     };
-    listen::show(hwnd, &mut listen);
+    listen::show(hwnd, listen);
 }
 
 /// A made-up offer for the probes, with a voice and a custom model of

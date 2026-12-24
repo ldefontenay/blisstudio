@@ -203,6 +203,9 @@ pub(super) fn init_menu(hwnd: HWND, app: &mut App) {
     let a_song = song.is_some_and(|s| !not_a_song(s)) && !in_trash;
     let usable = a_song && signed;
     enable(IDM_SIGN_OUT, signed);
+    for (id, _) in SONG_ITEMS {
+        enable(id, listen::is_open());
+    }
     enable(IDM_PLAY, heard);
     let has_page = heard && !song.is_some_and(more_row);
     enable(IDM_OPEN_PAGE, has_page);
@@ -391,6 +394,9 @@ pub(super) fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
         return Some(IDM_MORE);
     }
     if !down(VK_CONTROL) {
+        if let Some(what) = listen::key_for(key, down(VK_SHIFT)) {
+            return SONG_ITEMS.iter().find(|(_, w)| *w == what).map(|(i, _)| *i);
+        }
         return match key {
             k if k == VK_F5.0 => Some(IDM_REFRESH),
             0x08 if on_list => Some(IDM_BACK),

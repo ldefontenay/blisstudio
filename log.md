@@ -2,6 +2,59 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 32 — Songs go on playing while you do other things (2026-12-24)
+
+**Version 1.1.0 is published**, as you asked, with the Mastodon post in `docs\mastodon-1.1.0.txt`. I have not posted it.
+
+Playing in the background, item 28, is built on the branch `round-3`, as version 1.2.0. **It is ready for you to test:
+`test-milestone-19.txt`.** Nothing of it has been pushed. No credits were spent: still 54 of the 200.
+
+### How it works
+
+- **F6 in the Play window leaves the song playing** and goes back to the list. F6 again brings the window back, and
+  so does Enter on the song that is playing. There is a button for it too. Escape still stops the song, as you agreed.
+- **Keys that work in every BlisStudio window,** so you can pause without leaving your lyrics: F7 pauses or goes on,
+  Shift+F7 stops, F8 says what is playing, F9 and Shift+F9 are next and previous, F11 and F12 are quieter and louder.
+  The same are in a new Playing menu, Alt+Y.
+- **Discover, the trash, comments and playlist changes no longer wait for a song to end.** Songs now have a hidden
+  page of their own. This also deals with Explore arriving only after Escape, which you met in test 16.
+- **It keeps quiet.** When one song follows another out of sight, the new name is not said. A song that fails is said.
+  Read-along is silent until you go back to the Play window.
+- **New songs do not interrupt** one that is playing. If you paused it, they play as usual.
+- **Songs marked with Delete** go to the trash when you leave the Play window, as when you close it.
+
+I also mended a fault that was already in 1.1: if a song ended while a question window of its own was open, such as Ask
+Suno, BlisStudio could have crashed. I found it by reading the code; nobody has reported it.
+
+### What I checked
+
+With two public songs, muted and signed out, in the running app: a song streamed without a gap while Explore was read; all
+the keys worked in the Play window, the list, All options and a question; one song followed another out of sight, and the
+last one ended quietly; closing BlisStudio while a song played worked. The 101 automatic tests pass, and the
+accessibility probe found nothing wrong in the Play window.
+
+**Not tried:** a downloaded song left playing, comments and trash during a song, and the keys while typing in New song. They
+need your sign-in, and are in the test. JAWS has not been heard with any of it.
+
+**Two things to know:**
+
+- Two hidden pages use more memory than one: about 900 MB for both, by Windows' own count, which counts shared
+  memory more than once.
+- Once, just after starting, a song said "suno.com could not be reached". It did not happen again in three tries. I
+  made BlisStudio try again where I could see a cause, but I cannot be sure that was it.
+
+One of my tests opened a song's page on suno.com in your own web browser. You can close that tab.
+
+### Questions
+
+Q1. If the test goes well, shall I merge this into `main`, push it to GitHub, and publish version 1.2.0?
+
+ANSWER:
+
+Q2. After that, which would you like first: custom models, or Visuals?
+
+ANSWER:
+
 ## Entry 31 — Version 1.1.0 is ready to try (2026-12-24)
 
 Thank you for your answers. Everything agreed for 1.1 is now built, on the branch `round-2`. A short test is in

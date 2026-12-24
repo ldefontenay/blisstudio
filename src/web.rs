@@ -1617,7 +1617,11 @@ fn navigated(page: Page, ok: bool) {
     });
     with(page, |b| match b.doing {
         Doing::Playing => {
-            if !ok {
+            if !ok && b.loading.is_none() {
+                // Not the song's page but the one before it, which was still
+                // loading when the song was asked for: its own is now loaded.
+                begin(b, true);
+            } else if !ok {
                 if let Some(s) = &mut b.song {
                     s.failed = Some(
                         "suno.com could not be reached. Check your internet connection, then try again."

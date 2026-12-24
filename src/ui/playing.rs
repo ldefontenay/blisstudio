@@ -30,6 +30,10 @@ pub(super) fn play_chosen(hwnd: HWND, app: &mut App) {
         let path = format!("/genre/{}", percent(&song.id.to_lowercase()));
         return open_discovered(hwnd, app, View::Web(path, name));
     }
+    // Playing already, out of sight: back to it.
+    if listen::playing_now(&song.id) {
+        return play_songs(hwnd, app.songs.clone(), i, true);
+    }
     if !playable(app, &song) || !app.signed_in {
         return open_page(hwnd, app, &song, true);
     }
@@ -46,8 +50,82 @@ pub(super) fn play_songs(hwnd: HWND, songs: Vec<Song>, i: usize, in_list: bool) 
     }
 }
 
-/// Opens the Play window on what play_songs left. `App` is let go before it
-/// shows, and taken up again once it closes.
+/// What the Play window's song leaves for the main window: kept here from
+/// when it opens until another does.
+struct Session {
+    /// Marked for the trash with Delete, by place, and those gone already.
+    marked: Vec<usize>,
+    gone: Vec<usize>,
+    songs: Vec<(String, String)>,
+    /// The settings its Extend window leaves.
+    last_remix: std::rc::Rc<std::cell::RefCell<crate::remix::Remix>>,
+    /// The main list still shows the songs played, and follows them.
+    follows: bool,
+}
+
+thread_local! {
+    static SESSION: std::cell::RefCell<Option<Session>> = const { std::cell::RefCell::new(None) };
+}
+
+fn session<R>(f: impl FnOnce(&mut Session) -> R) -> Option<R> {
+    SESSION.with(|s| s.borrow_mut().as_mut().map(f))
+}
+
+/// The Play window is about to be shown again: its Extend window starts
+/// from the settings last used in the main one.
+pub(super) fn coming_back(app: &App) {
+    session(|s| *s.last_remix.borrow_mut() = app.last_remix.clone());
+}
+
+/// The volume songs were last played at, kept for next time, as Windows keeps
+/// it for downloaded songs.
+pub(super) fn keep_volume(hwnd: HWND, app: &mut App) {
+    let volume = crate::web::VOLUME.load(std::sync::atomic::Ordering::Relaxed);
+    if volume != app.cfg.stream_volume {
+        app.cfg.stream_volume = volume;
+        save(hwnd, app);
+    }
+}
+
+/// The Play window was closed, left with its song playing, or ended out of
+/// sight (`how`, from listen.rs).
+pub(super) fn play_over(hwnd: HWND, how: usize) {
+    let Some(app) = (unsafe { app(hwnd) }) else {
+        return;
+    };
+    if how == listen::OVER_UNSEEN {
+        // A window may be open that still holds what is kept.
+        if front(hwnd) == Front::Free {
+            keep_volume(hwnd, app);
+        }
+        return;
+    }
+    keep_volume(hwnd, app);
+    focus(hwnd, IDC_LIST);
+    if how == listen::LEFT {
+        say(
+            hwnd,
+            if listen::in_use() {
+                "It plays on. F7 pauses it, F6 goes back to it."
+            } else {
+                "Left paused. F7 plays it, F6 goes back to it."
+            },
+        );
+    }
+    let marked = session(|s| {
+        app.last_remix = s.last_remix.borrow().clone();
+        // From now on the list is the user's: it no longer follows.
+        s.follows = false;
+        let marked = std::mem::take(&mut s.marked);
+        s.gone.extend(&marked);
+        marked.iter().map(|&i| s.songs[i].clone()).collect()
+    });
+    trash_marked(hwnd, app, marked.unwrap_or_default());
+    next_task(hwnd, app);
+}
+
+/// Opens the Play window on what play_songs left. The song already playing
+/// out of sight is gone back to, not started again.
 pub(super) fn play_window(hwnd: HWND) {
     let Some((songs, i, in_list)) = TO_PLAY.with(|t| t.borrow_mut().take()) else {
         return;
@@ -61,6 +139,12 @@ pub(super) fn play_window(hwnd: HWND) {
     let Some(worker) = app.worker.clone() else {
         return;
     };
+    if in_list && listen::playing_now(&songs[i].id) {
+        coming_back(app);
+        listen::play_on();
+        listen::ask(listen::Do::Window);
+        return;
+    }
     // What the Play window needs, copied, so it never reaches into the
     // window's own state while it is open.
     let can_play: Vec<bool> = songs.iter().map(|s| playable(app, s)).collect();
@@ -75,12 +159,8 @@ pub(super) fn play_window(hwnd: HWND) {
     let credits = app.usage.as_ref().map(|u| u.credits);
     let workspaces = app.workspaces.clone();
     let play_next = app.cfg.play_next;
-    // Marked for the trash with Delete, by place: moved there once the Play
-    // window closes, as suno.com's page is playing until then.
-    let marked: std::rc::Rc<std::cell::RefCell<Vec<usize>>> = Default::default();
     let trashed = app.view == View::Trash;
     let track_at = {
-        let marked = marked.clone();
         let liked: std::rc::Rc<std::cell::RefCell<Vec<bool>>> = std::rc::Rc::new(
             std::cell::RefCell::new(songs.iter().map(|s| s.liked).collect()),
         );
@@ -118,8 +198,18 @@ pub(super) fn play_window(hwnd: HWND) {
                 String::new()
             }));
             if !trashed && !others(&songs[i]) {
-                let (marked, name) = (marked.clone(), names[i].clone());
-                t.bin = Some(Box::new(move || mark(&mut marked.borrow_mut(), i, &name)));
+                // Moved there once the Play window closes or is left.
+                let name = names[i].clone();
+                t.bin = Some(Box::new(move || {
+                    session(|s| {
+                        if s.gone.contains(&i) {
+                            format!("{name} is in the trash already.")
+                        } else {
+                            mark(&mut s.marked, i, &name)
+                        }
+                    })
+                    .unwrap_or_default()
+                }));
             }
             // The next one's link fetched meanwhile, so it too starts at once.
             if let Some(j) = (i + 1..songs.len()).find(|&j| can_play[j])
@@ -135,14 +225,24 @@ pub(super) fn play_window(hwnd: HWND) {
             t
         }
     };
-    let binned: Vec<(String, String)> = songs
-        .iter()
-        .zip(&names)
-        .map(|(s, n)| (s.id.clone(), n.clone()))
-        .collect();
+    // One still playing out of sight ends here, before its session does.
+    listen::stop();
+    SESSION.with(|s| {
+        *s.borrow_mut() = Some(Session {
+            marked: Vec::new(),
+            gone: Vec::new(),
+            songs: songs
+                .iter()
+                .zip(&names)
+                .map(|(s, n)| (s.id.clone(), n.clone()))
+                .collect(),
+            last_remix: last_remix.clone(),
+            follows: in_list,
+        })
+    });
     let first = track_at(i);
     let mut at = i;
-    let mut step = move |next: bool| {
+    let step = move |next: bool| {
         let found = if next {
             (at + 1..songs.len()).find(|&j| can_play[j])
         } else {
@@ -150,37 +250,21 @@ pub(super) fn play_window(hwnd: HWND) {
         }?;
         at = found;
         // The list follows, so the song playing is the one chosen.
-        if in_list {
+        if session(|s| s.follows).unwrap_or(false) {
             select_only(lb, found);
         }
         Some(track_at(found))
     };
-    let mut listen = Listen {
-        track: first,
-        // Every song starts at normal speed (milestone 2c test).
-        speed: 1.0,
-        play_next,
-        step: Some(&mut step),
-    };
-    listen::show(hwnd, &mut listen);
-    drop(listen);
-    let Some(app) = (unsafe { self::app(hwnd) }) else {
-        return;
-    };
-    app.last_remix = last_remix.borrow().clone();
-    // Kept for next time, as Windows keeps it for downloaded songs.
-    let volume = crate::web::VOLUME.load(std::sync::atomic::Ordering::Relaxed);
-    if volume != app.cfg.stream_volume {
-        app.cfg.stream_volume = volume;
-        save(hwnd, app);
-    }
-    focus(hwnd, IDC_LIST);
-    trash_marked(
+    listen::show(
         hwnd,
-        app,
-        marked.borrow().iter().map(|&i| binned[i].clone()).collect(),
+        Listen {
+            track: first,
+            // Every song starts at normal speed (milestone 2c test).
+            speed: 1.0,
+            play_next,
+            step: Some(Box::new(step)),
+        },
     );
-    next_task(hwnd, app);
 }
 
 /// Delete in the Play window: marks song `i` for the trash, or takes the
@@ -191,7 +275,7 @@ pub(super) fn mark(marked: &mut Vec<usize>, i: usize, name: &str) -> String {
         return format!("{name} stays.");
     }
     marked.push(i);
-    format!("{name} goes to the trash when you close this window. Delete again keeps it.")
+    format!("{name} goes to the trash when you close or leave this window. Delete again keeps it.")
 }
 
 /// The songs marked in the Play window, by ID and name, go to the trash.

@@ -1,0 +1,114 @@
+BlisStudio milestone 19 test: songs that go on playing (version 1.2.0)
+
+It checks that a song can play on while you do other things. See log
+entry 32.
+
+SPENDING: only step 13 uses song credits, about 10, and it is optional.
+The rest is free.
+
+Please write your answers after each ANSWER line, then save the file.
+
+Use the copy built for this test. Close any BlisStudio that is open
+first:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: LEAVING A SONG PLAYING
+
+1. In My songs, press Enter on a song you have not downloaded, so that
+   it streams. Once it plays, press F6. Expected: you are back in the
+   list, on that song, the music goes on, and you hear "It plays on. F7
+   pauses it, F6 goes back to it."
+
+ANSWER:
+
+2. Arrow through the list for a while. Then press F8. Expected: the
+   name of the song playing, where it is, and "playing".
+
+ANSWER:
+
+3. Press F7, then F7 again. Expected: it pauses, then goes on, and each
+   says the time.
+
+ANSWER:
+
+4. Press F11 a few times, then F12. Expected: quieter, then louder. Can
+   you get a balance where the music and JAWS are both easy to hear?
+
+ANSWER:
+
+5. Press F9, then F8. Expected: the next song plays, and you stay on
+   the song you were on in the list.
+
+ANSWER:
+
+6. Press F6. Expected: the Play window is back, and after a moment you
+   hear the song's name and where it is. Is that the right amount of
+   speech?
+
+ANSWER:
+
+7. Press Escape. Expected: the music stops, as before. Then press F8.
+   Expected: "Nothing is playing."
+
+ANSWER:
+
+8. Do the same quickly with a song you have downloaded: Enter, F6, F7,
+   F6, Escape. Does it behave the same way?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: DOING OTHER THINGS MEANWHILE
+
+9. Leave a streamed song playing. In the Show tree, open Explore, or For
+   you. Expected: the list arrives while the music goes on, with no gap.
+
+ANSWER:
+
+10. With the music still on, press Ctrl+N, and write a few words in the
+    description. Press F7 twice, then F8, while you are in that box.
+    Expected: they work, and your words are left alone. Press Escape.
+
+ANSWER:
+
+11. Read the comments on a song, Ctrl+Shift+C, with the music on.
+    Expected: it goes on, and the comments open as usual.
+
+ANSWER:
+
+12. Leave a song playing until it ends, or press F6, End, then F6 to
+    get near the end. Expected: the next song starts, and its name is
+    not said. F8 says it. Would you rather hear each new name?
+
+ANSWER:
+
+13. Optional, about 10 credits. Create a song while another plays on.
+    Expected: when it is ready you hear so, and the music is not
+    interrupted.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: THE KEYS
+
+14. Look in the new Playing menu, Alt+Y. Is anything missing, or badly
+    worded?
+
+ANSWER:
+
+15. Are F6 to F9, F11 and F12 comfortable on your keyboard, and free of
+    clashes with JAWS or anything else you use?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you would like to say:
+
+ANSWER:

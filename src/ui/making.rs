@@ -735,7 +735,7 @@ pub(super) fn created(hwnd: HWND, app: &mut App, songs: Vec<Song>, what: &str, t
         fill_list(hwnd, app, false);
     }
     let can_play = playable(app, &ready[0]);
-    let how = if listen::is_open() {
+    let how = if listen::in_use() {
         "They are at the top of My songs."
     } else if can_play && app.cfg.play_new_songs {
         "Playing the first."

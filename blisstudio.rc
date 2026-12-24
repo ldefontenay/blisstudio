@@ -25,8 +25,8 @@
 1 RT_MANIFEST "blisstudio.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION    1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION    1,2,0,0
+PRODUCTVERSION 1,2,0,0
 FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
 FILEFLAGS      0
 FILEOS         VOS_NT_WINDOWS32
@@ -39,12 +39,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Laurent Cadet de Fontenay"
             VALUE "FileDescription",  "An accessible interface for Suno"
-            VALUE "FileVersion",      "1.1.0.0"
+            VALUE "FileVersion",      "1.2.0.0"
             VALUE "InternalName",     "blisstudio"
             VALUE "LegalCopyright",   "MIT licensed"
             VALUE "OriginalFilename", "blisstudio.exe"
             VALUE "ProductName",      "BlisStudio"
-            VALUE "ProductVersion",   "1.1.0"
+            VALUE "ProductVersion",   "1.2.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -101,6 +101,7 @@ END
 #define IDC_L_BACK          1062
 #define IDC_L_FORWARD       1063
 #define IDC_L_KEYS          1064
+#define IDC_L_LEAVE         1065
 #define IDC_CLEAR           1099
 #define IDC_N_NAME          1070
 #define IDC_N_LABEL         1071
@@ -187,6 +188,14 @@ END
 #define IDC_R_VOICE_LABEL   1228
 #define IDC_R_VOICE         1229
 
+#define IDM_SONG_WINDOW     2100
+#define IDM_SONG_PAUSE      2101
+#define IDM_SONG_STOP       2102
+#define IDM_SONG_WHAT       2103
+#define IDM_SONG_NEXT       2104
+#define IDM_SONG_PREVIOUS   2105
+#define IDM_SONG_QUIETER    2106
+#define IDM_SONG_LOUDER     2107
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_OUT        2002
 #define IDM_EXIT            2003
@@ -331,6 +340,19 @@ BEGIN
         MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
         MENUITEM "&Copy link", IDM_COPY_LINK
         MENUITEM "Sa&ve as a MIDI file...", IDM_MIDI
+    END
+
+    POPUP "Pla&ying"
+    BEGIN
+        MENUITEM "&Pause or go on\tF7", IDM_SONG_PAUSE
+        MENUITEM "&What is playing\tF8", IDM_SONG_WHAT
+        MENUITEM "&Next song\tF9", IDM_SONG_NEXT
+        MENUITEM "P&revious song\tShift+F9", IDM_SONG_PREVIOUS
+        MENUITEM "&Quieter\tF11", IDM_SONG_QUIETER
+        MENUITEM "&Louder\tF12", IDM_SONG_LOUDER
+        MENUITEM "&Stop\tShift+F7", IDM_SONG_STOP
+        MENUITEM SEPARATOR
+        MENUITEM "&Back to the Play window\tF6", IDM_SONG_WINDOW
     END
 
     POPUP "L&ibrary"
@@ -543,6 +565,7 @@ BEGIN
     EDITTEXT   IDC_L_WHERE, 79, 92, 174, 12, ES_READONLY | ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT      "&Keys:", -1, 7, 9, 30, 8
     EDITTEXT   IDC_L_KEYS, 40, 7, 213, 40, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "L&eave it playing, and go to the list  F6", IDC_L_LEAVE, 7, 110, 190, 14, WS_TABSTOP
     PUSHBUTTON "Close", IDCANCEL, 203, 110, 50, 14, WS_TABSTOP
 END
 

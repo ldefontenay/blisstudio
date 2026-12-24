@@ -129,6 +129,25 @@ const REMIX_ITEMS: [(i32, &str); 7] = [
 ];
 /// Delete on a song: out of the playlist shown, or else to the trash. Not
 /// in any menu.
+/// The Playing menu: what can be asked of the song playing.
+const IDM_SONG_WINDOW: i32 = 2100;
+const IDM_SONG_PAUSE: i32 = 2101;
+const IDM_SONG_STOP: i32 = 2102;
+const IDM_SONG_WHAT: i32 = 2103;
+const IDM_SONG_NEXT: i32 = 2104;
+const IDM_SONG_PREVIOUS: i32 = 2105;
+const IDM_SONG_QUIETER: i32 = 2106;
+const IDM_SONG_LOUDER: i32 = 2107;
+const SONG_ITEMS: [(i32, listen::Do); 8] = [
+    (IDM_SONG_WINDOW, listen::Do::Window),
+    (IDM_SONG_PAUSE, listen::Do::Pause),
+    (IDM_SONG_STOP, listen::Do::Stop),
+    (IDM_SONG_WHAT, listen::Do::What),
+    (IDM_SONG_NEXT, listen::Do::Next),
+    (IDM_SONG_PREVIOUS, listen::Do::Previous),
+    (IDM_SONG_QUIETER, listen::Do::Quieter),
+    (IDM_SONG_LOUDER, listen::Do::Louder),
+];
 const IDM_DELETE_KEY: i32 = 2066;
 /// Ctrl+Space and Ctrl+A on the list. Not in any menu.
 const IDM_TOGGLE_CHOSEN: i32 = 2068;
@@ -390,6 +409,9 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         if r.0 <= 0 {
             break;
         }
+        if listen::dialog_message(&msg) {
+            continue;
+        }
         // Alt+T on the Status box already: say it again, every time. Left to
         // the dialog, the third press said nothing (VidFetch, milestone 2).
         if msg.message == WM_SYSKEYDOWN && msg.wParam.0 as u8 == b'T' {
@@ -440,8 +462,13 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
                 msg.hwnd == tree(hwnd),
             )
         {
-            unsafe {
-                SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(id as usize)), None);
+            // F6 or F7 held down does its work once.
+            let once = SONG_ITEMS.iter().any(|(i, _)| *i == id)
+                && !matches!(id, IDM_SONG_QUIETER | IDM_SONG_LOUDER);
+            if !(once && listen::held(&msg)) {
+                unsafe {
+                    SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(id as usize)), None);
+                }
             }
             continue;
         }
@@ -534,6 +561,10 @@ unsafe extern "system" fn dialog_proc(
             }
             WM_PLAY_SONGS => {
                 play_window(hwnd);
+                1
+            }
+            listen::WM_PLAY_OVER => {
+                play_over(hwnd, wparam.0);
                 1
             }
             // A menu is open: what arrives waits, as for a window.
@@ -711,6 +742,9 @@ unsafe extern "system" fn dialog_proc(
                 }
                 if !may_close(hwnd) {
                     return 1;
+                }
+                if let Some(app) = app(hwnd) {
+                    keep_volume(hwnd, app);
                 }
                 let _ = DestroyWindow(hwnd);
                 1
@@ -1183,7 +1217,7 @@ fn catch_up(hwnd: HWND) {
             Waiting::Made(songs, what) => created(hwnd, app, songs, &what, true),
             Waiting::PlayNew => {
                 let songs = std::mem::take(&mut app.play_new);
-                if !songs.is_empty() && !listen::is_open() {
+                if !songs.is_empty() && !listen::in_use() {
                     play_songs(hwnd, songs, 0, false);
                 }
             }
@@ -1268,6 +1302,7 @@ fn event_arrived(hwnd: HWND, app: &mut App, event: UiEvent) {
         }
         UiEvent::Used(key) => crate::drafts::used(&key),
         UiEvent::SignedOut => {
+            listen::stop();
             // The internal browser is signed out of suno.com too, so the
             // next sign-in can be another account.
             if let Err(why) = crate::web::forget_suno(hwnd) {
@@ -1724,6 +1759,15 @@ fn row_refuses(hwnd: HWND, app: &App, id: i32) -> bool {
 /// Commands from the menus, the buttons and their shortcuts. Every one says
 /// what it did, even when it could not.
 fn command(hwnd: HWND, app: &mut App, id: i32) {
+    if let Some((_, what)) = SONG_ITEMS.iter().find(|(i, _)| *i == id) {
+        if *what == listen::Do::Window {
+            coming_back(app);
+        }
+        if !listen::ask(*what) {
+            refused(hwnd, app, "Nothing is playing.");
+        }
+        return;
+    }
     // In Discover, what works only on the user's own songs says so.
     if matches!(app.view, View::Web(..))
         && [
@@ -2498,6 +2542,7 @@ fn options(hwnd: HWND, app: &mut App) {
 
 fn save(hwnd: HWND, app: &App) -> bool {
     SOUNDS.with(|s| s.set((app.cfg.sounds, app.cfg.sound_volume)));
+    listen::play_next(app.cfg.play_next);
     match app.cfg.save() {
         Ok(()) => true,
         Err(e) => {
@@ -2522,9 +2567,14 @@ fn refused(hwnd: HWND, app: &App, why: &str) {
 
 /// Say it in the Status box and out loud, for things that happen without
 /// focus moving: a choice from a menu, a list arriving.
-fn say(hwnd: HWND, text: &str) {
-    set_text(hwnd, IDC_STATUS, text);
+pub fn say(hwnd: HWND, text: &str) {
+    note(hwnd, text);
     crate::announce::say(listen::window().unwrap_or(hwnd), text);
+}
+
+/// In the Status box only, said by nothing.
+pub fn note(hwnd: HWND, text: &str) {
+    set_text(hwnd, IDC_STATUS, text);
 }
 
 const HELP: &str = include_str!("help.html");
@@ -2809,7 +2859,7 @@ la"
                 .filter(|l| l.starts_with("    POPUP"))
                 .filter_map(letter),
         );
-        assert_eq!(letters.len(), 14, "{letters:?}");
+        assert_eq!(letters.len(), 15, "{letters:?}");
         let mut sorted = letters.clone();
         sorted.sort();
         sorted.dedup();
@@ -2954,6 +3004,14 @@ la"
             ("IDM_PLAY_NEXT", IDM_PLAY_NEXT),
             ("IDM_HELP", IDM_HELP),
             ("IDM_ABOUT", IDM_ABOUT),
+            ("IDM_SONG_WINDOW", IDM_SONG_WINDOW),
+            ("IDM_SONG_PAUSE", IDM_SONG_PAUSE),
+            ("IDM_SONG_STOP", IDM_SONG_STOP),
+            ("IDM_SONG_WHAT", IDM_SONG_WHAT),
+            ("IDM_SONG_NEXT", IDM_SONG_NEXT),
+            ("IDM_SONG_PREVIOUS", IDM_SONG_PREVIOUS),
+            ("IDM_SONG_QUIETER", IDM_SONG_QUIETER),
+            ("IDM_SONG_LOUDER", IDM_SONG_LOUDER),
         ] {
             assert_eq!(id(name), value, "{name}");
         }
@@ -2964,6 +3022,7 @@ la"
             "IDC_L_BACK",
             "IDC_L_FORWARD",
             "IDC_L_KEYS",
+            "IDC_L_LEAVE",
         ] {
             let src = include_str!("listen.rs");
             assert!(src.contains(&format!("const {name}: ")), "{name}");

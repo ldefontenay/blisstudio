@@ -49,6 +49,7 @@
     <ul>
       <li><a href="#your-songs">Your songs</a></li>
       <li><a href="#playing">Playing a song</a></li>
+      <li><a href="#background">Listening while you do other things</a></li>
       <li><a href="#streaming">Streaming every song, using the internal browser</a></li>
       <li><a href="#downloading">Downloading</a></li>
       <li><a href="#about-song">More about a song</a></li>
@@ -369,14 +370,30 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Extend the song from where it is: playing pauses, and the Extend window opens with that time filled in</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> and <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>About the music, and Ask Suno about this song, as in the Song menu</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Like the song, or take the like away</td></tr>
-  <tr><td><kbd>Delete</kbd></td><td>Mark one of your songs for the trash, or take the mark off; it goes there when the Play window closes</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Mark one of your songs for the trash, or take the mark off; it goes there when you close or leave the Play window</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>Leave the song playing, and go back to the list: see <a href="#background">Listening while you do other things</a></td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>What is going on, such as songs being made</td></tr>
   <tr><td><kbd>L</kbd></td><td>Say the line being sung</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td>Read along: each line is said as it starts, until you press it again</td></tr>
-  <tr><td><kbd>Escape</kbd></td><td>Close the Play window</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Stop the song and close the Play window</td></tr>
 </table>
 <p>At the end of a song the next one plays, unless you turn off <strong>Continuous playback</strong> in the Options menu.</p>
 <p>The lines come from Suno, which times each word of a song's lyrics against the singing. The first time a song is played, Suno may take a few minutes to time it, so <kbd>L</kbd> may say so at first; it is free. An instrumental has no lines, and Suno cannot time every song, such as some mashups. Read-along speaks over the music, so it is best with the speech a little quieter, or the song slowed down.</p>
+
+<h3 id="background">Listening while you do other things</h3>
+<p>Press <kbd>F6</kbd> in the Play window, and the song plays on while you go back to the list. Browse your songs, look through Discover, read comments or write lyrics: the music stays with you. <kbd>F6</kbd> in the main window brings the Play window back, and so does <kbd>Enter</kbd> on the song that is playing. <kbd>Escape</kbd> in the Play window stops the song, as ever.</p>
+<p>These keys work in the Play window, in the main window, and in BlisStudio's other windows, such as New song. In the main window, they are also in the <strong>Playing</strong> menu, <kbd>Alt</kbd>+<kbd>Y</kbd>. On some laptops, function keys need <kbd>Fn</kbd> held down too.</p>
+<table>
+  <tr><th scope="col">Key</th><th scope="col">What it does</th></tr>
+  <tr><td><kbd>F6</kbd></td><td>Leave the Play window with the song playing, or go back to it</td></tr>
+  <tr><td><kbd>F7</kbd></td><td>Pause, or go on</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>F7</kbd></td><td>Stop</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>Say what is playing, and where it is</td></tr>
+  <tr><td><kbd>F9</kbd> and <kbd>Shift</kbd>+<kbd>F9</kbd></td><td>The next or previous song</td></tr>
+  <tr><td><kbd>F11</kbd> and <kbd>F12</kbd></td><td>Quieter or louder</td></tr>
+</table>
+<p>With <strong>Continuous playback</strong> on, one song follows another from the list you started in, even if you have gone to a different list since. BlisStudio does not say each new title, so as not to talk over what you are doing: <kbd>F8</kbd> tells you. Playing another song with <kbd>Enter</kbd> takes the place of the one playing.</p>
+<p>While a song plays, new songs you have made do not interrupt it: you hear that they are ready, and they wait at the top of My songs. If you paused it, they play as usual, when <strong>Play new songs when ready</strong> is on.</p>
 
 <h3 id="streaming">Streaming every song, using the internal browser</h3>
 <p>BlisStudio can play songs that have never been downloaded too, through suno.com's own player, in a browser kept out of sight inside BlisStudio. Signing in to Suno turns this on. To turn it off, or on again, choose <strong>Options, Stream songs using internal browser</strong>. Once you have turned it off, it stays off, even if you sign in again.</p>
@@ -433,7 +450,7 @@
   <li><strong>Delete</strong>, or <kbd>Delete</kbd> in the Show tree, asks first, then puts it in the trash on suno.com. A playlist can be restored from the Trash, in the Show tree. A playlist's songs stay in your library. A workspace's songs may go to the trash with it, as Suno decides; they can be recovered there too.</li>
   <li><strong>Make public</strong> asks first, then lets anyone find the playlist on suno.com. <strong>Make private</strong> undoes it. Workspaces are always private.</li>
 </ul>
-<p>The same items are in the Show tree's context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. Suno does not let apps do these things through its connection for apps, so BlisStudio does them on suno.com's own page, in its internal browser, out of sight, as you would there. That browser must be signed in, which signing in to Suno does. It takes a few seconds; BlisStudio says when it is done, or what went wrong. It may stop working when Suno changes its website, until BlisStudio is mended; suno.com itself can always do it. While the internal browser is playing a song, close the Play window first.</p>
+<p>The same items are in the Show tree's context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>. Suno does not let apps do these things through its connection for apps, so BlisStudio does them on suno.com's own page, in its internal browser, out of sight, as you would there. That browser must be signed in, which signing in to Suno does. It takes a few seconds; BlisStudio says when it is done, or what went wrong. It may stop working when Suno changes its website, until BlisStudio is mended; suno.com itself can always do it.</p>
 
 <h3 id="making">Making a song</h3>
 <p><strong>Create, New song</strong>, or <kbd>Ctrl</kbd>+<kbd>N</kbd>, opens the New song window. Each Create makes two songs, from your song credits; the window's first line says what they will probably cost, and how many you have. Suno does not tell apps a price, so BlisStudio goes by what the last ones took. Nothing is spent until you press Create.</p>
@@ -448,7 +465,7 @@
 <p id="drafts">What you type is not lost if you change your mind. Press <kbd>Escape</kbd>, and it is kept on your computer, even after BlisStudio closes, until a song is made from it, or you clear it. The next time you open the same window, your words are back, and BlisStudio says so. Once the song is made, the window starts empty again, with the settings you last used; to go back to a song's words, choose that song, then <strong>Create, Make this song again, with changes</strong>. The same goes for Speech and Sound effect, and for the Remix windows, Edit the song's text and comments, which keep a draft for each song. If Suno refuses something, or the connection fails, your words are kept too. <strong>Clear</strong>, <kbd>Alt</kbd>+<kbd>E</kbd>, at the end of each of these windows, empties it and puts every setting back to its default, after asking. In the Remix windows the song's own style stays, and in Edit the song's text its own words come back. Signing out forgets all drafts.</p>
 <p id="history"><strong>Prompt history</strong>, <kbd>Alt</kbd>+<kbd>P</kbd> in the New song window, lists the last 50 prompts you sent from it, newest first, with the day. <kbd>Enter</kbd> puts one back, words and settings together, ready to change or send. If you had typed something, BlisStudio asks before replacing it. A voice or model you no longer have goes back to Suno's own choice. <kbd>Delete</kbd> takes one out of the history, and "Delete all" empties it. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies one to the clipboard. Its context menu, <kbd>Shift</kbd>+<kbd>F10</kbd>, offers to use, copy or delete it. It is a plain file on your computer, and signing out forgets it.</p>
 <p>If the connection is lost just as you press Create, BlisStudio does not send it a second time, as you could pay twice. It looks in your library instead, for up to a minute, and says whether the songs are being made.</p>
-<p>BlisStudio says when it has begun. A song takes a minute or two. When the songs can be heard, a rising sound plays and BlisStudio says their names; they are at the top of My songs. With <strong>Options, Play new songs when ready</strong> ticked, the first one starts playing in the Play window, unless a Play window is open already.</p>
+<p>BlisStudio says when it has begun. A song takes a minute or two. When the songs can be heard, a rising sound plays and BlisStudio says their names; they are at the top of My songs. With <strong>Options, Play new songs when ready</strong> ticked, the first one starts playing in the Play window, unless a song is playing already.</p>
 
 <h3 id="from-another">Making a song from another</h3>
 <p>The <strong>Create</strong> menu, and <strong>Remix</strong> in the context menu, make new songs from the song chosen in the list. Each opens the Remix window, which says what will be made, what it will probably cost and how many song credits you have. Suno usually makes two songs each time. Nothing is spent until you press Create.</p>
@@ -571,6 +588,7 @@
 
 <h2 id="keys">Keys</h2>
 <p>The Play window's keys are in <a href="#playing">Playing a song</a>.</p>
+<p>The keys that work everywhere while a song plays, such as <kbd>F7</kbd> to pause, are in <a href="#background">Listening while you do other things</a>.</p>
 <h3>In the main window</h3>
 <table>
   <tr><th scope="col">Key</th><th scope="col">What it does</th></tr>

@@ -22,6 +22,12 @@
 //! YouTube's chapters, fetching a whole file and carrying on where the user
 //! stopped last time are VidFetch's, and left out.
 //!
+//! The song can be left playing (F6): the window is hidden, not closed, and
+//! its timer goes on, so everything here works as before, with the main
+//! window free. The function keys then reach the song from any window of
+//! BlisStudio's (`Do`), and nothing is said unless asked (log entry 27,
+//! item 28).
+//!
 //! A song never downloaded can play through suno.com's own player instead,
 //! when the user has turned that on (web.rs); the keys are the same.
 
@@ -34,8 +40,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_CONTROL, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
-    VK_RIGHT, VK_SHIFT, VK_UP,
+    EnableWindow, GetKeyState, IsWindowEnabled, VK_CONTROL, VK_DOWN, VK_END, VK_HOME, VK_LEFT,
+    VK_MENU, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
@@ -51,6 +57,7 @@ const IDC_L_PLAY: i32 = 1061;
 const IDC_L_BACK: i32 = 1062;
 const IDC_L_FORWARD: i32 = 1063;
 const IDC_L_KEYS: i32 = 1064;
+const IDC_L_LEAVE: i32 = 1065;
 
 /// What the keys do, in a box to read, not said as the window opens.
 const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
@@ -67,7 +74,52 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
                     L: say the line being sung. Shift+L: read along, each line said as it starts.\r\n\
                     Ctrl+G: what is going on, such as songs being made.\r\n\
                     Tab out of this help box to make sure these keys work reliably.\r\n\
-                    Escape: close the player.";
+                    F6: leave the song playing, and go back to the list. F6 there comes back here.\r\n\
+                    These work here and in the rest of BlisStudio: F7: pause or go on. F8: what is playing. F9 and Shift+F9: next or previous song. F11 and F12: quieter or louder. Shift+F7: stop.\r\n\
+                    Escape: stop the song and close the player.";
+
+/// Posted to the main window when the Play window is over, or left with its
+/// song playing: WPARAM is one of the three below.
+pub const WM_PLAY_OVER: u32 = WM_APP + 20;
+/// Closed while it was shown.
+pub const CLOSED: usize = 0;
+/// Left, with the song playing on.
+pub const LEFT: usize = 1;
+/// Over while out of sight: stopped, ended or failed.
+pub const OVER_UNSEEN: usize = 2;
+
+/// Posted to the Play window by itself: it is closed, and goes once nothing
+/// is using it.
+const WM_GONE: u32 = WM_APP + 21;
+
+/// What can be asked of the song from any window of BlisStudio's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Do {
+    /// Leave the Play window with the song playing, or come back to it.
+    Window,
+    Pause,
+    Stop,
+    What,
+    Next,
+    Previous,
+    Quieter,
+    Louder,
+}
+
+/// The function key that asks it, if `key` is one.
+pub fn key_for(key: u16, shift: bool) -> Option<Do> {
+    Some(match (key, shift) {
+        (0x75, false) => Do::Window,
+        (0x76, false) => Do::Pause,
+        (0x76, true) => Do::Stop,
+        (0x77, false) => Do::What,
+        (0x78, false) => Do::Next,
+        (0x78, true) => Do::Previous,
+        (0x7A, false) => Do::Quieter,
+        (0x7B, false) => Do::Louder,
+        _ => return None,
+    })
+}
 
 /// The timer that quietens the window's opening, how often, and how many times.
 const HUSH_TIMER: usize = 77;
@@ -204,7 +256,7 @@ pub struct Track {
 }
 
 /// What to play, and what the window may do besides.
-pub struct Listen<'a> {
+pub struct Listen {
     pub track: Track,
     /// Playing speed: normal for every new song.
     pub speed: f64,
@@ -213,13 +265,19 @@ pub struct Listen<'a> {
     /// Page Down (true) and Page Up: the next or previous song in the list
     /// that can be played here, which the list chooses as it goes. None when
     /// there is none.
-    pub step: Option<&'a mut dyn FnMut(bool) -> Option<Track>>,
+    pub step: Option<Step>,
 }
 
-struct State<'a, 'b> {
+pub type Step = Box<dyn FnMut(bool) -> Option<Track>>;
+
+struct State {
     /// None until the sound has come.
     player: Option<Sound>,
-    listen: &'a mut Listen<'b>,
+    listen: Listen,
+    /// The main window.
+    owner: HWND,
+    /// Shown again after being left: what is playing is said once it is up.
+    back: bool,
     /// What the Where playing is box last said, to change it only when needed.
     shown: String,
     /// Say the name as it starts: it came by Page Down, or at the end of
@@ -332,8 +390,12 @@ fn read_along(hwnd: HWND, s: &mut State) {
 }
 
 thread_local! {
-    /// The open window, for the keyboard hook.
+    /// The window, shown or left playing, for the keyboard hook.
     static OPEN: Cell<Option<HWND>> = const { Cell::new(None) };
+    /// Whether it is shown.
+    static SHOWN: Cell<bool> = const { Cell::new(false) };
+    static HOOKED: Cell<bool> = const { Cell::new(false) };
+    static PLAY_NEXT: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The song in the Play window, for the worker, which asks for its timed
@@ -352,9 +414,9 @@ pub fn playing_now(id: &str) -> bool {
     NOW.lock().is_ok_and(|now| *now == id)
 }
 
-/// The Play window, while it is open.
+/// The Play window, while it is shown.
 pub fn window() -> Option<HWND> {
-    OPEN.with(|o| o.get())
+    OPEN.with(|o| o.get()).filter(|_| SHOWN.with(|s| s.get()))
 }
 
 /// A link already fetched comes back from the worker within a few
@@ -376,20 +438,35 @@ fn settle(track: &mut Track) {
     }
 }
 
-/// The Play window is open: new songs ready meanwhile do not open another.
+/// There is a song: in the Play window, or left playing or paused.
 pub fn is_open() -> bool {
     OPEN.with(|o| o.get().is_some())
 }
 
+/// New songs ready now are not to start playing: the Play window is shown,
+/// or its song plays on. One left paused gives way to them.
+pub fn in_use() -> bool {
+    window().is_some()
+        || OPEN.with(|o| o.get()).is_some_and(|hwnd| {
+            let s = unsafe { state(hwnd) };
+            s.player.as_ref().is_none_or(|p| p.playing())
+        })
+}
+
 /// Opens the window and plays, and on through the list as the user goes.
-pub fn show(owner: HWND, listen: &mut Listen) {
+/// Returns at once; `owner` cannot be used until the window is closed or
+/// left, and is then sent WM_PLAY_OVER.
+pub fn show(owner: HWND, mut listen: Listen) {
+    stop();
+    play_next(listen.play_next);
     settle(&mut listen.track);
     set_now(&listen.track.id);
-    // Opened in the window, once it is there to say why one fails.
-    let player = None;
-    let mut state = State {
-        player,
+    let state = Box::new(State {
+        // Opened in the window, once it is there to say why one fails.
+        player: None,
         listen,
+        owner,
+        back: false,
         shown: String::new(),
         stepped: false,
         hushed: 0,
@@ -397,27 +474,162 @@ pub fn show(owner: HWND, listen: &mut Listen) {
         renewed: false,
         coming: None,
         last_line: None,
-    };
+    });
     unsafe {
-        let hook = SetWindowsHookExW(WH_MSGFILTER, Some(keys), None, GetCurrentThreadId()).ok();
-        if let Ok(instance) = GetModuleHandleW(None) {
-            DialogBoxParamW(
-                Some(instance.into()),
-                PCWSTR(IDD_PLAY as usize as *const u16),
-                Some(owner),
-                Some(proc),
-                LPARAM(&mut state as *mut State as isize),
-            );
+        if !HOOKED.with(|h| h.replace(true)) {
+            // For as long as BlisStudio runs; Windows takes it away.
+            let _ = SetWindowsHookExW(WH_MSGFILTER, Some(keys), None, GetCurrentThreadId());
         }
-        if let Some(h) = hook {
-            let _ = UnhookWindowsHookEx(h);
+        let Ok(instance) = GetModuleHandleW(None) else {
+            return;
+        };
+        let _ = EnableWindow(owner, false);
+        SHOWN.with(|s| s.set(true));
+        // The window owns its state from WM_INITDIALOG on, and lets it go
+        // in WM_NCDESTROY.
+        match CreateDialogParamW(
+            Some(instance.into()),
+            PCWSTR(IDD_PLAY as usize as *const u16),
+            Some(owner),
+            Some(proc),
+            LPARAM(Box::into_raw(state) as isize),
+        ) {
+            Ok(hwnd) => {
+                let _ = ShowWindow(hwnd, SW_SHOW);
+            }
+            Err(_) => {
+                SHOWN.with(|s| s.set(false));
+                let _ = EnableWindow(owner, true);
+            }
         }
     }
-    OPEN.with(|o| o.set(None));
-    set_now("");
-    if let Some(p) = &state.player {
-        state.listen.speed = p.speed();
+}
+
+/// The song stops and the window goes, if there is one.
+pub fn stop() {
+    if let Some(hwnd) = OPEN.with(|o| o.get()) {
+        close(hwnd, unsafe { state(hwnd) });
     }
+}
+
+/// For the main window's loop: whether the message was the Play window's,
+/// and has been dealt with.
+pub fn dialog_message(msg: &MSG) -> bool {
+    window().is_some_and(|hwnd| unsafe { IsDialogMessageW(hwnd, msg) }.as_bool())
+}
+
+/// Does what was asked of the song, from the menus or a function key.
+/// False if there is no song.
+pub fn ask(what: Do) -> bool {
+    let Some(hwnd) = OPEN.with(|o| o.get()) else {
+        return false;
+    };
+    let s = unsafe { state(hwnd) };
+    // A window of the song's own is open, such as Extend: the song must stay
+    // the one it is about.
+    if asking(hwnd) && matches!(what, Do::Window | Do::Stop | Do::Next | Do::Previous) {
+        say(hwnd, "Close this window first.");
+        return true;
+    }
+    match what {
+        Do::Window if window().is_some() => leave(hwnd, s),
+        Do::Window => come_back(hwnd, s),
+        Do::Pause => toggle(hwnd, s),
+        Do::Stop => {
+            let owner = s.owner;
+            let text = format!("Stopped {}.", s.listen.track.name);
+            close(hwnd, s);
+            crate::ui::say(owner, &text);
+        }
+        Do::What => {
+            let text = what_plays(s);
+            say(hwnd, &text);
+        }
+        Do::Next => go(hwnd, s, true, true),
+        Do::Previous => go(hwnd, s, false, true),
+        Do::Quieter => louder(hwnd, s, -LOUDER),
+        Do::Louder => louder(hwnd, s, LOUDER),
+    }
+    true
+}
+
+/// Whether the Play window has opened a window of its own, over it: Extend,
+/// or a question. What opened it still holds the song.
+fn asking(hwnd: HWND) -> bool {
+    window().is_some() && !unsafe { IsWindowEnabled(hwnd) }.as_bool()
+}
+
+/// The song goes on, if it was paused; nothing is said.
+pub fn play_on() {
+    if let Some(hwnd) = OPEN.with(|o| o.get())
+        && let Some(p) = &unsafe { state(hwnd) }.player
+        && !p.playing()
+    {
+        p.play();
+    }
+}
+
+/// At the end of a song, go on to the next: as set now, for the song playing
+/// too.
+pub fn play_next(on: bool) {
+    PLAY_NEXT.with(|p| p.set(on));
+}
+
+/// "Night v2, 1:23 of 5:11, playing."
+fn what_plays(s: &State) -> String {
+    match &s.player {
+        Some(p) => format!(
+            "{}, {}, {}.",
+            s.listen.track.name,
+            where_text(p.at(), p.secs()),
+            how(p)
+        ),
+        None => waiting(s),
+    }
+}
+
+/// F6: the window goes out of sight, the song plays on, and the main window
+/// is back.
+fn leave(hwnd: HWND, s: &mut State) {
+    SHOWN.with(|o| o.set(false));
+    unsafe {
+        let _ = KillTimer(Some(hwnd), HUSH_TIMER);
+        // The main window first, or Windows would bring another program's
+        // to the front.
+        let _ = EnableWindow(s.owner, true);
+        let _ = ShowWindow(hwnd, SW_HIDE);
+        let _ = SetForegroundWindow(s.owner);
+        // A song that could not be played has nothing to go on with.
+        if s.player.is_none() && !matches!(s.listen.track.source, Source::Coming(_)) {
+            close(hwnd, s);
+            let _ = PostMessageW(Some(s.owner), WM_PLAY_OVER, WPARAM(CLOSED), LPARAM(0));
+        } else {
+            let _ = PostMessageW(Some(s.owner), WM_PLAY_OVER, WPARAM(LEFT), LPARAM(0));
+        }
+    }
+}
+
+/// F6 again: the window is shown as it was left.
+fn come_back(hwnd: HWND, s: &mut State) {
+    if !unsafe { IsWindowEnabled(s.owner) }.as_bool() {
+        return say(
+            hwnd,
+            "Close this window first. F6 then goes back to the song.",
+        );
+    }
+    SHOWN.with(|o| o.set(true));
+    s.hushed = 0;
+    s.back = true;
+    s.last_line = None;
+    unsafe {
+        let _ = EnableWindow(s.owner, false);
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        SetTimer(Some(hwnd), HUSH_TIMER, HUSH_MS, None);
+    }
+    title(hwnd, s);
+    focus(hwnd, IDC_L_PLAY);
+    show_where(hwnd, s);
 }
 
 /// Seconds as "1:23" or "1:02:05", whole seconds: tenths are too many to
@@ -456,12 +668,18 @@ fn trim(x: f64) -> String {
     t.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-unsafe fn state<'a>(hwnd: HWND) -> &'a mut State<'a, 'a> {
+unsafe fn state<'a>(hwnd: HWND) -> &'a mut State {
     unsafe { &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State) }
 }
 
+/// Said from the Play window; or from the main window, and kept in its
+/// Status box, while the Play window is out of sight.
 fn say(hwnd: HWND, text: &str) {
-    crate::announce::say(hwnd, text);
+    if window().is_some() {
+        crate::announce::say(hwnd, text);
+    } else {
+        crate::ui::say(unsafe { state(hwnd) }.owner, text);
+    }
 }
 
 fn how(p: &Sound) -> String {
@@ -520,7 +738,9 @@ fn hush_opening(hwnd: HWND, s: &mut State) {
             let _ = KillTimer(Some(hwnd), HUSH_TIMER);
         }
         let waiting = s.player.as_ref().is_none_or(|p| !p.ready());
-        if waiting && in_front {
+        if std::mem::take(&mut s.back) {
+            say(hwnd, &what_plays(s));
+        } else if waiting && in_front {
             say(hwnd, "Please wait.");
         }
     }
@@ -557,8 +777,9 @@ fn skip(hwnd: HWND, s: &mut State, by: f64) {
 }
 
 /// Goes on to the next or the previous song in the list, if there is one, in
-/// this same window.
-fn go(hwnd: HWND, s: &mut State, next: bool) {
+/// this same window. `asked`: by the user, who is told its name; when a song
+/// left playing ends, the next one just starts.
+fn go(hwnd: HWND, s: &mut State, next: bool, asked: bool) {
     let there = if next {
         s.listen.track.has_next
     } else {
@@ -588,7 +809,7 @@ fn go(hwnd: HWND, s: &mut State, next: bool) {
     s.listen.track = track;
     settle(&mut s.listen.track);
     set_now(&s.listen.track.id);
-    s.stepped = true;
+    s.stepped = asked;
     s.resume = None;
     s.renewed = false;
     title(hwnd, s);
@@ -630,6 +851,13 @@ fn open_ready(hwnd: HWND, s: &mut State) {
 fn failed(hwnd: HWND, s: &mut State, why: &str) {
     s.player = None;
     let text = format!("{} could not be played: {why}", s.listen.track.name);
+    if window().is_none() {
+        // Left playing: it is over, and that must be said, as nothing else
+        // would show it.
+        close(hwnd, s);
+        crate::ui::say(s.owner, &text);
+        return;
+    }
     set_text(hwnd, IDC_L_WHERE, &text);
     s.shown = text.clone();
     let next = if s.listen.track.has_next {
@@ -659,6 +887,11 @@ fn renew(hwnd: HWND, s: &mut State) -> bool {
 
 /// The sound came, or failed: checked each tick.
 fn tick(hwnd: HWND, s: &mut State) {
+    // Ending or failing now would take the song away from the window open
+    // over it: seen to once that has closed.
+    if asking(hwnd) {
+        return;
+    }
     let came = match &s.listen.track.source {
         Source::Coming(rx) => match rx.try_recv() {
             Ok(r) => Some(r),
@@ -693,7 +926,9 @@ fn tick(hwnd: HWND, s: &mut State) {
         }
         None => {}
     }
-    read_along(hwnd, s);
+    if window().is_some() {
+        read_along(hwnd, s);
+    }
     let Some(p) = &s.player else { return };
     if let Some(why) = p.take_failure() {
         if !renew(hwnd, s) {
@@ -702,8 +937,14 @@ fn tick(hwnd: HWND, s: &mut State) {
         return;
     }
     if p.take_ended() {
-        if s.listen.play_next && s.listen.track.has_next {
-            go(hwnd, s, true);
+        if PLAY_NEXT.with(|p| p.get()) && s.listen.track.has_next {
+            go(hwnd, s, true, window().is_some());
+            return;
+        }
+        if window().is_none() {
+            // The quiet says it is over; the Status box says which it was.
+            crate::ui::note(s.owner, &format!("{} has ended.", s.listen.track.name));
+            close(hwnd, s);
             return;
         }
         say(
@@ -718,24 +959,63 @@ fn tick(hwnd: HWND, s: &mut State) {
     show_where(hwnd, s);
 }
 
+/// The song stops. The window is out of the way at once, and gone once
+/// nothing is using it.
 fn close(hwnd: HWND, s: &mut State) {
+    if OPEN.with(|o| o.get()) != Some(hwnd) {
+        return;
+    }
+    let shown = window().is_some();
+    OPEN.with(|o| o.set(None));
+    SHOWN.with(|o| o.set(false));
+    set_now("");
+    if let Some(p) = &s.player {
+        p.pause();
+    }
+    s.player = None;
     unsafe {
         let _ = KillTimer(Some(hwnd), TIMER);
-        if let Some(p) = &s.player {
-            p.pause();
+        let _ = KillTimer(Some(hwnd), HUSH_TIMER);
+        if shown {
+            let _ = EnableWindow(s.owner, true);
+            let _ = ShowWindow(hwnd, SW_HIDE);
+            let _ = SetForegroundWindow(s.owner);
         }
-        let _ = EndDialog(hwnd, 1);
+        let how = if shown { CLOSED } else { OVER_UNSEEN };
+        let _ = PostMessageW(Some(s.owner), WM_PLAY_OVER, WPARAM(how), LPARAM(0));
+        let _ = PostMessageW(Some(hwnd), WM_GONE, WPARAM(0), LPARAM(0));
     }
+}
+
+/// Up and Down, or F12 and F11: the volume, by `by` percent.
+fn louder(hwnd: HWND, s: &State, by: i32) {
+    let Some(p) = &s.player else {
+        return say(hwnd, &waiting(s));
+    };
+    let v = p.set_volume(p.volume() as i32 + by);
+    say(hwnd, &format!("Volume {v} percent."));
 }
 
 /// The keys of the window, anywhere in it except the Where playing is box,
 /// whose text the arrows read. A dialog's own buttons do nothing with them,
-/// so nothing is lost.
+/// so nothing is lost. The function keys, in any window of BlisStudio's.
 unsafe extern "system" fn keys(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         if code == MSGF_DIALOGBOX as i32 {
             let msg = &*(lparam.0 as *const MSG);
-            if let Some(dialog) = OPEN.with(|o| o.get()) {
+            let down = |k: u16| GetKeyState(k as i32) < 0;
+            if msg.message == WM_KEYDOWN
+                && is_open()
+                && !down(VK_CONTROL.0)
+                && let Some(what) = key_for(msg.wParam.0 as u16, down(VK_SHIFT.0))
+            {
+                // Held down, only the volume goes on changing.
+                if !held(msg) || matches!(what, Do::Quieter | Do::Louder) {
+                    ask(what);
+                }
+                return LRESULT(1);
+            }
+            if let Some(dialog) = window() {
                 let ours = msg.hwnd == dialog || IsChild(dialog, msg.hwnd).as_bool();
                 let in_box = [IDC_L_WHERE, IDC_L_KEYS]
                     .iter()
@@ -748,6 +1028,11 @@ unsafe extern "system" fn keys(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         }
         CallNextHookEx(None, code, wparam, lparam)
     }
+}
+
+/// Whether the key was down already, and repeats.
+pub fn held(msg: &MSG) -> bool {
+    msg.lParam.0 & (1 << 30) != 0
 }
 
 /// A key pressed in the window; true if it was one of ours.
@@ -824,15 +1109,10 @@ unsafe fn handle(dialog: HWND, key: u16) -> bool {
             show_where(dialog, s);
         }
         k if (k == VK_UP.0 || k == VK_DOWN.0) && !shift && !ctrl => {
-            if !wait(s) {
-                let by = if k == VK_UP.0 { LOUDER } else { -LOUDER };
-                let p = s.player.as_ref().unwrap();
-                let v = p.set_volume(p.volume() as i32 + by);
-                say(dialog, &format!("Volume {v} percent."));
-            }
+            louder(dialog, s, if k == VK_UP.0 { LOUDER } else { -LOUDER });
         }
-        k if k == VK_NEXT.0 && !shift && !ctrl => go(dialog, s, true),
-        k if k == VK_PRIOR.0 && !shift && !ctrl => go(dialog, s, false),
+        k if k == VK_NEXT.0 && !shift && !ctrl => go(dialog, s, true, true),
+        k if k == VK_PRIOR.0 && !shift && !ctrl => go(dialog, s, false, true),
         // Not a single key, as pressing it by chance would be a nuisance
         // (log entry 14, Q2). Playing pauses, so the time stays the one
         // given; Play or pause carries on.
@@ -943,6 +1223,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 open_ready(hwnd, s);
                 0
             }
+            WM_TIMER if OPEN.with(|o| o.get()) != Some(hwnd) => 0,
             WM_TIMER => {
                 if wparam.0 == HUSH_TIMER {
                     hush_opening(hwnd, state(hwnd));
@@ -951,6 +1232,8 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 }
                 0
             }
+            // Closed already: only to go.
+            WM_COMMAND if OPEN.with(|o| o.get()) != Some(hwnd) => 0,
             WM_COMMAND => {
                 let id = (wparam.0 & 0xFFFF) as i32;
                 let s = state(hwnd);
@@ -958,11 +1241,27 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     IDC_L_PLAY => toggle(hwnd, s),
                     IDC_L_BACK => skip(hwnd, s, -SKIP),
                     IDC_L_FORWARD => skip(hwnd, s, SKIP),
+                    IDC_L_LEAVE => leave(hwnd, s),
                     _ if id == IDCANCEL.0 => {
                         close(hwnd, s);
                         return 1;
                     }
                     _ => {}
+                }
+                0
+            }
+            WM_GONE => {
+                let _ = DestroyWindow(hwnd);
+                0
+            }
+            WM_NCDESTROY => {
+                if OPEN.with(|o| o.get()) == Some(hwnd) {
+                    OPEN.with(|o| o.set(None));
+                    SHOWN.with(|o| o.set(false));
+                }
+                let ptr = SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                if ptr != 0 {
+                    drop(Box::from_raw(ptr as *mut State));
                 }
                 0
             }

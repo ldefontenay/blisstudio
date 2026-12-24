@@ -199,6 +199,12 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   player is `trouble`, a failure only after 8 seconds, and `stop()` ends a start still pressing Play; a song
   waits for a sign-in check. The guide has ten tutorials. The user says "earcons" and "continuous playback".
   The user passed test 18; **1.1.0 is published**. Next: 1.2, playing in the background, on `round-3`.
+- Then (log entry 32, `test-milestone-19.txt`, branch `round-3`, not pushed): 1.2.0, playing in the background. web.rs
+  has two hidden pages, `Page::Songs` and `Page::Tasks`, so tasks never wait for a song. The Play window is
+  modeless (`listen::show` returns at once): F6 hides it (`leave`, `come_back`) and its timer goes on; `window()` is it
+  while shown, `is_open()` a song at all, `in_use()` one that must not be interrupted. The main window hears
+  WM_PLAY_OVER (`play_over`, `Session`). F6 to F12 (`key_for`, `Do`, `ask`) work in every dialog through the
+  WH_MSGFILTER hook. While a window of the song's own is over it (`asking`), the track must not change.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
