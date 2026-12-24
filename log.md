@@ -65,12 +65,12 @@ The history of prompts waits for your answer to entry 29, Q1.
 Q1. If the test goes well, shall I add the history of prompts and the rest of the guide before releasing 1.1,
 or release 1.1 as it is and put them in 1.2? I suggest adding them first.
 
-ANSWER:
+ANSWER: Yes, add them first.
 
 Q2. Is the guide's new half the right shape and tone? Please say if anything is too long, too simple or
 too chatty, before I write the rest in the same way.
 
-ANSWER:
+ANSWER: Its good.
 
 ## Entry 29 — Your milestone 16 answers, and the 1.0.1 draft release (2026-12-24)
 
