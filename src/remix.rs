@@ -18,7 +18,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
-use crate::create::{check, checked, chosen, fill, item, number};
+use crate::create::{check, checked, chosen, fill, home_line, item, number};
 use crate::drafts::{self, Field};
 use crate::message;
 use crate::suno::Group;
@@ -646,7 +646,12 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     } else {
         &DRAFTED[..]
     };
-    drafts::open(hwnd, &r.draft_key(), drafted, drafts::Clear::Back);
+    let clear = drafts::Clear::Own(match r.kind {
+        // The song keeps its words, as the first time.
+        Kind::Cover | Kind::Mashup => &[IDC_R_KEEP],
+        _ => &[],
+    });
+    drafts::open(hwnd, &r.draft_key(), drafted, clear);
     let shown = r.kind.shows();
     for id in SOMETIMES {
         let on = shown.contains(&id);
@@ -746,7 +751,8 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     1
                 }
                 drafts::IDC_CLEAR => {
-                    drafts::clear(hwnd);
+                    let home = home_line(a.workspaces, a.offer.home.as_ref());
+                    drafts::clear(hwnd, Some((IDC_R_WORKSPACE, home)), || {});
                     1
                 }
                 x if x == IDCANCEL.0 => {

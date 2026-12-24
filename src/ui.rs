@@ -211,11 +211,11 @@ struct App {
     downloaded: Option<HashSet<String>>,
     playlists: Vec<Group>,
     workspaces: Vec<Group>,
-    /// What the Create window held last, to start from next time.
+    /// The Create window's settings last time, to start from next time.
     last_request: crate::create::Request,
     /// The Remix window's settings last time, to start from next time.
     last_remix: crate::remix::Remix,
-    /// The last sound effect asked for, offered again.
+    /// The settings of the last sound effect, without its words.
     last_effect: crate::extras::Effect,
     /// The settings of the last speech, without its words.
     last_speech: crate::extras::Speech,
@@ -1591,8 +1591,12 @@ fn show_chosen(hwnd: HWND, app: &mut App) {
         return;
     };
     if view != app.view {
-        // Chosen in the tree: a fresh start, with nothing to go back to.
-        app.back.clear();
+        // Chosen in the tree: a fresh start, with nothing to go back to. A
+        // part of the list shown, such as a search's creators, is still
+        // that list, so the way back stays (test-milestone-16, step 12).
+        if !same_list(&view, &app.view) {
+            app.back.clear();
+        }
         show_view(hwnd, app, view, false);
     }
 }
@@ -1623,6 +1627,50 @@ fn go_back(hwnd: HWND, app: &mut App, escape: bool) {
         Some(at) if !app.fetching => select_only(list(hwnd), at),
         // On its way: chosen when it comes.
         _ => app.keep = Some(row),
+    }
+}
+
+/// The search, creator or playlist opened from Discover that is chosen in
+/// the Show tree, or any part of it: these can be taken out of the tree.
+fn closable(hwnd: HWND, app: &App) -> Option<View> {
+    let tv = tree(hwnd);
+    let v = item_view(tv, selected_item(tv)).and_then(|i| app.offered.get(i))?;
+    match v {
+        View::Search(_) => Some(v.clone()),
+        _ => app.discovered.iter().find(|d| same_list(d, v)).cloned(),
+    }
+}
+
+/// Delete in the Show tree, on a list opened from Discover or a search:
+/// out of the tree. Nothing on suno.com changes, so nothing is asked. If it
+/// is the list shown, the one before it is shown instead.
+fn close_list(hwnd: HWND, app: &mut App, view: View) {
+    let shown = same_list(&app.view, &view);
+    app.discovered.retain(|v| !same_list(v, &view));
+    app.back.retain(|(v, _)| !same_list(v, &view));
+    say(hwnd, &format!("{} is out of the tree.", view.name()));
+    if shown {
+        let (before, row) = app.back.pop().unwrap_or((View::Mine, String::new()));
+        if !app.signed_in && !matches!(before, View::Web(..)) {
+            // Nothing can be fetched: My songs, empty, as before signing in.
+            app.view = View::Mine;
+            app.list += 1;
+            app.fetching = false;
+            app.songs.clear();
+            fill_list(hwnd, app, true);
+            fill_show(hwnd, app);
+            return;
+        }
+        show_view(hwnd, app, before, false);
+        if row.is_empty() {
+            return;
+        }
+        match app.songs.iter().position(|s| s.id == row) {
+            Some(at) if !app.fetching => select_only(list(hwnd), at),
+            _ => app.keep = Some(row),
+        }
+    } else {
+        fill_show(hwnd, app);
     }
 }
 
@@ -2385,7 +2433,10 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             _ => trash_song(hwnd, app),
         },
         IDM_RENAME_GROUP => rename_group(hwnd, app),
-        IDM_DELETE_GROUP => delete_group(hwnd, app),
+        IDM_DELETE_GROUP => match closable(hwnd, app) {
+            Some(v) => close_list(hwnd, app, v),
+            None => delete_group(hwnd, app),
+        },
         IDM_PUBLIC => publish_group(hwnd, app),
         IDM_HELP => help(hwnd),
         IDM_ABOUT => message::about(hwnd, &ABOUT.replace("{VERSION}", env!("CARGO_PKG_VERSION"))),
@@ -2484,6 +2535,9 @@ fn group_target(hwnd: HWND, app: &App) -> Option<(bool, Group)> {
     let picked = item_view(tv, selected_item(tv)).and_then(|i| app.offered.get(i));
     let view = match picked {
         Some(v @ (View::Playlist(..) | View::Workspace(..))) => v,
+        // In the tree, on something else: not the one shown, which is not
+        // what is under the keys.
+        _ if unsafe { GetFocus() } == tv => return None,
         _ => &app.view,
     };
     let find = |groups: &[Group], id: &str, name: &str| {
@@ -2506,7 +2560,20 @@ fn group_target(hwnd: HWND, app: &App) -> Option<(bool, Group)> {
 
 /// The Library items, worded for the playlist or workspace they act on, and
 /// whether each applies.
-fn group_items(target: Option<&(bool, Group)>) -> [(i32, String, bool); 3] {
+/// `close`: a list the Show tree is on that can be taken out of it instead.
+fn group_items(target: Option<&(bool, Group)>, close: Option<&View>) -> [(i32, String, bool); 3] {
+    if let Some(v) = close {
+        let mut items = group_items(None, None);
+        items[1] = (
+            IDM_DELETE_GROUP,
+            format!(
+                "&Take {} out of the tree\tDelete",
+                v.name().replace('&', "&&")
+            ),
+            true,
+        );
+        return items;
+    }
     match target {
         Some((playlist, g)) => {
             let what = if *playlist { "playlist" } else { "workspace" };
@@ -4054,12 +4121,13 @@ fn tree_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         }
     }
     let target = group_target(hwnd, app);
-    if target.is_none() {
+    let close = closable(hwnd, app);
+    if target.is_none() && close.is_none() {
         return refused(hwnd, app, NO_GROUP);
     }
     let id = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        for (id, text, applies) in group_items(target.as_ref()) {
+        for (id, text, applies) in group_items(target.as_ref(), close.as_ref()) {
             // Only what applies: a context menu is made for the moment.
             if applies {
                 let t = wide(&text);
@@ -4528,6 +4596,7 @@ There are two ways. Download The probe's song itself first, for 1 download credi
             Default::default(),
             &voices,
             &app.workspaces,
+            None,
             Some(100),
         );
         return;
@@ -4741,6 +4810,7 @@ fn probe_offer() -> crate::create::Offer {
         models: vec!["v6".into()],
         custom: vec![made_up("m1", "Probe model")],
         voices: vec![made_up("v1", "Probe voice")],
+        home: None,
     }
 }
 
@@ -4754,6 +4824,19 @@ fn offer(app: &App) -> crate::create::Offer {
             .unwrap_or_default(),
         custom: app.custom_models.clone(),
         voices: app.voices.clone(),
+        home: home(app),
+    }
+}
+
+/// The workspace shown, if one is: where new songs are wanted, most likely.
+fn home(app: &App) -> Option<Group> {
+    match &app.view {
+        View::Workspace(id, name) => Some(Group {
+            id: id.clone(),
+            name: name.clone(),
+            ..Group::default()
+        }),
+        _ => None,
     }
 }
 
@@ -4788,20 +4871,24 @@ fn create_from(hwnd: HWND, app: &mut App, mut start: crate::create::Request) {
     focus(hwnd, IDC_LIST);
     match asked {
         Some(r) => {
+            // The settings stay for the next song; the words are in the
+            // draft, until these are made (test-milestone-16, step 19).
             app.last_request = crate::create::Request {
                 again: None,
-                ..r.clone()
+                ..r.without_words()
             };
+            let draft = crate::drafts::ticket(&key);
             send(
                 app,
                 Command::Create {
                     request: Box::new(r),
+                    draft,
                 },
             );
         }
         None => {
-            if crate::drafts::emptied() {
-                app.last_request = app.last_request.without_words();
+            if crate::drafts::cleared() && start.again.is_none() {
+                app.last_request = Default::default();
             }
             closed_unsent(hwnd, "No song created.", &key);
         }
@@ -4973,9 +5060,21 @@ fn remix(hwnd: HWND, app: &mut App, kind: crate::remix::Kind) {
     match asked {
         Some(r) => {
             app.last_remix = r.clone();
-            send(app, Command::Remix { remix: Box::new(r) });
+            let draft = crate::drafts::ticket(&key);
+            send(
+                app,
+                Command::Remix {
+                    remix: Box::new(r),
+                    draft,
+                },
+            );
         }
-        None => closed_unsent(hwnd, "Nothing made.", &key),
+        None => {
+            if crate::drafts::cleared() {
+                app.last_remix = Default::default();
+            }
+            closed_unsent(hwnd, "Nothing made.", &key);
+        }
     }
 }
 
@@ -5172,18 +5271,23 @@ fn effect(hwnd: HWND, app: &mut App) {
     focus(hwnd, IDC_LIST);
     match asked {
         Some(e) => {
-            app.last_effect = e.clone();
+            app.last_effect = crate::extras::Effect {
+                description: String::new(),
+                title: String::new(),
+                ..e.clone()
+            };
+            let draft = crate::drafts::ticket(crate::extras::EFFECT_DRAFT);
             send(
                 app,
                 Command::Effect {
                     effect: Box::new(e),
+                    draft,
                 },
             );
         }
         None => {
-            if crate::drafts::emptied() {
-                app.last_effect.description.clear();
-                app.last_effect.title.clear();
+            if crate::drafts::cleared() {
+                app.last_effect = Default::default();
             }
             closed_unsent(hwnd, "Nothing made.", crate::extras::EFFECT_DRAFT);
         }
@@ -5206,20 +5310,31 @@ fn speech(hwnd: HWND, app: &mut App) {
             ..Group::default()
         });
     }
-    let asked = crate::extras::ask_speech(hwnd, start, &app.voices, &app.workspaces, credits);
+    let asked = crate::extras::ask_speech(
+        hwnd,
+        start,
+        &app.voices,
+        &app.workspaces,
+        home(app),
+        credits,
+    );
     focus(hwnd, IDC_LIST);
     match asked {
         Some(s) => {
             app.last_speech = s.clone();
+            let draft = crate::drafts::ticket(crate::extras::SPEECH_DRAFT);
             send(
                 app,
                 Command::Speech {
                     speech: Box::new(s),
+                    draft,
                 },
             );
         }
         None => {
-            if crate::drafts::emptied() {
+            if crate::drafts::cleared() {
+                app.last_speech = Default::default();
+            } else if crate::drafts::emptied() {
                 app.last_speech.style.clear();
                 app.last_speech.avoid.clear();
             }
@@ -5542,8 +5657,19 @@ fn extend_from_here(
         match crate::remix::ask(owner, start, &[], &models, &workspaces, credits) {
             Some(r) => {
                 *last.borrow_mut() = r.clone();
-                worker.send(Command::Remix { remix: Box::new(r) }, Cancel::new());
+                let draft = crate::drafts::ticket(&key);
+                worker.send(
+                    Command::Remix {
+                        remix: Box::new(r),
+                        draft,
+                    },
+                    Cancel::new(),
+                );
                 String::new()
+            }
+            None if crate::drafts::cleared() => {
+                *last.borrow_mut() = Default::default();
+                "Nothing made. Play or pause carries on.".to_string()
             }
             None if crate::drafts::has(&key) => {
                 "Nothing made. What you typed is kept for next time. Play or pause carries on."
@@ -6104,7 +6230,8 @@ fn init_menu(hwnd: HWND, app: &mut App) {
         );
     }
     let target = group_target(hwnd, app);
-    for (id, text, applies) in group_items(target.as_ref()) {
+    let close = closable(hwnd, app);
+    for (id, text, applies) in group_items(target.as_ref(), close.as_ref()) {
         let t = wide(&text);
         unsafe {
             let _ = ModifyMenuW(

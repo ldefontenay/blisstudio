@@ -2,6 +2,41 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 29 — Your milestone 16 answers, and the 1.0.1 draft release (2026-12-24)
+
+Thank you: nearly everything passed. What you raised is mended, and in 1.0.1:
+
+- **Clear puts everything back to the defaults** (step 3): Simple, no words, every setting, and the
+  workspace. In Cover, Extend, Mash up and Edit with words the settings go back too, and the song's
+  own style stays. In Edit the song's text, its own words come back, as before.
+- **The box is empty once the song is made** (step 19). Until then the words stay, so nothing is lost
+  if Suno fails. The settings you used stay for the next song. The same goes for Sound effect and
+  Speech, though Speech keeps its style of speaking, as it did before.
+- **Getting out of a Discover search** (step 12). Choosing Creators under the search in the tree made
+  BlisStudio forget the way back. It is now taken as part of the same search: Backspace goes
+  from the creator to the creators, then to the list you started from, and the search leaves the tree.
+- **Delete in the tree** takes out a search, or anything opened from Discover, that you left there. It
+  asks nothing, as nothing on suno.com changes. This was planned for 1.1. The tree's context menu
+  has it too. I also mended a trap beside it: Delete on something in the tree that is not a playlist
+  could offer to delete the playlist in the list.
+- **Explore arriving only after Escape** (step 13) is as designed for now: the song and Explore share one
+  internal browser. Playing in the background (1.2) has to solve that anyway.
+
+What I checked: all 92 automatic tests, the tests that open the real windows, and the way back and
+Delete in the real tree, with made-up lists. **Not tried for real:** New song emptying after Suno has made
+a song, as that costs credits. No credits were spent.
+
+**A history of prompts** is a good idea, and I have put it on the list for 1.1. Until then, Create, Make this
+song again, with changes, brings back the words of any song you have.
+
+### Questions
+
+Q1. What should the history of prompts hold? I suggest the last 50 things you sent to New song, in a
+list you open from New song, where Enter puts one back in the window. It would be a plain file on
+your computer, like the drafts, and signing out would forget it.
+
+ANSWER:
+
 ## Entry 28 — Round 1 is built: version 1.0.1 (2026-12-24)
 
 Thank you for your answers. Items 1 to 8, the guide's mistakes (22 to 24) and your point about
@@ -56,11 +91,11 @@ the 200.
 Q1. If your test goes well, may I merge this, push it to GitHub, and make the draft release 1.0.1
 for you to publish?
 
-ANSWER:
+ANSWER: Yes.
 
 Q2. Should the two File Explorer ideas above go into round 2?
 
-ANSWER:
+ANSWER: Yes please.
 
 ## Entry 27 — A critical review of version 1.0.0, and a plan to go through together (2026-12-23)
 

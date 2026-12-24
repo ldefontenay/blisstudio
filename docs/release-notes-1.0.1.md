@@ -3,7 +3,8 @@ This version makes BlisStudio safer. It mends faults found in a review of versio
 ## Your words are kept
 
 - What you type in New song, Cover, Extend, Mash up, Edit with words, Speech, Sound effect, Edit the song's text and comments is no longer lost when you press Escape, when Suno refuses, or when BlisStudio closes. It is there the next time you open the window.
-- Each of these windows has a Clear button, Alt+E, which asks first.
+- Once Suno has made the song, the window starts empty again, with the settings you last used. If Suno could not make it, your words are still there.
+- Each of these windows has a Clear button, Alt+E, which asks first, then puts everything back to its default.
 - In Cover, Extend, Mash up and Edit with words, Weirdness is now Alt+D, as Alt+E is Clear.
 
 ## Mended
@@ -18,7 +19,7 @@ This version makes BlisStudio safer. It mends faults found in a review of versio
 
 ## Find
 
-- After Ctrl+F, Escape or Backspace goes back to the list you were in, on the song you were on, and the search leaves the Show tree. Searches, creators and playlists you go back from in Discover leave the tree too.
+- After Ctrl+F, Escape or Backspace goes back to the list you were in, on the song you were on, and the search leaves the Show tree. Searches, creators and playlists you go back from in Discover leave the tree too, and Delete in the tree takes out any that you left there.
 
 ## Guide
 

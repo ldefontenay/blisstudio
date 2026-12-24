@@ -102,7 +102,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 hwnd,
                 &shown.key,
                 &[Field::Words(IDC_C_WRITE)],
-                drafts::Clear::Empty,
+                drafts::Clear::Defaults(&[]),
             );
             focus_first(hwnd, shown.write);
             let _ = PostMessageW(Some(hwnd), WM_REFOCUS, WPARAM(0), LPARAM(0));
@@ -117,7 +117,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             let id = (wparam.0 & 0xFFFF) as i32;
             let shown = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Shown);
             if id == drafts::IDC_CLEAR {
-                drafts::clear(hwnd);
+                drafts::clear(hwnd, None, || {});
                 return 1;
             }
             if id == IDCANCEL.0 {

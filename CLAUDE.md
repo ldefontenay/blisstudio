@@ -181,6 +181,11 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   any question. Find pushes onto `app.back`; going back drops the view from the tree. The window tests:
   `cargo test drafts_ -- --ignored --test-threads=1`, with `BLISSTUDIO_DATA` set. A WebView run killed
   by force leaves its folder locked for some seconds: close the app with WM_CLOSE instead.
+- Then (log entry 29): the user passed test 16. `drafts::Clear` is `Defaults`, `Own` or `Back`; a draft goes
+  once the songs are made (`drafts::ticket`, `used`), not when Suno takes it; a part of a Discover list
+  is the same list, for the way back; Delete in the tree takes out a search or Discover list
+  (`close_list`). Version 1.0.1 is merged, tagged and a draft release. Next: round 2 (1.1), with a
+  prompt history (entry 29, Q1).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

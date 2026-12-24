@@ -133,11 +133,14 @@ pub enum Command {
     /// Make two new songs, spending song credits: the user pressed Create.
     Create {
         request: Box<crate::create::Request>,
+        /// Its draft (drafts::ticket), no longer needed once it is made.
+        draft: String,
     },
     /// A cover, extension, mashup or edit of a song, spending song credits:
     /// the user pressed Create in the Remix window.
     Remix {
         remix: Box<crate::remix::Remix>,
+        draft: String,
     },
     /// An extension joined with all it continues, into one song: free.
     WholeSong {
@@ -192,10 +195,12 @@ pub enum Command {
     /// Two sound effects, 1 song credit each.
     Effect {
         effect: Box<crate::extras::Effect>,
+        draft: String,
     },
     /// Two takes of speech, 5 song credits each.
     Speech {
         speech: Box<crate::extras::Speech>,
+        draft: String,
     },
     /// The user's own audio file, sent to Suno to become a song there.
     Upload {
@@ -596,8 +601,8 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
             Ok(s) => sink.send(UiEvent::Details(s)),
             Err(e) => sink.error(e),
         },
-        Command::Create { request } => create(&client, &sink, &request).await,
-        Command::Remix { remix } => make_remix(&client, &sink, &remix).await,
+        Command::Create { request, draft } => create(&client, &sink, &request, &draft).await,
+        Command::Remix { remix, draft } => make_remix(&client, &sink, &remix, &draft).await,
         Command::WholeSong { id, name } => {
             make(
                 &client,
@@ -631,7 +636,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
         Command::Lines { id } => lines(&client, &sink, &id).await,
         Command::Analysis { id, name } => analysis(&client, &sink, &id, &name).await,
         Command::Ask { id, name, question } => ask(&client, &sink, &id, &name, &question).await,
-        Command::Effect { effect } => {
+        Command::Effect { effect, draft } => {
             let what = effect.summary();
             make(
                 &client,
@@ -640,11 +645,11 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
                 effect.args(),
                 format!("Making {what}. You will hear when they are ready."),
                 what,
-                Some(crate::extras::EFFECT_DRAFT),
+                Some(&draft),
             )
             .await
         }
-        Command::Speech { speech } => {
+        Command::Speech { speech, draft } => {
             let what = speech.summary();
             make(
                 &client,
@@ -653,7 +658,7 @@ async fn task(shared: Arc<Shared>, command: Command, cancel: Cancel, sink: Sink)
                 speech.args(),
                 format!("Making {what}. You will hear when they are ready."),
                 what,
-                Some(crate::extras::SPEECH_DRAFT),
+                Some(&draft),
             )
             .await
         }
@@ -808,7 +813,7 @@ async fn show(client: &Client, sink: &Sink, view: &View, list: u64, asked: bool)
 const MOST_WAITS: usize = 12;
 
 /// Makes two songs, says it has begun, then waits until they can be heard.
-async fn create(client: &Client, sink: &Sink, request: &crate::create::Request) {
+async fn create(client: &Client, sink: &Sink, request: &crate::create::Request, draft: &str) {
     let what = request.summary();
     make(
         client,
@@ -817,14 +822,14 @@ async fn create(client: &Client, sink: &Sink, request: &crate::create::Request) 
         request.args(),
         format!("Creating two songs: {what}. You will hear when they are ready."),
         what,
-        Some(&request.draft_key()),
+        Some(draft),
     )
     .await
 }
 
 /// A remix: the song's own lyrics or length fetched first if needed, then
 /// made as any new song is.
-async fn make_remix(client: &Client, sink: &Sink, r: &crate::remix::Remix) {
+async fn make_remix(client: &Client, sink: &Sink, r: &crate::remix::Remix, draft: &str) {
     let mut lyrics = String::new();
     let mut end = r.source.duration;
     if r.needs_lyrics() || r.needs_length() {
@@ -869,14 +874,14 @@ async fn make_remix(client: &Client, sink: &Sink, r: &crate::remix::Remix) {
         r.args(&lyrics, end),
         format!("Making {what}. You will hear when it is ready."),
         what,
-        Some(&r.draft_key()),
+        Some(draft),
     )
     .await
 }
 
 /// Starts `tool` making songs, says `begun`, then waits until they can be
 /// heard; `what` is said when they are ready. `draft`: what was typed for
-/// it, no longer needed once Suno has taken it.
+/// it, no longer needed once the songs are made.
 async fn make(
     client: &Client,
     sink: &Sink,
@@ -905,14 +910,11 @@ async fn make(
         }
         Err(e) => return sink.error(e),
     };
-    if let Some(key) = draft {
-        sink.send(UiEvent::Used(key.to_string()));
-    }
     // The credits are fewer now.
     if let Ok(u) = suno::usage(client).await {
         sink.send(UiEvent::Usage(u));
     }
-    wait_for(client, sink, &ids, what).await;
+    wait_for(client, sink, &ids, what, draft).await;
 }
 
 /// The newest songs in the library, by ID; None if Suno would not say.
@@ -977,8 +979,15 @@ fn may_pass(e: &Error) -> bool {
     )
 }
 
-/// Waits until the songs are finished or have failed, then says so.
-async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String) {
+/// Waits until the songs are finished or have failed, then says so. The
+/// `draft` is used up, unless Suno made none of them: then its words stay,
+/// to be changed and sent again.
+async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String, draft: Option<&str>) {
+    let used = || {
+        if let Some(d) = draft {
+            sink.send(UiEvent::Used(d.to_string()));
+        }
+    };
     let mut songs = Vec::new();
     let mut misses = 0;
     for _ in 0..MOST_WAITS {
@@ -994,6 +1003,7 @@ async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String) {
             Err(e) => {
                 misses += 1;
                 if !may_pass(&e) || misses >= MOST_MISSES {
+                    used();
                     sink.error(e);
                     return sink.say(
                         format!("BlisStudio stopped waiting for {what}. Suno goes on making it, and F5 shows it in My songs once it is done."),
@@ -1008,6 +1018,9 @@ async fn wait_for(client: &Client, sink: &Sink, ids: &[String], what: String) {
     // again now (milestone 4 test: the credits shown lagged behind).
     if let Ok(u) = suno::usage(client).await {
         sink.send(UiEvent::Usage(u));
+    }
+    if songs.iter().any(|s| s.status != "error") {
+        used();
     }
     sink.send(UiEvent::Created { songs, what });
 }
@@ -1085,7 +1098,7 @@ async fn upload(client: &Client, sink: &Sink, path: &std::path::Path, title: &st
         format!("Suno has {title}, and is reading it. You will hear when it is ready."),
         None,
     );
-    wait_for(client, sink, &ids, format!("your upload {title}")).await;
+    wait_for(client, sink, &ids, format!("your upload {title}"), None).await;
 }
 
 /// Get stems: the split started, then asked after every 5 seconds until it

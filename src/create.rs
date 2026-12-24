@@ -97,6 +97,14 @@ pub struct Offer {
     pub custom: Vec<Group>,
     /// The user's voices, own and loved, from suno.com.
     pub voices: Vec<Group>,
+    /// The workspace shown, where new songs go unless another is chosen.
+    pub home: Option<Group>,
+}
+
+/// Where a workspace box starts, after None: at `home`, if it is there.
+pub(crate) fn home_line(workspaces: &[Group], home: Option<&Group>) -> usize {
+    home.and_then(|h| workspaces.iter().position(|w| w.id == h.id))
+        .map_or(0, |i| i + 1)
 }
 
 impl Offer {
@@ -152,8 +160,8 @@ const VARIETIES: [&str; 6] = [
     "Max",
 ];
 
-/// What the user asked for. Kept while BlisStudio runs, so the next Create
-/// starts from it.
+/// What the user asked for. Its settings are kept while BlisStudio runs, so
+/// the next Create starts from them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Request {
     pub custom: bool,
@@ -192,7 +200,8 @@ impl Request {
         }
     }
 
-    /// Itself without the words typed, for after they were cleared.
+    /// Its settings, without the words typed: what the next one starts
+    /// from, once it is sent (test-milestone-16, step 19).
     pub fn without_words(&self) -> Request {
         Request {
             description: String::new(),
@@ -481,7 +490,7 @@ unsafe fn init(hwnd: HWND, a: &Asked) {
     let clear = if r.again.is_some() {
         drafts::Clear::Back
     } else {
-        drafts::Clear::Empty
+        drafts::Clear::Defaults(&[IDC_C_SIMPLE])
     };
     drafts::open(hwnd, &r.draft_key(), &DRAFTED, clear);
     // As the draft has it, if there is one.
@@ -552,8 +561,10 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             let a = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Asked);
             match id {
                 drafts::IDC_CLEAR => {
-                    drafts::clear(hwnd);
-                    show_mode(hwnd, checked(hwnd, IDC_C_CUSTOM));
+                    let home = home_line(a.workspaces, a.offer.home.as_ref());
+                    drafts::clear(hwnd, Some((IDC_C_WORKSPACE, home)), || {
+                        show_mode(hwnd, checked(hwnd, IDC_C_CUSTOM))
+                    });
                     1
                 }
                 IDC_C_SIMPLE | IDC_C_CUSTOM => {
@@ -600,6 +611,7 @@ mod tests {
             ..Group::default()
         };
         let offer = Offer {
+            home: None,
             models: vec!["v6".into(), "v6-mini".into()],
             custom: vec![g("m1", "Mine")],
             voices: vec![g("v1", "Me")],

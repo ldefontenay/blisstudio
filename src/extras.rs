@@ -16,7 +16,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
-use crate::create::{check, checked, chosen, fill, number};
+use crate::create::{check, checked, chosen, fill, home_line, number};
 use crate::drafts::{self, Field};
 use crate::message;
 use crate::suno::Group;
@@ -359,7 +359,12 @@ unsafe fn effect_init(hwnd: HWND, a: &AskedEffect) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_S_KEY, &keys, at);
     set_text(hwnd, IDC_S_TITLE, &e.title);
-    drafts::open(hwnd, EFFECT_DRAFT, &EFFECT_DRAFTED, drafts::Clear::Empty);
+    drafts::open(
+        hwnd,
+        EFFECT_DRAFT,
+        &EFFECT_DRAFTED,
+        drafts::Clear::Defaults(&[]),
+    );
     focus(hwnd, IDC_S_DESC);
 }
 
@@ -417,7 +422,7 @@ unsafe extern "system" fn effect_proc(
                     1
                 }
                 drafts::IDC_CLEAR => {
-                    drafts::clear(hwnd);
+                    drafts::clear(hwnd, None, || {});
                     1
                 }
                 x if x == IDCANCEL.0 => {
@@ -436,22 +441,25 @@ struct AskedSpeech<'a> {
     speech: Speech,
     voices: &'a [Group],
     workspaces: &'a [Group],
+    home: Option<Group>,
     credits: Option<i64>,
 }
 
 /// The Speech window: what to say, or None if cancelled. `voices`: the
-/// user's own suno.com voices.
+/// user's own suno.com voices. `home`: the workspace shown.
 pub fn ask_speech(
     owner: HWND,
     start: Speech,
     voices: &[Group],
     workspaces: &[Group],
+    home: Option<Group>,
     credits: Option<i64>,
 ) -> Option<Speech> {
     let mut asked = AskedSpeech {
         speech: start,
         voices,
         workspaces,
+        home,
         credits,
     };
     let ok = unsafe {
@@ -519,7 +527,12 @@ unsafe fn speech_init(hwnd: HWND, a: &AskedSpeech) {
         .map_or(0, |i| i + 1);
     fill(hwnd, IDC_P_WORKSPACE, &spaces, at);
     set_text(hwnd, IDC_P_TITLE, &s.title);
-    drafts::open(hwnd, SPEECH_DRAFT, &SPEECH_DRAFTED, drafts::Clear::Empty);
+    drafts::open(
+        hwnd,
+        SPEECH_DRAFT,
+        &SPEECH_DRAFTED,
+        drafts::Clear::Defaults(&[IDC_P_EXACT]),
+    );
     let write = checked(hwnd, IDC_P_WRITE);
     focus(hwnd, if write { IDC_P_WRITE } else { IDC_P_EXACT });
 }
@@ -587,7 +600,8 @@ unsafe extern "system" fn speech_proc(
                     1
                 }
                 drafts::IDC_CLEAR => {
-                    drafts::clear(hwnd);
+                    let home = home_line(a.workspaces, a.home.as_ref());
+                    drafts::clear(hwnd, Some((IDC_P_WORKSPACE, home)), || {});
                     1
                 }
                 x if x == IDCANCEL.0 => {
