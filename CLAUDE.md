@@ -215,7 +215,8 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   itself. If a refresh is refused, `cargo run -- login` needs the user in the browser.
 - Public on GitHub, github.com/ldefontenay/blisstudio (log entry 22), with `phase-2` merged into
   `main`. `.github/workflows/build.yml` builds and tests each push; a tag `vX.Y.Z` makes a draft
-  release (blisstudio.exe, blisstudio.zip). `guide.yml` puts `src\help.html` on GitHub Pages.
+  release (blisstudio.exe, blisstudio.zip). `guide.yml` puts `src\help.html` on GitHub Pages, only when
+  run by hand: **after publishing a release, `gh workflow run guide.yml`** (`main` can be ahead of the release).
   Help, Check for a newer version (`src\newer.rs`, from VidFetch, reqwest) installs a release;
   started with `--updated`, the new copy waits for the old one to close. Ask before pushing, and
   before any release. Never put private details in anything committed; the user's name in LICENSE

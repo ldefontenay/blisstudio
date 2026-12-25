@@ -49,11 +49,11 @@ One of my tests opened a song's page on suno.com in your own web browser. You ca
 
 Q1. If the test goes well, shall I merge this into `main`, push it to GitHub, and publish version 1.2.0?
 
-ANSWER:
+ANSWER: Murge and push, but don't release yet. I may want to round this version out a bit more over the next few days.
 
 Q2. After that, which would you like first: custom models, or Visuals?
 
-ANSWER:
+ANSWER: Undecided. These features don't really excite me at the moment and I need to understand the value they might provide more clearly. Let me know your thoughts re any other features or refinements. This is turning out to be a really good app and has already gathered positive feedback from new users, including an experienced blind developper. 
 
 ## Entry 31 — Version 1.1.0 is ready to try (2026-12-24)
 

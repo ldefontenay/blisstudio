@@ -20,45 +20,45 @@ SECTION 1: LEAVING A SONG PLAYING
    list, on that song, the music goes on, and you hear "It plays on. F7
    pauses it, F6 goes back to it."
 
-ANSWER:
+ANSWER: Ok. Please omit the message indicating that the track is still playing. 
 
 2. Arrow through the list for a while. Then press F8. Expected: the
    name of the song playing, where it is, and "playing".
 
-ANSWER:
+ANSWER: Ok.
 
 3. Press F7, then F7 again. Expected: it pauses, then goes on, and each
    says the time.
 
-ANSWER:
+ANSWER: Ok.
 
 4. Press F11 a few times, then F12. Expected: quieter, then louder. Can
    you get a balance where the music and JAWS are both easy to hear?
 
-ANSWER:
+ANSWER: Yes, for me the sweetspot is at 30% volume. Please implement an option in the options window offering to duck the volume to a user-selected level when not in the player, defaulting to 30%.
 
 5. Press F9, then F8. Expected: the next song plays, and you stay on
    the song you were on in the list.
 
-ANSWER:
+ANSWER: Ok.
 
 6. Press F6. Expected: the Play window is back, and after a moment you
    hear the song's name and where it is. Is that the right amount of
    speech?
 
-ANSWER:
+ANSWER: Ok.
 
 7. Press Escape. Expected: the music stops, as before. Then press F8.
    Expected: "Nothing is playing."
 
-ANSWER:
+ANSWER: Ok.
 
 8. Do the same quickly with a song you have downloaded: Enter, F6, F7,
    F6, Escape. Does it behave the same way?
 
-ANSWER:
+ANSWER: Ok.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 2: DOING OTHER THINGS MEANWHILE
@@ -66,32 +66,32 @@ SECTION 2: DOING OTHER THINGS MEANWHILE
 9. Leave a streamed song playing. In the Show tree, open Explore, or For
    you. Expected: the list arrives while the music goes on, with no gap.
 
-ANSWER:
+ANSWER: Ok
 
 10. With the music still on, press Ctrl+N, and write a few words in the
     description. Press F7 twice, then F8, while you are in that box.
     Expected: they work, and your words are left alone. Press Escape.
 
-ANSWER:
+ANSWER: Ok
 
 11. Read the comments on a song, Ctrl+Shift+C, with the music on.
     Expected: it goes on, and the comments open as usual.
 
-ANSWER:
+ANSWER: Ok
 
 12. Leave a song playing until it ends, or press F6, End, then F6 to
     get near the end. Expected: the next song starts, and its name is
     not said. F8 says it. Would you rather hear each new name?
 
-ANSWER:
+ANSWER: Ok. Good that the new title isn't said. Facilitates pleasant backgrownd listening.
 
 13. Optional, about 10 credits. Create a song while another plays on.
     Expected: when it is ready you hear so, and the music is not
     interrupted.
 
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: THE KEYS
@@ -99,16 +99,20 @@ SECTION 3: THE KEYS
 14. Look in the new Playing menu, Alt+Y. Is anything missing, or badly
     worded?
 
-ANSWER:
+ANSWER: Just change pause and go on to "pause/resume".
 
 15. Are F6 to F9, F11 and F12 comfortable on your keyboard, and free of
     clashes with JAWS or anything else you use?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 ANYTHING ELSE you would like to say:
 
-ANSWER:
+ANSWER: Don't submit this version. I first want to live with the app for a few days and round it out with things I find, as well as feature requests and bug reports from users. A few to start with:
+1. Please check that all sensible opportunities have been provided in the app for context menues to perform relevant actions on items. As is the case, any new context menus should also provide the hotkeys to perform the action faster. This promotes good structured discovery and self-paced learning and can also become important parts of users' workflows.
+
+2. I am very happy with the way that sign-in currently works, but received the following user feedback:
+"@laurent hi. could you redirect the sign in to my own default browser rather than opening in it's own web view? this way I will be able to sign in faster with google provider rather than having to login my email in the app instance itself." If there is a fix or option that can be provided here for users who want this, please let me know. I just want to make sure not to break the great way the app is currently working, but it might make sense to have a signed in external browser for people who want to play songs in the external browser or for creating their own voices.

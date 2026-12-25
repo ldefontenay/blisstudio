@@ -5,17 +5,12 @@
 # filled in as help.rs does, so the web guide and the program's guide never
 # differ. The site's front page sends visitors on to the repository.
 #
-# Runs when the guide or the version changes on main, or by hand.
+# Runs by hand, on main, once a release is published: `gh workflow run guide.yml`.
+# Not at each push, as main can be ahead of what people can download.
 
 name: guide
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - src/help.html
-      - Cargo.toml
-      - .github/workflows/guide.yml
   workflow_dispatch:
 
 permissions:
