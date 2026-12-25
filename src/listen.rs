@@ -68,14 +68,15 @@ const KEYS: &str = "Left and Right arrows: move 2 seconds back or forward.\r\n\
                     Page Down and Page Up: next or previous song in the list.\r\n\
                     Ctrl+D: download the song.\r\n\
                     Ctrl+L: like the song, or take the like away.\r\n\
-                    Delete: mark the song for the trash, or take the mark off. It goes there when you close the player.\r\n\
+                    Delete: mark the song for the trash, or take the mark off. It goes there when you close or leave the player.\r\n\
                     Ctrl+E: extend the song from here, in the Extend window.\r\n\
                     Ctrl+B: about the music. Ctrl+K: ask Suno about this song.\r\n\
                     L: say the line being sung. Shift+L: read along, each line said as it starts.\r\n\
                     Ctrl+G: what is going on, such as songs being made.\r\n\
+                    Shift+F10, or the Applications key: all of these in a menu.\r\n\
                     Tab out of this help box to make sure these keys work reliably.\r\n\
                     F6: leave the song playing, and go back to the list. F6 there comes back here.\r\n\
-                    These work here and in the rest of BlisStudio: F7: pause or go on. F8: what is playing. F9 and Shift+F9: next or previous song. F11 and F12: quieter or louder. Shift+F7: stop.\r\n\
+                    These work here and in the rest of BlisStudio: F7: pause/resume. F8: what is playing. F9 and Shift+F9: next or previous song. F11 and F12: quieter or louder. Shift+F7: stop.\r\n\
                     Escape: stop the song and close the player.";
 
 /// Posted to the main window when the Play window is over, or left with its
@@ -91,6 +92,10 @@ pub const OVER_UNSEEN: usize = 2;
 /// Posted to the Play window by itself: it is closed, and goes once nothing
 /// is using it.
 const WM_GONE: u32 = WM_APP + 21;
+
+/// Posted to the main window when F11 or F12 moved the volume songs are
+/// lowered to outside the Play window: WPARAM is the percentage.
+pub const WM_PLAY_LEVEL: u32 = WM_APP + 22;
 
 /// What can be asked of the song from any window of BlisStudio's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,6 +204,9 @@ impl Sound {
     }
     fn set_volume(&self, percent: i32) -> u32 {
         both!(self, p => p.set_volume(percent))
+    }
+    fn ceiling_changed(&self) {
+        both!(self, p => p.ceiling_changed())
     }
     fn secs(&self) -> f64 {
         both!(self, p => p.secs())
@@ -396,6 +404,9 @@ thread_local! {
     static SHOWN: Cell<bool> = const { Cell::new(false) };
     static HOOKED: Cell<bool> = const { Cell::new(false) };
     static PLAY_NEXT: Cell<bool> = const { Cell::new(false) };
+    /// What songs are lowered to outside the Play window, in percent, if
+    /// they are.
+    static LEVEL: Cell<Option<u32>> = const { Cell::new(None) };
 }
 
 /// The song in the Play window, for the worker, which asks for its timed
@@ -575,6 +586,28 @@ pub fn play_next(on: bool) {
     PLAY_NEXT.with(|p| p.set(on));
 }
 
+/// Songs are lowered to `level` percent outside the Play window, or not at
+/// all: as set now, for the song playing too.
+pub fn lower_to(level: Option<u32>) {
+    if LEVEL.with(|l| l.replace(level)) != level {
+        settle_ceiling();
+    }
+}
+
+/// How loud songs may be now: as the user has them in the Play window, and
+/// lowered once it is left. The song's own volume stays as it is.
+fn settle_ceiling() {
+    let left = is_open() && window().is_none();
+    let now = LEVEL.with(|l| l.get()).filter(|_| left).unwrap_or(100);
+    let was = crate::player::CEILING.swap(now, std::sync::atomic::Ordering::Relaxed);
+    if was != now
+        && let Some(hwnd) = OPEN.with(|o| o.get())
+        && let Some(p) = &unsafe { state(hwnd) }.player
+    {
+        p.ceiling_changed();
+    }
+}
+
 /// "Night v2, 1:23 of 5:11, playing."
 fn what_plays(s: &State) -> String {
     match &s.player {
@@ -592,6 +625,7 @@ fn what_plays(s: &State) -> String {
 /// is back.
 fn leave(hwnd: HWND, s: &mut State) {
     SHOWN.with(|o| o.set(false));
+    settle_ceiling();
     unsafe {
         let _ = KillTimer(Some(hwnd), HUSH_TIMER);
         // The main window first, or Windows would bring another program's
@@ -618,6 +652,7 @@ fn come_back(hwnd: HWND, s: &mut State) {
         );
     }
     SHOWN.with(|o| o.set(true));
+    settle_ceiling();
     s.hushed = 0;
     s.back = true;
     s.last_line = None;
@@ -973,6 +1008,7 @@ fn close(hwnd: HWND, s: &mut State) {
         p.pause();
     }
     s.player = None;
+    settle_ceiling();
     unsafe {
         let _ = KillTimer(Some(hwnd), TIMER);
         let _ = KillTimer(Some(hwnd), HUSH_TIMER);
@@ -987,13 +1023,112 @@ fn close(hwnd: HWND, s: &mut State) {
     }
 }
 
-/// Up and Down, or F12 and F11: the volume, by `by` percent.
+/// Up and Down, or F12 and F11: the volume, by `by` percent. Outside the
+/// Play window, where songs are lowered, what they are lowered to.
 fn louder(hwnd: HWND, s: &State, by: i32) {
     let Some(p) = &s.player else {
         return say(hwnd, &waiting(s));
     };
-    let v = p.set_volume(p.volume() as i32 + by);
-    say(hwnd, &format!("Volume {v} percent."));
+    let ceiling = LEVEL.with(|l| l.get()).filter(|_| window().is_none());
+    let (own, level) = moved(p.volume(), ceiling, by);
+    if own != p.volume() || level.is_none() {
+        p.set_volume(own as i32);
+    }
+    if let Some(level) = level
+        && ceiling != Some(level)
+    {
+        lower_to(Some(level));
+        unsafe {
+            let _ = PostMessageW(
+                Some(s.owner),
+                WM_PLAY_LEVEL,
+                WPARAM(level as usize),
+                LPARAM(0),
+            );
+        }
+    }
+    let heard = level.map_or(p.volume(), |l| l.min(p.volume()));
+    say(hwnd, &format!("Volume {heard} percent."));
+}
+
+/// The song's own volume and the ceiling over it, once what is heard has
+/// moved by `by`. The one that decides what is heard moves; the other only
+/// if it would be in the way.
+fn moved(own: u32, ceiling: Option<u32>, by: i32) -> (u32, Option<u32>) {
+    let to = |from: u32| (from as i32 + by).clamp(0, 100) as u32;
+    match ceiling {
+        None => (to(own), None),
+        Some(c) if c < own => (own.max(to(c)), Some(to(c))),
+        Some(c) => (to(own), Some(c.max(to(own)))),
+    }
+}
+
+/// The Play window's context menu: every key's work, with the key, to find
+/// and learn them by (milestone 19 test). The key, whether Shift and Ctrl are
+/// down with it, and its words; an empty line between groups.
+const MENU: [(u16, bool, bool, &str); 16] = [
+    (0x76, false, false, "&Pause/resume\tF7"),
+    (VK_NEXT.0, false, false, "&Next song\tPage Down"),
+    (VK_PRIOR.0, false, false, "P&revious song\tPage Up"),
+    (
+        0x75,
+        false,
+        false,
+        "&Leave it playing, and go to the list\tF6",
+    ),
+    (0, false, false, ""),
+    (VK_L, false, true, "L&ike, or take the like away\tCtrl+L"),
+    (
+        VK_DEL,
+        false,
+        false,
+        "Mark for the &trash, or take the mark off\tDelete",
+    ),
+    (VK_D, false, true, "&Download\tCtrl+D"),
+    (VK_E, false, true, "&Extend from here...\tCtrl+E"),
+    (VK_B, false, true, "&About the music\tCtrl+B"),
+    (VK_K, false, true, "As&k Suno about this song...\tCtrl+K"),
+    (0, false, false, ""),
+    (VK_L, false, false, "Sa&y the line being sung\tL"),
+    (
+        VK_L,
+        true,
+        false,
+        "Read alon&g, each line as it starts\tShift+L",
+    ),
+    (0, false, false, ""),
+    (0x1B, false, false, "&Stop, and close the player\tEscape"),
+];
+
+/// Shift+F10, the Applications key or a right click in the window.
+fn context_menu(hwnd: HWND, at: LPARAM) {
+    let items: Vec<(i32, &str, bool)> = MENU
+        .iter()
+        .enumerate()
+        .map(|(i, (key, shift, _, words))| {
+            let ticked = *key == VK_L && *shift && READ_ALONG.with(|r| r.get());
+            (
+                if words.is_empty() { 0 } else { i as i32 + 1 },
+                *words,
+                ticked,
+            )
+        })
+        .collect();
+    let chosen = crate::ui::popup(hwnd, crate::ui::menu_point(at), &items);
+    let Some((key, shift, ctrl, _)) = usize::try_from(chosen - 1).ok().and_then(|i| MENU.get(i))
+    else {
+        return;
+    };
+    if window() != Some(hwnd) {
+        return;
+    }
+    if *key == 0x1B {
+        close(hwnd, unsafe { state(hwnd) });
+    } else if let Some(what) = key_for(*key, *shift).filter(|_| !ctrl) {
+        ask(what);
+    } else {
+        act_on_key(hwnd, *key, *shift, *ctrl);
+    }
 }
 
 /// The keys of the window, anywhere in it except the Where playing is box,
@@ -1038,10 +1173,11 @@ pub fn held(msg: &MSG) -> bool {
 /// A key pressed in the window; true if it was one of ours.
 unsafe fn handle(dialog: HWND, key: u16) -> bool {
     let down = |k: u16| unsafe { GetKeyState(k as i32) } < 0;
-    let (shift, ctrl, alt) = (down(VK_SHIFT.0), down(VK_CONTROL.0), down(VK_MENU.0));
-    if alt {
-        return false;
-    }
+    !down(VK_MENU.0) && act_on_key(dialog, key, down(VK_SHIFT.0), down(VK_CONTROL.0))
+}
+
+/// What a key does, pressed or chosen in the context menu.
+fn act_on_key(dialog: HWND, key: u16, shift: bool, ctrl: bool) -> bool {
     let s = unsafe { state(dialog) };
     let wait = |s: &State| {
         if s.player.is_none() {
@@ -1250,6 +1386,15 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 }
                 0
             }
+            WM_CONTEXTMENU if window() == Some(hwnd) => {
+                context_menu(hwnd, lparam);
+                1
+            }
+            // What arrives waits while a menu is open, as in the main window.
+            WM_ENTERMENULOOP | WM_EXITMENULOOP => {
+                crate::ui::in_menu(message == WM_ENTERMENULOOP);
+                0
+            }
             WM_GONE => {
                 let _ = DestroyWindow(hwnd);
                 0
@@ -1273,6 +1418,31 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_volume_heard_is_the_one_that_moves() {
+        assert_eq!(moved(80, None, 5), (85, None));
+        // Lowered to 30: only that moves, and the song's own stays.
+        assert_eq!(moved(80, Some(30), 5), (80, Some(35)));
+        assert_eq!(moved(80, Some(30), -5), (80, Some(25)));
+        // Already quieter than that: its own volume moves.
+        assert_eq!(moved(20, Some(30), -5), (15, Some(30)));
+        assert_eq!(moved(30, Some(30), 5), (35, Some(35)));
+        assert_eq!(moved(100, Some(100), 5), (100, Some(100)));
+    }
+
+    #[test]
+    fn the_context_menu_has_letters_of_its_own() {
+        let mut letters: Vec<char> = MENU
+            .iter()
+            .filter_map(|m| m.3.split('&').nth(1)?.chars().next())
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        assert_eq!(letters.len(), 13);
+        letters.sort();
+        letters.dedup();
+        assert_eq!(letters.len(), 13);
+    }
 
     #[test]
     fn where_playing_is_said_in_whole_seconds() {

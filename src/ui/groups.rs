@@ -265,31 +265,25 @@ pub(super) fn tree_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
     }
     let target = group_target(hwnd, app);
     let close = closable(hwnd, app);
-    if target.is_none() && close.is_none() {
-        return refused(hwnd, app, NO_GROUP);
-    }
-    let id = unsafe {
-        let Ok(menu) = CreatePopupMenu() else { return };
-        for (id, text, applies) in group_items(target.as_ref(), close.as_ref()) {
-            // Only what applies: a context menu is made for the moment.
-            if applies {
-                let t = wide(&text);
-                let _ = AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(t.as_ptr()));
-            }
+    // Only what applies: a context menu is made for the moment.
+    let groups = group_items(target.as_ref(), close.as_ref());
+    let mut items: Vec<(i32, &str, bool)> = Vec::new();
+    let chosen = item_view(tv, selected_item(tv)).and_then(|i| app.offered.get(i));
+    if let Some(view) = chosen {
+        items.push((IDM_TREE_SHOW, "&Show this list\tEnter", false));
+        // F5 is for the list shown.
+        if *view == app.view {
+            items.push((IDM_REFRESH, "&Fetch it again\tF5", false));
         }
-        let id = TrackPopupMenu(
-            menu,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON,
-            point.x,
-            point.y,
-            None,
-            hwnd,
-            None,
-        )
-        .0;
-        let _ = DestroyMenu(menu);
-        id
-    };
+    }
+    let applying = groups.iter().filter(|(_, _, applies)| *applies);
+    items.extend(applying.map(|(id, words, _)| (*id, words.as_str(), false)));
+    if chosen.is_none() {
+        // A branch, such as Playlists: what can be done from anywhere.
+        items.push((IDM_FIND, "&Find songs...\tCtrl+F", false));
+        items.push((IDM_FIND_ALL, "Find on &suno.com...\tCtrl+Shift+F", false));
+    }
+    let id = popup(hwnd, point, &items);
     if id != 0 {
         command(hwnd, app, id);
     }

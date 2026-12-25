@@ -42,7 +42,18 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         }
     }
     let Some(song) = chosen(hwnd, app).cloned() else {
-        return no_song(hwnd, app);
+        // An empty list still has things to do.
+        let items = [
+            (IDM_CREATE, "New &song...\tCtrl+N", false),
+            (IDM_FIND, "&Find songs...\tCtrl+F", false),
+            (IDM_REFRESH, "Fetch the list &again\tF5", false),
+            (IDM_BACK, "&Back to the list before\tBackspace", false),
+        ];
+        let id = popup(hwnd, point, &items);
+        if id != 0 {
+            command(hwnd, app, id);
+        }
+        return;
     };
     let song = &song;
     let play_words = if playable(app, song) {
@@ -74,6 +85,8 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_DOWNLOAD, "&Download...\tCtrl+D"),
         (IDM_DETAILS, "Song d&etails\tAlt+Enter"),
         (IDM_EDIT_SONG, "Edit the song's te&xt...\tF2"),
+        (IDM_ANALYSIS, "A&bout the music\tCtrl+B"),
+        (IDM_ASK, "As&k Suno about this song...\tCtrl+K"),
         (IDM_LIKE, like_words),
         (IDM_SONG_PUBLIC, public_words),
         (IDM_COMMENTS, "Comme&nts\tCtrl+Shift+C"),
@@ -90,8 +103,9 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_RESTORE, "Re&store from the trash"),
         (IDM_PURGE, "Delete per&manently...\tDelete"),
         (0, ""),
-        (IDM_OPEN_PAGE, "&Open on suno.com"),
-        (IDM_COPY_LINK, "&Copy link"),
+        (IDM_OPEN_PAGE, "&Open on suno.com\tCtrl+O"),
+        (IDM_COPY_LINK, "&Copy link\tCtrl+C"),
+        (IDM_MIDI, "Sa&ve as a MIDI file..."),
     ];
     let in_playlist = matches!(app.view, View::Playlist(..));
     let in_workspace = matches!(app.view, View::Workspace(..));
@@ -122,6 +136,7 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 IDM_COMMENTS if in_trash => {}
                 IDM_DETAILS | IDM_LIKE | IDM_COMMENTS | -3..=-1 if row_only => {}
                 IDM_DOWNLOAD | IDM_EDIT_SONG | IDM_SONG_PUBLIC | IDM_TRASH_SONG | -2 if theirs => {}
+                IDM_ANALYSIS | IDM_ASK | IDM_MIDI if theirs || row_only || in_trash => {}
                 IDM_EDIT_SONG if in_trash => {}
                 -3..=-1 if in_trash => {}
                 -3 => {
@@ -132,6 +147,16 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                             }
                             let w = wide(words);
                             let _ = AppendMenuW(sub, MF_STRING, rid as usize, PCWSTR(w.as_ptr()));
+                        }
+                        // Once the stems are made, their files.
+                        if !theirs && crate::stems::of(&song.id).is_some() {
+                            let w = wide("Download the stems into a &folder...");
+                            let _ = AppendMenuW(
+                                sub,
+                                MF_STRING,
+                                IDM_STEM_FILES as usize,
+                                PCWSTR(w.as_ptr()),
+                            );
                         }
                         let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(t.as_ptr()));
                     }
@@ -389,6 +414,9 @@ pub(super) fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
         if key == u16::from(b'A') {
             return Some(IDM_CHOOSE_ALL);
         }
+        if key == u16::from(b'C') {
+            return Some(IDM_COPY_LINK);
+        }
     }
     if down(VK_CONTROL) && key == u16::from(b'M') {
         return Some(IDM_MORE);
@@ -416,6 +444,11 @@ pub(super) fn shortcut(key: u16, on_list: bool, on_tree: bool) -> Option<i32> {
         b'F' => Some(IDM_FIND),
         b'N' => Some(IDM_CREATE),
         b'G' => Some(IDM_DOING),
+        // The same keys as in the Play window.
+        b'B' => Some(IDM_ANALYSIS),
+        b'K' => Some(IDM_ASK),
+        b'E' => Some(IDM_EXTEND),
+        b'O' => Some(IDM_OPEN_PAGE),
         _ => None,
     }
 }

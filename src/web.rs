@@ -108,6 +108,12 @@ const WATCH: &str = r#"
   const ours = e => e.target && e.target.id === 'active-audio-play';
   for (const name of ['playing', 'pause', 'timeupdate', 'durationchange', 'seeked'])
     document.addEventListener(name, e => { if (ours(e)) tell(e.target, 'state'); }, true);
+  // The volume BlisStudio wants, given to the player as a song comes, before
+  // it sounds: the site starts each one at its own, loud for a moment.
+  let volume = null;
+  const settle = a => { if (a && volume !== null && Math.abs(a.volume - volume) > 0.001) a.volume = volume; };
+  for (const name of ['loadstart', 'loadedmetadata', 'canplay', 'play', 'playing'])
+    document.addEventListener(name, e => { if (ours(e)) settle(e.target); }, true);
   // At a song's end, suno.com's own player moves on to a song of its
   // choosing. Nothing may play then until BlisStudio asks: it presses the
   // next song's own Play button, or the Play window's Play (milestone 4b
@@ -240,6 +246,7 @@ const WATCH: &str = r#"
       await new Promise(r => setTimeout(r, 2500));
       post({ kind: 'signed-in', value: !loggedOut() });
     },
+    volume: v => { volume = v; settle(document.getElementById('active-audio-play')); },
     audio: () => document.getElementById('active-audio-play'),
     // The Play window's Play, after the end: playing is wanted again.
     release: () => { hold = false; },
@@ -1632,7 +1639,10 @@ fn navigated(page: Page, ok: bool) {
             } else if let Some(id) = &b.song_id {
                 run(
                     &b.view,
-                    &format!("window.__blisstudio && window.__blisstudio.start('{id}')"),
+                    &format!(
+                        "if (window.__blisstudio) {{ window.__blisstudio.volume({}); window.__blisstudio.start('{id}'); }}",
+                        heard_at(b.volume)
+                    ),
                 );
             }
         }
@@ -1733,7 +1743,13 @@ fn begin(b: &mut Browser, afresh: bool) {
     // the song's page loads, and starts when it has.
     b.loading = None;
     if !afresh && source(&b.view).is_some_and(|u| u.starts_with("https://suno.com/")) {
-        run(&b.view, &format!("window.__blisstudio.open('{id}')"));
+        run(
+            &b.view,
+            &format!(
+                "window.__blisstudio.volume({}); window.__blisstudio.open('{id}')",
+                heard_at(b.volume)
+            ),
+        );
     } else {
         load(b, &format!("https://suno.com/song/{id}"));
     }
@@ -1974,9 +1990,9 @@ fn heard(page: Page, text: &str) {
                     run(
                         &view,
                         &format!(
-                            "(() => {{ const a = window.__blisstudio.audio(); if (!a) return; a.preservesPitch = true; a.playbackRate = {}; a.volume = {}; if ({}) a.pause(); }})()",
+                            "(() => {{ const a = window.__blisstudio.audio(); if (!a) return; a.preservesPitch = true; a.playbackRate = {}; window.__blisstudio.volume({}); if ({}) a.pause(); }})()",
                             s.speed,
-                            s.volume as f64 / 100.0,
+                            heard_at(s.volume),
                             !s.want_playing
                         ),
                     );
@@ -2004,7 +2020,11 @@ fn heard(page: Page, text: &str) {
 pub fn warm(owner: HWND) {
     if ensure(Page::Songs, owner).is_ok() {
         with(Page::Songs, |b| {
-            if source(&b.view).is_none_or(|u| !u.starts_with("https://suno.com/")) {
+            // A song asked for while the browser was starting has a page of
+            // its own on the way, which this one would cut off.
+            if b.song.is_none()
+                && source(&b.view).is_none_or(|u| !u.starts_with("https://suno.com/"))
+            {
                 go(&b.view, READY_PAGE);
             }
         });
@@ -2229,6 +2249,13 @@ unsafe extern "system" fn host_proc(
     }
 }
 
+/// The volume the page is given for a song at `percent`: no louder than the
+/// ceiling for the time being.
+fn heard_at(percent: u32) -> f64 {
+    let ceiling = crate::player::CEILING.load(std::sync::atomic::Ordering::Relaxed);
+    f64::from(percent.min(ceiling)) / 100.0
+}
+
 /// A song playing through suno.com's player, with the same commands as
 /// BlisStudio's own player.
 pub struct WebPlayer {
@@ -2325,8 +2352,16 @@ impl WebPlayer {
         self.song(|s, _| s.volume = v);
         with(Page::Songs, |b| b.volume = v);
         VOLUME.store(v, std::sync::atomic::Ordering::Relaxed);
-        self.tell(&format!("a.volume = {};", v as f64 / 100.0));
+        self.tell(&format!("window.__blisstudio.volume({});", heard_at(v)));
         v
+    }
+
+    /// `player::CEILING` has changed: heard at once.
+    pub fn ceiling_changed(&self) {
+        self.tell(&format!(
+            "window.__blisstudio.volume({});",
+            heard_at(self.volume())
+        ));
     }
 
     pub fn secs(&self) -> f64 {

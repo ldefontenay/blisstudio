@@ -66,6 +66,9 @@ const IDC_DOWNLOAD: i32 = 1009;
 
 const IDM_SIGN_IN: i32 = 2001;
 const IDM_SIGN_OUT: i32 = 2002;
+const IDM_SIGN_IN_OWN: i32 = 2091;
+/// The Show tree's context menu, in place of Enter.
+const IDM_TREE_SHOW: i32 = 2110;
 const IDM_EXIT: i32 = 2003;
 const IDM_FOLDER: i32 = 2004;
 const IDM_PLAY: i32 = 2010;
@@ -121,7 +124,7 @@ const IDM_OPTIONS: i32 = 2090;
 const REMIX_ITEMS: [(i32, &str); 7] = [
     (IDM_REUSE, "Make this song &again, with changes..."),
     (IDM_COVER, "&Cover this song..."),
-    (IDM_EXTEND, "E&xtend this song..."),
+    (IDM_EXTEND, "E&xtend this song...\tCtrl+E"),
     (IDM_MASHUP, "&Mash up this song with another..."),
     (IDM_WORDS, "Edit this song with &words..."),
     (IDM_WHOLE, "Get the w&hole song, after extending"),
@@ -326,6 +329,10 @@ struct App {
     /// Signed in to suno.com in the browser inside BlisStudio, as far as
     /// is known this time.
     web_signed_in: bool,
+    /// The sign-in under way is in the user's own web browser.
+    own_browser: bool,
+    /// F11 or F12 moved a setting, not yet in the settings file.
+    unsaved: bool,
     /// A change being made on suno.com's own pages, and the playlist or
     /// workspace as it was (for a song, its ID and title).
     acting: Option<(Task, Group)>,
@@ -380,6 +387,8 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
         signing_in: None,
         sign_in_list: 0,
         web_signed_in: false,
+        own_browser: false,
+        unsaved: false,
         acting: None,
         queue: VecDeque::new(),
     });
@@ -436,12 +445,10 @@ pub fn run(cfg: Config, problems: Vec<String>, welcome: bool) {
                         Some(LPARAM(at.0)),
                     );
                 }
-            } else if let Some(app) = unsafe { self::app(hwnd) } {
+            } else {
                 unsafe {
-                    let _ = KillTimer(Some(hwnd), SHOW_TIMER);
+                    SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(IDM_TREE_SHOW as usize)), None);
                 }
-                show_chosen(hwnd, app);
-                focus(hwnd, IDC_LIST);
             }
             continue;
         }
@@ -561,6 +568,13 @@ unsafe extern "system" fn dialog_proc(
             }
             WM_PLAY_SONGS => {
                 play_window(hwnd);
+                1
+            }
+            listen::WM_PLAY_LEVEL => {
+                if let Some(app) = app(hwnd) {
+                    app.cfg.duck_level = wparam.0 as u32;
+                    app.unsaved = true;
+                }
                 1
             }
             listen::WM_PLAY_OVER => {
@@ -811,6 +825,7 @@ fn send_cancellable(app: &App, command: Command, cancel: Cancel) {
 fn start(hwnd: HWND, app: &mut App) {
     crate::web::VOLUME.store(app.cfg.stream_volume, std::sync::atomic::Ordering::Relaxed);
     SOUNDS.with(|s| s.set((app.cfg.sounds, app.cfg.sound_volume)));
+    listen::lower_to(app.cfg.duck.then_some(app.cfg.duck_level));
     if !app.problems.is_empty() {
         let text = format!(
             "Some of your settings could not be read, so BlisStudio used its own for those. The settings file is {}.\n\n{}",
@@ -1019,6 +1034,92 @@ thread_local! {
     /// What the Play window is to play: the songs, which one, and whether
     /// they are the list's.
     static TO_PLAY: std::cell::RefCell<Option<(Vec<Song>, usize, bool)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A menu of another window's, such as the Play window's, opens or closes.
+pub fn in_menu(open: bool) {
+    IN_MENU.with(|m| m.set(open));
+}
+
+/// Where a context menu goes, from WM_CONTEXTMENU's `at`: under the control
+/// with focus when it came from the keyboard.
+pub fn menu_point(at: LPARAM) -> POINT {
+    if at.0 as i32 != -1 {
+        return POINT {
+            x: (at.0 & 0xFFFF) as i16 as i32,
+            y: ((at.0 >> 16) & 0xFFFF) as i16 as i32,
+        };
+    }
+    let mut r = RECT::default();
+    unsafe {
+        let _ = GetWindowRect(GetFocus(), &mut r);
+    }
+    POINT {
+        x: r.left + 8,
+        y: r.bottom,
+    }
+}
+
+/// The same for a list with one choice: under its chosen line, or at the
+/// mouse, whose line is then chosen.
+pub fn list_point(lb: HWND, at: LPARAM) -> POINT {
+    let mut point = menu_point(at);
+    unsafe {
+        if at.0 as i32 == -1 {
+            let i = SendMessageW(lb, LB_GETCURSEL, None, None).0.max(0) as usize;
+            let mut r = RECT::default();
+            SendMessageW(
+                lb,
+                LB_GETITEMRECT,
+                Some(WPARAM(i)),
+                Some(LPARAM(&mut r as *mut RECT as isize)),
+            );
+            point = POINT {
+                x: r.left + 8,
+                y: r.bottom,
+            };
+            let _ = ClientToScreen(lb, &mut point);
+        } else {
+            let mut p = point;
+            let _ = ScreenToClient(lb, &mut p);
+            let hit = SendMessageW(
+                lb,
+                LB_ITEMFROMPOINT,
+                None,
+                Some(LPARAM(((p.y as isize) << 16) | (p.x as isize & 0xFFFF))),
+            )
+            .0;
+            if (hit >> 16) & 0xFFFF == 0 {
+                let line = WPARAM((hit & 0xFFFF) as usize);
+                SendMessageW(lb, LB_SETCURSEL, Some(line), None);
+            }
+        }
+    }
+    point
+}
+
+/// Shows a context menu of `items`, each its ID, words and whether it is
+/// ticked; 0 is a line between groups. The ID chosen, or 0. Words carry the
+/// item's key after a tab, so that the menu teaches it (milestone 19 test).
+pub fn popup(owner: HWND, at: POINT, items: &[(i32, &str, bool)]) -> i32 {
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else {
+            return 0;
+        };
+        for (id, words, ticked) in items {
+            if *id == 0 {
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                continue;
+            }
+            let w = wide(words);
+            let tick = if *ticked { MF_CHECKED } else { MF_UNCHECKED };
+            let _ = AppendMenuW(menu, MF_STRING | tick, *id as usize, PCWSTR(w.as_ptr()));
+        }
+        let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON;
+        let id = TrackPopupMenu(menu, flags, at.x, at.y, None, owner, None).0;
+        let _ = DestroyMenu(menu);
+        id
+    }
 }
 
 fn front(hwnd: HWND) -> Front {
@@ -1830,7 +1931,15 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
     }
     match id {
         _ if row_refuses(hwnd, app, id) => {}
-        IDM_SIGN_IN => sign_in(hwnd, app),
+        IDM_SIGN_IN => sign_in(hwnd, app, false),
+        IDM_SIGN_IN_OWN => sign_in(hwnd, app, true),
+        IDM_TREE_SHOW => {
+            unsafe {
+                let _ = KillTimer(Some(hwnd), SHOW_TIMER);
+            }
+            show_chosen(hwnd, app);
+            focus(hwnd, IDC_LIST);
+        }
         IDM_SIGN_OUT => {
             if !app.signed_in {
                 return refused(
@@ -2261,7 +2370,7 @@ fn streaming_checked(hwnd: HWND, app: &mut App, yes: bool) {
         "&Not now",
         true,
     ) {
-        start_sign_in(app);
+        start_sign_in(app, false);
     } else {
         say(
             hwnd,
@@ -2277,7 +2386,7 @@ fn suno_sign_in_page(hwnd: HWND, app: &App, url: &str) {
     if app.signing_in.is_none() {
         return;
     }
-    if crate::web::sign_in_suno(hwnd, url).is_ok() {
+    if !app.own_browser && crate::web::sign_in_suno(hwnd, url).is_ok() {
         set_text(
             hwnd,
             IDC_STATUS,
@@ -2410,7 +2519,9 @@ fn find(hwnd: HWND, app: &mut App) {
     focus(hwnd, IDC_LIST);
 }
 
-fn sign_in(hwnd: HWND, app: &mut App) {
+/// `own`: on Suno's page in the user's own web browser, where they may be
+/// signed in already, as with Google (a user's request, December 2026).
+fn sign_in(hwnd: HWND, app: &mut App, own: bool) {
     if app.signing_in.is_some() {
         return say(
             hwnd,
@@ -2435,14 +2546,26 @@ fn sign_in(hwnd: HWND, app: &mut App) {
             return say(hwnd, "Still signed in.");
         }
     }
-    start_sign_in(app);
+    if own
+        && !message::ask(
+            hwnd,
+            "Suno's sign-in page will open in your own web browser. That gives BlisStudio your songs, playlists and credits, and lets you create.\r\n\r\nWhat BlisStudio does through suno.com's own pages needs its internal browser signed in too, as your own browser cannot share its sign-in: streaming songs you have not downloaded, Discover, comments, notifications, the trash, and renaming or deleting playlists. Without it, those songs open in your own browser. To have all of it, choose Sign in to Suno instead, now or later.",
+            "&Open my web browser",
+            "&Cancel",
+            true,
+        )
+    {
+        return say(hwnd, "Not signing in.");
+    }
+    start_sign_in(app, own);
 }
 
 /// Suno's sign-in, without asking first.
-fn start_sign_in(app: &mut App) {
+fn start_sign_in(app: &mut App, own: bool) {
     if app.signing_in.is_some() {
         return;
     }
+    app.own_browser = own;
     let cancel = Cancel::new();
     app.signing_in = Some(cancel.clone());
     // The list shown stays as it is until the sign-in succeeds: it may be
@@ -2543,6 +2666,7 @@ fn options(hwnd: HWND, app: &mut App) {
 fn save(hwnd: HWND, app: &App) -> bool {
     SOUNDS.with(|s| s.set((app.cfg.sounds, app.cfg.sound_volume)));
     listen::play_next(app.cfg.play_next);
+    listen::lower_to(app.cfg.duck.then_some(app.cfg.duck_level));
     match app.cfg.save() {
         Ok(()) => true,
         Err(e) => {
@@ -2948,6 +3072,7 @@ la"
             ("IDC_DOWNLOAD", IDC_DOWNLOAD),
             ("IDM_SIGN_IN", IDM_SIGN_IN),
             ("IDM_SIGN_OUT", IDM_SIGN_OUT),
+            ("IDM_SIGN_IN_OWN", IDM_SIGN_IN_OWN),
             ("IDM_EXIT", IDM_EXIT),
             ("IDM_FOLDER", IDM_FOLDER),
             ("IDM_WEB_PLAY", IDM_WEB_PLAY),

@@ -76,6 +76,8 @@ END
 #define IDC_O_SOUNDS        1385
 #define IDC_O_VOLUME        1386
 #define IDC_O_BETAS         1387
+#define IDC_O_DUCK          1388
+#define IDC_O_LEVEL         1389
 #define IDD_HISTORY         138
 #define IDC_H_LIST          1390
 #define IDC_H_DELETE        1391
@@ -197,6 +199,7 @@ END
 #define IDM_SONG_QUIETER    2106
 #define IDM_SONG_LOUDER     2107
 #define IDM_SIGN_IN         2001
+#define IDM_SIGN_IN_OWN     2091
 #define IDM_SIGN_OUT        2002
 #define IDM_EXIT            2003
 #define IDM_FOLDER          2004
@@ -296,6 +299,7 @@ BEGIN
     POPUP "&File"
     BEGIN
         MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
+        MENUITEM "Sign in using your own &web browser...", IDM_SIGN_IN_OWN
         MENUITEM "Sign &out", IDM_SIGN_OUT
         MENUITEM SEPARATOR
         MENUITEM "Open the &download folder in File Explorer", IDM_FOLDER
@@ -310,8 +314,8 @@ BEGIN
         MENUITEM "Download the stems into a &folder...", IDM_STEM_FILES
         MENUITEM "Song d&etails\tAlt+Enter", IDM_DETAILS
         MENUITEM "Edit the song's te&xt: title, lyrics, description...\tF2", IDM_EDIT_SONG
-        MENUITEM "A&bout the music: tempo, key and sections", IDM_ANALYSIS
-        MENUITEM "As&k Suno about this song...", IDM_ASK
+        MENUITEM "A&bout the music: tempo, key and sections\tCtrl+B", IDM_ANALYSIS
+        MENUITEM "As&k Suno about this song...\tCtrl+K", IDM_ASK
         MENUITEM "Songs b&y this creator", IDM_CREATOR
         MENUITEM "Follow th&is creator", IDM_FOLLOW
         MENUITEM "U&nfollow this creator", IDM_UNFOLLOW
@@ -337,14 +341,14 @@ BEGIN
         MENUITEM "Re&store from the trash", IDM_RESTORE
         MENUITEM "Delete per&manently...\tDelete", IDM_PURGE
         MENUITEM SEPARATOR
-        MENUITEM "&Open on suno.com", IDM_OPEN_PAGE
-        MENUITEM "&Copy link", IDM_COPY_LINK
+        MENUITEM "&Open on suno.com\tCtrl+O", IDM_OPEN_PAGE
+        MENUITEM "&Copy link\tCtrl+C", IDM_COPY_LINK
         MENUITEM "Sa&ve as a MIDI file...", IDM_MIDI
     END
 
     POPUP "Pla&ying"
     BEGIN
-        MENUITEM "&Pause or go on\tF7", IDM_SONG_PAUSE
+        MENUITEM "&Pause/resume\tF7", IDM_SONG_PAUSE
         MENUITEM "&What is playing\tF8", IDM_SONG_WHAT
         MENUITEM "&Next song\tF9", IDM_SONG_NEXT
         MENUITEM "P&revious song\tShift+F9", IDM_SONG_PREVIOUS
@@ -368,7 +372,7 @@ BEGIN
         MENUITEM "Make this song &again, with changes...", IDM_REUSE
         MENUITEM SEPARATOR
         MENUITEM "&Cover this song...", IDM_COVER
-        MENUITEM "E&xtend this song...", IDM_EXTEND
+        MENUITEM "E&xtend this song...\tCtrl+E", IDM_EXTEND
         MENUITEM "&Mash up this song with another...", IDM_MASHUP
         MENUITEM "Edit this song with &words...", IDM_WORDS
         MENUITEM "Get the w&hole song, after extending", IDM_WHOLE
@@ -485,7 +489,7 @@ CAPTION "Your voices - BlisStudio"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
     LTEXT      "&Voices, yours and those you have loved; Enter opens one on suno.com:", -1, 7, 7, 290, 8
-    LISTBOX    IDC_V_LIST, 7, 18, 290, 124, LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    LISTBOX    IDC_V_LIST, 7, 18, 290, 124, LBS_NOTIFY | LBS_WANTKEYBOARDINPUT | WS_VSCROLL | WS_TABSTOP
     DEFPUSHBUTTON "&Open its page on suno.com", IDOK, 7, 149, 110, 14, WS_TABSTOP
     PUSHBUTTON "&Make a new voice...", IDC_V_NEW, 122, 149, 90, 14, WS_TABSTOP
     PUSHBUTTON "Close", IDCANCEL, 247, 149, 50, 14, WS_TABSTOP
@@ -504,7 +508,7 @@ BEGIN
     PUSHBUTTON "Close", IDCANCEL, 283, 169, 50, 14, WS_TABSTOP
 END
 
-IDD_OPTIONS DIALOGEX 0, 0, 304, 174
+IDD_OPTIONS DIALOGEX 0, 0, 304, 208
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Options - BlisStudio"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -514,13 +518,16 @@ BEGIN
     PUSHBUTTON "&Browse for a folder...", IDC_O_BROWSE, 231, 17, 66, 14, WS_TABSTOP
     AUTOCHECKBOX "Play new songs when &ready", IDC_O_PLAY_NEW, 7, 40, 290, 10, WS_TABSTOP
     AUTOCHECKBOX "&Continuous playback", IDC_O_PLAY_NEXT, 7, 54, 290, 10, WS_TABSTOP
-    AUTOCHECKBOX "Stream songs you have not downloaded, using the &internal browser", IDC_O_STREAM, 7, 68, 290, 10, WS_TABSTOP
-    AUTOCHECKBOX "Play &earcons", IDC_O_SOUNDS, 7, 82, 290, 10, WS_TABSTOP
-    LTEXT      "Earcon &volume:", -1, 7, 100, 60, 8
-    COMBOBOX   IDC_O_VOLUME, 70, 98, 80, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    AUTOCHECKBOX "Offer &test versions when checking for updates", IDC_O_BETAS, 7, 120, 290, 10, WS_TABSTOP
-    DEFPUSHBUTTON "Save", IDOK, 193, 153, 50, 14, WS_TABSTOP
-    PUSHBUTTON "Cancel", IDCANCEL, 247, 153, 50, 14, WS_TABSTOP
+    AUTOCHECKBOX "&Lower the music when you leave the Play window with a song playing", IDC_O_DUCK, 7, 68, 290, 10, WS_TABSTOP
+    LTEXT      "Music volume &outside the Play window:", -1, 7, 84, 140, 8
+    COMBOBOX   IDC_O_LEVEL, 150, 82, 80, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Stream songs you have not downloaded, using the &internal browser", IDC_O_STREAM, 7, 102, 290, 10, WS_TABSTOP
+    AUTOCHECKBOX "Play &earcons", IDC_O_SOUNDS, 7, 116, 290, 10, WS_TABSTOP
+    LTEXT      "Earcon &volume:", -1, 7, 134, 60, 8
+    COMBOBOX   IDC_O_VOLUME, 70, 132, 80, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Offer &test versions when checking for updates", IDC_O_BETAS, 7, 154, 290, 10, WS_TABSTOP
+    DEFPUSHBUTTON "Save", IDOK, 193, 187, 50, 14, WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 247, 187, 50, 14, WS_TABSTOP
 END
 
 IDD_ASK DIALOGEX 0, 0, 304, 180

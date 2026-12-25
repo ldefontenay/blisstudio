@@ -205,6 +205,11 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   while shown, `is_open()` a song at all, `in_use()` one that must not be interrupted. The main window hears
   WM_PLAY_OVER (`play_over`, `Session`). F6 to F12 (`key_for`, `Do`, `ask`) work in every dialog through the
   WH_MSGFILTER hook. While a window of the song's own is over it (`asking`), the track must not change.
+- Then (log entry 33, `test-milestone-20.txt`, branch `round-4`): the user passed test 19; `round-3` is merged and
+  pushed, **1.2.0 is not to be released until the user says so**: they are living with it, and adding to it. Music is
+  lowered outside the Play window (`player::CEILING`, a ceiling over the song's own volume, never saved over it;
+  `listen::lower_to`, `config.duck`, `duck_level`); context menus everywhere sensible (`ui::popup`, `listen::MENU`); File,
+  Sign in using your own web browser (`app.own_browser`), which signs in the MCP connection only.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
@@ -244,6 +249,8 @@ module carries a note saying where it came from.
 - Manual tests go in `test-milestone-N.txt`: plain text, one step at a time, each followed by `ANSWER:`,
   plus an "ANYTHING ODD:" line in each section. Never put manual steps in chat.
 - Load the `accessible-windows-apps` skill before any UI work, and run its probe before asking the user to test.
+- Every item with things to do has a context menu, and each menu item shows its key ("structured discovery and
+  self-paced learning", milestone 19 test). A new list or window gets one too.
 - Do not grey out a control to express a constraint: every control stays enabled and says what it did.
   **Menu items are the exception**: those that cannot apply are greyed out as the menu opens, in the
   `WM_INITMENUPOPUP` handler.

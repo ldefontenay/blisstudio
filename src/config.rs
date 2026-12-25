@@ -51,6 +51,10 @@ pub struct Config {
     /// How loud songs streamed from suno.com play, in percent, as last set
     /// in the Play window. Windows remembers it for downloaded ones.
     pub stream_volume: u32,
+    /// Music is lowered to `duck_level`, in percent, once the user leaves
+    /// the Play window with a song playing (milestone 19 test, step 4).
+    pub duck: bool,
+    pub duck_level: u32,
 }
 
 impl Default for Config {
@@ -65,6 +69,8 @@ impl Default for Config {
             streaming_declined: false,
             betas: false,
             stream_volume: 100,
+            duck: true,
+            duck_level: 30,
         }
     }
 }
@@ -107,13 +113,9 @@ impl Config {
                 "play_through_website" => set_bool(&mut c.play_through_website, value),
                 "streaming_declined" => set_bool(&mut c.streaming_declined, value),
                 "test_versions" => set_bool(&mut c.betas, value),
-                "stream_volume" => match value.parse::<u32>() {
-                    Ok(v) if v <= 100 => {
-                        c.stream_volume = v;
-                        true
-                    }
-                    _ => false,
-                },
+                "stream_volume" => set_percent(&mut c.stream_volume, value),
+                "lower_outside_player" => set_bool(&mut c.duck, value),
+                "lower_to" => set_percent(&mut c.duck_level, value),
                 _ => {
                     problems.push(format!(
                         "Line {}: \"{key}\" is not a BlisStudio setting, so it was ignored.",
@@ -164,7 +166,11 @@ impl Config {
              test_versions = {}\n\
              \n\
              # How loud those play, from 0 to 100, as last set in the Play window.\n\
-             stream_volume = {}\n",
+             stream_volume = {}\n\
+             \n\
+             # Lower the music once you leave the Play window, and to what, from 0 to 100.\n\
+             lower_outside_player = {}\n\
+             lower_to = {}\n",
             self.download_folder.display(),
             yn(self.sounds),
             volume.to_ascii_lowercase(),
@@ -174,6 +180,8 @@ impl Config {
             yn(self.streaming_declined),
             yn(self.betas),
             self.stream_volume,
+            yn(self.duck),
+            self.duck_level,
         )
     }
 
@@ -196,6 +204,16 @@ impl Config {
             std::fs::create_dir_all(dir)?;
         }
         write_atomically(&path, self.to_text().as_bytes())
+    }
+}
+
+fn set_percent(slot: &mut u32, value: &str) -> bool {
+    match value.parse::<u32>() {
+        Ok(v) if v <= 100 => {
+            *slot = v;
+            true
+        }
+        _ => false,
     }
 }
 
@@ -279,6 +297,8 @@ mod tests {
             streaming_declined: true,
             betas: true,
             stream_volume: 40,
+            duck: false,
+            duck_level: 45,
         };
         let (back, problems) = Config::parse(&c.to_text());
         assert!(problems.is_empty(), "{problems:?}");

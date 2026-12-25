@@ -1,0 +1,78 @@
+BlisStudio milestone 20 test: your first list for 1.2
+
+A short one. See log entry 33.
+
+SPENDING: nothing here spends credits.
+
+Please write your answers after each ANSWER line, then save the file.
+
+Use the copy built for this test. Close any BlisStudio that is open
+first:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: LOWERING THE MUSIC
+
+1. Play a song that streams, then press F6. Expected: the music drops
+   to 30 percent, and nothing is said except the list.
+
+ANSWER:
+
+2. Press F12 twice, then F6. Expected: "Volume 35 percent", "Volume 40
+   percent", then in the Play window the music is back at its full
+   volume. Press F6 again: it drops to 40 percent.
+
+ANSWER:
+
+3. Do step 1 again with a song you have downloaded. Expected: the same.
+
+ANSWER:
+
+4. In Options, All options, find "Lower the music when you leave the
+   Play window with a song playing", and the level after it. Is the
+   wording clear?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 2: CONTEXT MENUS
+
+5. Press Shift+F10, or the Applications key, in each of these: a song,
+   a few lines of the Show tree, the Play window, the lyrics box of New
+   song in Custom mode, and Your voices if you have any. Does each hold
+   what you would look for there, in a sensible order?
+
+ANSWER:
+
+6. In the list, try Ctrl+C on a song, then Ctrl+O. Expected: "Copied the
+   link", then its page opens in your browser. Do any of the new keys,
+   Ctrl+E, B, K, O and C, clash with something you use?
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+SECTION 3: SIGNING IN WITH YOUR OWN BROWSER
+
+7. Optional, as you must sign in again. Choose File, Sign in using your
+   own web browser. As you are signed in already, it asks first: choose
+   Sign in again. Then read the explanation, and go on. Expected: Suno's
+   page opens in your browser, and once you allow BlisStudio in, it says
+   you are signed in. Is the explanation clear, and not too long?
+
+ANSWER:
+
+8. After that, does streaming a song still work? It should, as
+   BlisStudio's internal browser is still signed in from before.
+
+ANSWER:
+
+ANYTHING ODD:
+
+
+ANYTHING ELSE you would like to say:
+
+ANSWER:

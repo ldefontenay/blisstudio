@@ -2,6 +2,94 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 33 — Your first list for 1.2, and thoughts on what comes next (2026-12-25)
+
+**1.2.0 is merged into `main` and pushed, and not released.** I will release it only when you say so. The online guide used
+to update itself at each push, which would have described 1.2.0 before anyone could have it. It now waits for a release.
+
+Your list is done, on the branch `round-4`, not pushed. **It is ready for you to try: `test-milestone-20.txt`,** which is
+short. No credits were spent: still 54 of the 200.
+
+### What changed
+
+- **F6 says nothing** when you leave a song playing.
+- **The music is lowered outside the Play window,** to 30 percent, on from the start. All options has a check box for it,
+  and the level, from 5 to 100 percent. F11 and F12 outside the Play window change that level and keep it. The volume
+  you use in the Play window comes back when you do. "Outside" means after F6: going to another program with the Play
+  window open does not lower it.
+- **"Pause/resume"** in the Playing menu.
+- **Sign in using your own web browser,** in the File menu, for the user who asked. Your usual sign-in is unchanged. See below.
+
+### Context menus, checked one by one
+
+| Where | Before | Now |
+|---|---|---|
+| Songs | Yes, some keys missing | Also About the music, Ask Suno, Save as MIDI, and the stems' files |
+| Creators, playlists, albums, genres | Yes | The same, with the keys for the page and the link |
+| Show tree | Only on playlists and workspaces | Every line: show it, fetch it again, or find |
+| An empty list | Only a refusal | New song, Find, Fetch again, Back |
+| Play window | None | Everything its keys do |
+| Lyrics boxes | Windows' own | The same, with the section tags and "Which section am I in?" |
+| Your voices | None | Open its page, copy its link, make a new one |
+| Prompt history | Yes | No change |
+
+To give the menus keys to teach, the list has five new ones. Ctrl+E, Ctrl+B and Ctrl+K do what they do in the Play window:
+extend, about the music, and ask Suno. Ctrl+O opens the song's page, and Ctrl+C copies its link. Comments and
+notifications are plain text to read, so they keep Windows' own menu.
+
+### Signing in with your own browser
+
+It works for what goes through Suno's official connection: songs, playlists, credits, creating and downloading. It
+**cannot** cover what BlisStudio does on suno.com's own pages: streaming, Discover, comments, notifications, the trash, and
+renaming or deleting playlists. Those need BlisStudio's internal browser signed in, and another browser cannot hand its
+sign-in over. We agreed never to copy it. BlisStudio explains this before it opens the page.
+
+So it suits exactly the people you describe: those who play songs in their own browser, or make voices there. Anyone can
+still choose Sign in to Suno later and have everything. **I have not tried a whole sign-in this way,** as it needs an
+account: that is step 7 of the test. The same route was already there, for when the internal browser cannot start.
+
+### Two faults found and mended
+
+- **"suno.com could not be reached" just after starting,** which I could not explain in entry 32. BlisStudio was opening a
+  page of its own over the song's. It could have happened to anyone playing a song in the first seconds.
+- **Streamed songs started at full volume** for about a quarter of a second. Lowered music would have made that plain.
+
+### Custom models and Visuals: are they worth it?
+
+- **Custom models:** trained on suno.com, on some plans, with your own songs, so that new ones sound more like you. That
+  is worth it to someone with a body of their own recordings and a sound to keep. BlisStudio already offers any
+  you have, in the Model box. I would add nothing until a user asks.
+- **Visuals:** cover pictures and videos. For a blind musician the use is sharing: most places people post music want
+  a video or a picture. One command, "Make a video to share", might be worth it. The rest would be hard to judge without
+  sight. It spends Visuals credits, and I have not checked what Suno's tools can do. I would wait here too.
+
+### What I would do instead
+
+In the order I would choose. None of it is started.
+
+1. **Report a problem,** in the Help menu: opens a report on GitHub with the version filled in, and nothing private. You
+   have users now, and this makes hearing from them easy. Small.
+2. **Media keys:** the play and next keys many keyboards have, working even when BlisStudio is not in front. The natural
+   next step after leaving a song playing. Small to medium.
+3. **Saved styles:** name a style you like, such as "my folk sound", and pick it in New song, Cover and Extend. Prompt history
+   keeps what you sent; this keeps what works. Medium.
+4. **Play next:** a key that puts a song in line after the one playing, from any list. Medium.
+5. **Notes on songs:** a line of your own on any song, such as "good chorus, weak ending", said with it in the list and
+   found by Find. With many takes of the same title, this does what a glance does for others. It would be kept on your
+   computer only. Medium.
+6. **An NVDA user's test.** BlisStudio is built to speak through NVDA, but as far as this log shows only JAWS has been
+   used to test it. If one of your new users has NVDA, a round with them would teach us most of all.
+
+### Questions
+
+Q1. Which of these ideas would you like, if any, while you live with 1.2?
+
+ANSWER:
+
+Q2. Lowering the music is on from the start, for everyone. Is that right for new users, or should it start off?
+
+ANSWER:
+
 ## Entry 32 — Songs go on playing while you do other things (2026-12-24)
 
 **Version 1.1.0 is published**, as you asked, with the Mastodon post in `docs\mastodon-1.1.0.txt`. I have not posted it.
