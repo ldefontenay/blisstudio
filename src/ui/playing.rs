@@ -81,7 +81,7 @@ pub(super) fn coming_back(app: &App) {
 /// it for downloaded songs.
 pub(super) fn keep_volume(hwnd: HWND, app: &mut App) {
     let volume = crate::web::VOLUME.load(std::sync::atomic::Ordering::Relaxed);
-    if volume != app.cfg.stream_volume {
+    if volume != app.cfg.stream_volume || std::mem::take(&mut app.unsaved) {
         app.cfg.stream_volume = volume;
         save(hwnd, app);
     }
@@ -102,16 +102,8 @@ pub(super) fn play_over(hwnd: HWND, how: usize) {
     }
     keep_volume(hwnd, app);
     focus(hwnd, IDC_LIST);
-    if how == listen::LEFT {
-        say(
-            hwnd,
-            if listen::in_use() {
-                "It plays on. F7 pauses it, F6 goes back to it."
-            } else {
-                "Left paused. F7 plays it, F6 goes back to it."
-            },
-        );
-    }
+    // Nothing is said of a song left playing: it is heard (milestone 19
+    // test, step 1).
     let marked = session(|s| {
         app.last_remix = s.last_remix.borrow().clone();
         // From now on the list is the user's: it no longer follows.

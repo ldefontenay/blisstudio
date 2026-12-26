@@ -15,6 +15,7 @@ use crate::wide;
 const IDD_VOICES: u16 = 136;
 const IDC_V_LIST: i32 = 1370;
 const IDC_V_NEW: i32 = 1371;
+const IDM_V_COPY: i32 = 1372;
 
 /// A voice, as `voices-list` gives it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -95,12 +96,66 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
             SendMessageW(list, LB_SETCURSEL, Some(WPARAM(0)), None);
             1 // focus on the list, the first control
         }
+        // Ctrl+C in the list, as in the menu.
+        WM_VKEYTOITEM => {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
+            if (wparam.0 & 0xFFFF) as u8 == b'C' && GetKeyState(VK_CONTROL.0 as i32) < 0 {
+                let _ = PostMessageW(
+                    Some(hwnd),
+                    WM_COMMAND,
+                    WPARAM(IDM_V_COPY as usize),
+                    LPARAM(0),
+                );
+                return -2;
+            }
+            -1
+        }
+        WM_CONTEXTMENU => {
+            let Ok(list) = GetDlgItem(Some(hwnd), IDC_V_LIST) else {
+                return 0;
+            };
+            if HWND(wparam.0 as _) != list {
+                return 0;
+            }
+            let shown = &*(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Shown);
+            let point = crate::ui::list_point(list, lparam);
+            let new = (IDC_V_NEW, "&Make a new voice, on suno.com...\tAlt+M", false);
+            let items = [
+                (IDOK.0, "&Open its page on suno.com\tEnter", false),
+                (IDM_V_COPY, "&Copy its link\tCtrl+C", false),
+                (0, "", false),
+                new,
+            ];
+            let items = if shown.voices.is_empty() {
+                &items[3..]
+            } else {
+                &items[..]
+            };
+            let id = crate::ui::popup(hwnd, point, items);
+            if id != 0 {
+                let _ = PostMessageW(Some(hwnd), WM_COMMAND, WPARAM(id as usize), LPARAM(0));
+            }
+            1
+        }
         WM_COMMAND => {
             let id = (wparam.0 & 0xFFFF) as i32;
             let code = (wparam.0 >> 16) as u32;
             let shown = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Shown);
             if id == IDCANCEL.0 {
                 let _ = EndDialog(hwnd, 0);
+                return 1;
+            }
+            if id == IDM_V_COPY {
+                let at = GetDlgItem(Some(hwnd), IDC_V_LIST)
+                    .map(|l| SendMessageW(l, LB_GETCURSEL, None, None).0)
+                    .unwrap_or(-1);
+                let voice = usize::try_from(at).ok().and_then(|i| shown.voices.get(i));
+                let said = match voice.and_then(page) {
+                    Some(url) if crate::ui::copy(hwnd, &url) => "Copied.",
+                    Some(_) => "Windows would not let BlisStudio use the clipboard. Try again.",
+                    None => "There is no voice here to copy a link to.",
+                };
+                crate::announce::say(hwnd, said);
                 return 1;
             }
             if id == IDC_V_NEW {

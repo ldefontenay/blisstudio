@@ -1,0 +1,100 @@
+BlisStudio milestone 21 test: media keys, reports, and less memory
+
+A short one. See log entry 34.
+
+SPENDING: nothing here spends credits.
+
+Please write your answers after each ANSWER line, then save the file.
+
+Use the copy built for this test. Close any BlisStudio that is open
+first:
+%USERPROFILE%\dev\BlisStudio\target\release\blisstudio.exe
+
+
+SECTION 1: MEDIA KEYS
+
+If your keyboard has no play key, a headset's button will do. If you
+have neither, write "none" and go on to section 2.
+
+1. Play a song, press F6, then go to another program with Alt+Tab.
+   Press the play or pause key. Expected: the music pauses, and
+   BlisStudio says nothing.
+
+ANSWER: Ok, tested with headset buttons.
+
+2. Press it again. Expected: the music goes on.
+
+ANSWER: Ok
+
+3. Press the next track key. Expected: the next song starts, and
+   nothing is said.
+
+ANSWER: Ok
+
+4. Go back to BlisStudio, and press the play or pause key. Expected:
+   it pauses, and says so, as F7 does.
+
+ANSWER: Ok
+
+5. If you use another music player: stop the song in BlisStudio with
+   Shift+F7, then use the play key with that player. Expected: the key
+   works there as it always has.
+
+ANSWER: Not tested.
+
+ANYTHING ODD: No.
+
+
+SECTION 2: REPORT A PROBLEM
+
+6. Choose Help, Report a problem, and read the question. Is it clear?
+
+ANSWER: Ok
+
+7. Choose Open the page. Expected: GitHub opens in your browser, after
+   its sign-in page if you are signed out, with a box holding headings
+   and, at the end, the versions. Nothing need be sent: close the page.
+   Is it easy enough to use with JAWS?
+
+ANSWER:
+Easy enough, if the user has a github account. Not so easy for users who aren't familiar with Github. I may consider putting an email address in there, but need to set up one for my development work. Any other suggestions?
+
+ANYTHING ODD: No.
+
+
+SECTION 3: LESS MEMORY
+
+8. Leave BlisStudio open for more than 10 minutes with no song playing
+   or paused. Then stream a song. Expected: it plays, perhaps a few
+   seconds later than usual. Is the wait acceptable?
+
+ANSWER: Yes
+
+9. While a song plays, open a list in Discover, wait more than 2
+   minutes, then open another. Expected: both work, and the music never
+   stops.
+
+ANSWER: Ok
+
+ANYTHING ODD: No
+
+
+SECTION 4: WORDS
+
+10. Press F1, and read Tutorial 11, Suno's music in the background. Is
+    anything missing, or wrong?
+
+ANSWER: Ok
+
+11. In the File menu, read "Sign in using your own web browser
+    (limited)", and the question it asks. Choose Cancel. Is it now clear
+    that this is not the usual choice?
+
+ANSWER: Yes
+
+ANYTHING ODD: No.
+
+
+ANYTHING ELSE
+
+ANSWER: No.

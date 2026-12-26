@@ -31,6 +31,56 @@ const TAGS: [(&str, &str); 9] = [
     ("[End]", "&End"),
 ];
 
+/// The box's own menu, as Windows gives any text box, with the lyrics' keys
+/// after it (milestone 19 test: context menus teach the keys).
+const M_UNDO: i32 = 1;
+const M_CUT: i32 = 2;
+const M_COPY: i32 = 3;
+const M_PASTE: i32 = 4;
+const M_ALL: i32 = 5;
+const M_TAG: i32 = 6;
+const M_WHERE: i32 = 7;
+
+unsafe fn context_menu(edit: HWND, at: LPARAM) {
+    let mut point = crate::ui::menu_point(at);
+    if at.0 as i32 == -1 {
+        let mut p = POINT::default();
+        let _ = GetCaretPos(&mut p);
+        let _ = ClientToScreen(edit, &mut p);
+        p.y += 16;
+        point = p;
+    }
+    let id = crate::ui::popup(
+        edit,
+        point,
+        &[
+            (M_TAG, "&Add a section tag, such as Verse...\tCtrl+T", false),
+            (M_WHERE, "&Which section am I in?\tCtrl+Shift+T", false),
+            (0, "", false),
+            (M_UNDO, "&Undo\tCtrl+Z", false),
+            (M_CUT, "Cu&t\tCtrl+X", false),
+            (M_COPY, "&Copy\tCtrl+C", false),
+            (M_PASTE, "&Paste\tCtrl+V", false),
+            (M_ALL, "&Select all\tCtrl+A", false),
+        ],
+    );
+    let send = |message: u32| {
+        SendMessageW(edit, message, None, None);
+    };
+    match id {
+        M_TAG => offer_tags(edit),
+        M_WHERE => say_where(edit),
+        M_UNDO => send(WM_UNDO),
+        M_CUT => send(WM_CUT),
+        M_COPY => send(WM_COPY),
+        M_PASTE => send(WM_PASTE),
+        M_ALL => {
+            SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+        }
+        _ => {}
+    }
+}
+
 /// Gives the lyrics box `edit` the keys.
 pub fn attach(edit: HWND) {
     unsafe {
@@ -57,6 +107,10 @@ unsafe extern "system" fn keys(
         } else {
             offer_tags(edit);
         }
+        return LRESULT(0);
+    }
+    if message == WM_CONTEXTMENU {
+        context_menu(edit, lparam);
         return LRESULT(0);
     }
     // Ctrl+T's own character, which the box would beep at.

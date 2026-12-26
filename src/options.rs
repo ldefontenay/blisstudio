@@ -26,6 +26,22 @@ const IDC_O_STREAM: i32 = 1384;
 const IDC_O_SOUNDS: i32 = 1385;
 const IDC_O_VOLUME: i32 = 1386;
 const IDC_O_BETAS: i32 = 1387;
+const IDC_O_DUCK: i32 = 1388;
+const IDC_O_LEVEL: i32 = 1389;
+
+/// The volumes offered for music outside the Play window: 5 to 100 percent,
+/// in the steps F11 and F12 take.
+fn levels() -> impl Iterator<Item = u32> {
+    (1..=20).map(|i| i * 5)
+}
+
+/// The place in the list nearest to `percent`.
+fn level_at(percent: u32) -> usize {
+    levels()
+        .enumerate()
+        .min_by_key(|(_, l)| l.abs_diff(percent))
+        .map_or(0, |(i, _)| i)
+}
 
 /// The window, starting from `now`: the settings chosen, or None if the
 /// user cancelled.
@@ -80,6 +96,12 @@ unsafe fn read(hwnd: HWND, cfg: &Config) -> Result<Config, String> {
         play_next: checked(hwnd, IDC_O_PLAY_NEXT),
         play_through_website: checked(hwnd, IDC_O_STREAM),
         betas: checked(hwnd, IDC_O_BETAS),
+        duck: checked(hwnd, IDC_O_DUCK),
+        // One set by hand between two steps stays, unless another is chosen.
+        duck_level: match chosen(hwnd, IDC_O_LEVEL) {
+            at if at == level_at(cfg.duck_level) => cfg.duck_level,
+            at => levels().nth(at).unwrap_or(cfg.duck_level),
+        },
         ..cfg.clone()
     })
 }
@@ -136,6 +158,9 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 .position(|v| v.0 == cfg.sound_volume)
                 .unwrap_or(0);
             fill(hwnd, IDC_O_VOLUME, &volumes, at);
+            check(hwnd, IDC_O_DUCK, cfg.duck);
+            let percents: Vec<String> = levels().map(|l| format!("{l} percent")).collect();
+            fill(hwnd, IDC_O_LEVEL, &percents, level_at(cfg.duck_level));
             focus(hwnd, IDC_O_FOLDER);
             0
         }
@@ -179,6 +204,14 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nearest_volume_is_offered() {
+        assert_eq!(levels().nth(level_at(30)), Some(30));
+        assert_eq!(levels().nth(level_at(0)), Some(5));
+        assert_eq!(levels().nth(level_at(100)), Some(100));
+        assert_eq!(levels().nth(level_at(33)), Some(35));
+    }
 
     #[test]
     fn a_folder_is_whole_or_refused() {

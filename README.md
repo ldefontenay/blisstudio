@@ -25,6 +25,10 @@ from [this repository's releases page][releases].
 [zip]: https://github.com/ldefontenay/blisstudio/releases/latest/download/blisstudio.zip
 [releases]: https://github.com/ldefontenay/blisstudio/releases
 
+Found a problem, or have an idea? Choose Help, Report a problem, or [open an issue][issues].
+
+[issues]: https://github.com/ldefontenay/blisstudio/issues
+
 Tested with JAWS. BlisStudio is not made or endorsed by Suno. Suno is a trademark of Suno, Inc.
 
 ## What it does
@@ -32,6 +36,9 @@ Tested with JAWS. BlisStudio is not made or endorsed by Suno. Suno is a trademar
 - **Your songs**, liked songs, playlists, workspaces and the trash, in a tree and a list. Find,
   details, likes, publishing, and moving to the trash and back.
 - **Play** any song in a window of its own, with speed, seeking, and a timed-lyrics read-along.
+- **Listen in the background**: leave a song playing while you browse, write, or work in another
+  program. Your keyboard's or headset's play keys work, and the music is lowered under your screen
+  reader.
 - **Create, Ctrl+N**, in simple or custom mode, with the advanced settings. A sound and an
   announcement say when a song is ready, and it can play by itself.
 - **Remix**: cover, extend from any time, mash up, edit with words, get the whole song, and your

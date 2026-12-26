@@ -2,6 +2,192 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 35 — Test 21 passed, and reports without GitHub (2026-12-26)
+
+Test 21 is all good, headset buttons included. `round-4` is merged into `main` and pushed, as you agreed. 1.2.0 is still not
+released: that waits for you to say so.
+
+### Reports from people who do not use GitHub
+
+You are right that GitHub is a hurdle: an account, then a page made for programmers. These are the ways round it:
+
+| Way | For the person reporting | For you |
+|---|---|---|
+| **Email, to an address only for this** | Easiest: everyone knows how, and you can write back | One address to set up. It will be public, so some spam |
+| A web form (Microsoft or Google Forms) | No account needed; a few boxes to fill in | You can only answer if they leave an address. I would need to check how the form reads with a screen reader |
+| A mailing list or group | They must join first | Users can help each other, but it needs looking after |
+| BlisStudio sends the report itself | Easiest of all | Needs a server to receive them, to run and keep safe. Too much for now |
+
+**I suggest email first, with GitHub kept as the second choice.** Report a problem would ask which, with email as the
+default. It would open the person's email program with the address, the headings and the versions filled in. Many people read
+their email on a website, where that does nothing, so a third button would copy the address and the headings, to paste
+into any email.
+
+For the address, a free one at Outlook.com, Gmail or Proton Mail, named after the work and not after you, is enough. One
+address could serve BlisStudio, VidFetch and NoteFetch, with the app's name in each subject line. Please do not use your
+personal address: it would be in the program and on GitHub, for good.
+
+This is small to build once there is an address. Nothing is started.
+
+### Questions
+
+**Q1.** Shall I build it that way? If so, which address? Once it is written here it will be public with the next push, so write it
+only when you are happy with that.
+
+ANSWER:
+
+**Q2.** Is there anything else you want in 1.2.0, or have you found anything while living with it? The ideas left for later are
+saved styles, "play next", and notes on songs.
+
+ANSWER:
+
+
+## Entry 34 — Media keys, Report a problem, a listening tutorial, and less memory (2026-12-26)
+
+Everything from your answers is built, on the branch `round-4`. It is not pushed, and 1.2.0 is still not released.
+**It is ready for you to try: `test-milestone-21.txt`.** No credits were spent: still 54 of the 200.
+
+### Your two questions
+
+**Could the sign-in from your own browser be copied to the internal one?** Technically, sometimes. I advise against it, and
+we ruled it out at the start, for these reasons:
+
+- Your browser keeps its sign-ins encrypted, so that no other program can use them. BlisStudio would have to break into that
+  store, which is exactly what password-stealing programs do. Antivirus programs look for it, and people would be
+  right not to trust an app that did it.
+- Chrome and Edge keep making it harder, so it would break often.
+- The sign-in BlisStudio does get from your own browser is a pass for Suno's official connection only. It does not open
+  suno.com's pages, so it cannot be turned into the other kind.
+
+Signing in once in the internal browser is the safe way to the same result, and it lasts.
+
+**Can the two internal browsers use less memory?** Yes, a good deal. They are two pages of one browser, with one sign-in, but
+each page of suno.com is large. BlisStudio now closes a page that has nothing to do, and opens it again by itself.
+
+| What BlisStudio's hidden browser uses | Before | Now |
+|---|---|---|
+| A song playing, just after reading a list | about 660 MB | the same |
+| A song playing, 2 minutes after the last list | about 660 MB | about 370 MB |
+| No song for 10 minutes, and nothing else asked | about 660 MB | nothing |
+
+The cost: the first song after those 10 minutes took about 4 seconds to start in my test, instead of 1 to 3. A paused song keeps
+its page. I also tried putting the page to sleep instead of closing it, but suno.com did not wake up properly.
+
+### What is new
+
+- **Media keys.** Play or pause, next, previous and stop work in any program, as do most headsets' buttons. Windows
+  decides which program they are for, so other music players keep them when BlisStudio has no song. In another
+  program BlisStudio says nothing when you press them; in BlisStudio they say what F7 and F9 say. These keys also went
+  straight to suno.com's hidden page before, behind BlisStudio's back. That is now turned off.
+- **Report a problem,** in the Help menu. It first says that reports are public and need a free GitHub account, then opens
+  the page with headings to write under. Only the versions of BlisStudio and Windows are filled in.
+- **Tutorial 11, Suno's music in the background.** Listening is now also in "Start here" ("I just want to listen"), What
+  BlisStudio is, the table for people who know suno.com, Discover, the README and the release notes.
+- **Signing in with your own browser is clearly the second choice.** The menu item now ends in "(limited)". Its question
+  begins by saying that Sign in to Suno is the best choice for nearly everyone, and Enter there is now Cancel. The guide and
+  the release notes say the same.
+
+### Not tried
+
+A whole sign-in with your own browser, a real headset, and NVDA. While testing, my script opened the pages of public songs
+on suno.com in your web browser a few times: you can close them.
+
+### Question
+
+**Q1.** May I merge `round-4` into `main` and push it to GitHub? It would not release anything, and the online guide would
+stay as it is.
+
+ANSWER: Yes
+
+
+## Entry 33 — Your first list for 1.2, and thoughts on what comes next (2026-12-25)
+
+**1.2.0 is merged into `main` and pushed, and not released.** I will release it only when you say so. The online guide used
+to update itself at each push, which would have described 1.2.0 before anyone could have it. It now waits for a release.
+
+Your list is done, on the branch `round-4`, not pushed. **It is ready for you to try: `test-milestone-20.txt`,** which is
+short. No credits were spent: still 54 of the 200.
+
+### What changed
+
+- **F6 says nothing** when you leave a song playing.
+- **The music is lowered outside the Play window,** to 30 percent, on from the start. All options has a check box for it,
+  and the level, from 5 to 100 percent. F11 and F12 outside the Play window change that level and keep it. The volume
+  you use in the Play window comes back when you do. "Outside" means after F6: going to another program with the Play
+  window open does not lower it.
+- **"Pause/resume"** in the Playing menu.
+- **Sign in using your own web browser,** in the File menu, for the user who asked. Your usual sign-in is unchanged. See below.
+
+### Context menus, checked one by one
+
+| Where | Before | Now |
+|---|---|---|
+| Songs | Yes, some keys missing | Also About the music, Ask Suno, Save as MIDI, and the stems' files |
+| Creators, playlists, albums, genres | Yes | The same, with the keys for the page and the link |
+| Show tree | Only on playlists and workspaces | Every line: show it, fetch it again, or find |
+| An empty list | Only a refusal | New song, Find, Fetch again, Back |
+| Play window | None | Everything its keys do |
+| Lyrics boxes | Windows' own | The same, with the section tags and "Which section am I in?" |
+| Your voices | None | Open its page, copy its link, make a new one |
+| Prompt history | Yes | No change |
+
+To give the menus keys to teach, the list has five new ones. Ctrl+E, Ctrl+B and Ctrl+K do what they do in the Play window:
+extend, about the music, and ask Suno. Ctrl+O opens the song's page, and Ctrl+C copies its link. Comments and
+notifications are plain text to read, so they keep Windows' own menu.
+
+### Signing in with your own browser
+
+It works for what goes through Suno's official connection: songs, playlists, credits, creating and downloading. It
+**cannot** cover what BlisStudio does on suno.com's own pages: streaming, Discover, comments, notifications, the trash, and
+renaming or deleting playlists. Those need BlisStudio's internal browser signed in, and another browser cannot hand its
+sign-in over. We agreed never to copy it. BlisStudio explains this before it opens the page.
+
+So it suits exactly the people you describe: those who play songs in their own browser, or make voices there. Anyone can
+still choose Sign in to Suno later and have everything. **I have not tried a whole sign-in this way,** as it needs an
+account: that is step 7 of the test. The same route was already there, for when the internal browser cannot start.
+
+### Two faults found and mended
+
+- **"suno.com could not be reached" just after starting,** which I could not explain in entry 32. BlisStudio was opening a
+  page of its own over the song's. It could have happened to anyone playing a song in the first seconds.
+- **Streamed songs started at full volume** for about a quarter of a second. Lowered music would have made that plain.
+
+### Custom models and Visuals: are they worth it?
+
+- **Custom models:** trained on suno.com, on some plans, with your own songs, so that new ones sound more like you. That
+  is worth it to someone with a body of their own recordings and a sound to keep. BlisStudio already offers any
+  you have, in the Model box. I would add nothing until a user asks.
+- **Visuals:** cover pictures and videos. For a blind musician the use is sharing: most places people post music want
+  a video or a picture. One command, "Make a video to share", might be worth it. The rest would be hard to judge without
+  sight. It spends Visuals credits, and I have not checked what Suno's tools can do. I would wait here too.
+
+### What I would do instead
+
+In the order I would choose. None of it is started.
+
+1. **Report a problem,** in the Help menu: opens a report on GitHub with the version filled in, and nothing private. You
+   have users now, and this makes hearing from them easy. Small.
+2. **Media keys:** the play and next keys many keyboards have, working even when BlisStudio is not in front. The natural
+   next step after leaving a song playing. Small to medium.
+3. **Saved styles:** name a style you like, such as "my folk sound", and pick it in New song, Cover and Extend. Prompt history
+   keeps what you sent; this keeps what works. Medium.
+4. **Play next:** a key that puts a song in line after the one playing, from any list. Medium.
+5. **Notes on songs:** a line of your own on any song, such as "good chorus, weak ending", said with it in the list and
+   found by Find. With many takes of the same title, this does what a glance does for others. It would be kept on your
+   computer only. Medium.
+6. **An NVDA user's test.** BlisStudio is built to speak through NVDA, but as far as this log shows only JAWS has been
+   used to test it. If one of your new users has NVDA, a round with them would teach us most of all.
+
+### Questions
+
+Q1. Which of these ideas would you like, if any, while you live with 1.2?
+
+ANSWER: 1 and 2, the rest for later.
+
+Q2. Lowering the music is on from the start, for everyone. Is that right for new users, or should it start off?
+
+ANSWER: Right for feature to be on by default.
+
 ## Entry 32 — Songs go on playing while you do other things (2026-12-24)
 
 **Version 1.1.0 is published**, as you asked, with the Mastodon post in `docs\mastodon-1.1.0.txt`. I have not posted it.

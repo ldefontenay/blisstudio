@@ -19,6 +19,7 @@ mod listen;
 mod lyricskeys;
 mod mcp;
 mod media;
+mod mediakeys;
 mod message;
 mod namebox;
 mod newer;

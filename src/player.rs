@@ -39,6 +39,8 @@ enum Command {
     Speed(f64),
     /// Percent.
     Volume(u32),
+    /// CEILING has changed.
+    Ceiling,
     Quit,
 }
 
@@ -55,6 +57,11 @@ const KEPT_QUIET: usize = RATE as usize;
 pub const SLOWEST: f64 = 0.5;
 pub const FASTEST: f64 = 3.0;
 pub const SPEED_STEP: f64 = 0.25;
+
+/// The loudest songs may play now, in percent, whatever their own volume,
+/// which it leaves alone: lower while the user is out of the Play window, if
+/// they asked for that. For suno.com's player too (web.rs).
+pub static CEILING: AtomicU32 = AtomicU32::new(100);
 
 /// What the window can read at any time.
 #[derive(Default)]
@@ -134,6 +141,11 @@ impl Player {
     /// The volume in percent.
     pub fn volume(&self) -> u32 {
         self.shared.volume.load(Ordering::Relaxed)
+    }
+
+    /// CEILING has changed: heard at once.
+    pub fn ceiling_changed(&self) {
+        let _ = self.send.send(Command::Ceiling);
     }
 
     /// Sets the volume in percent, from 0 to 100; the volume it now has.
@@ -245,7 +257,7 @@ fn set_volume(device: HWAVEOUT, percent: u32) {
 /// Windows plays from it: each is allocated once and never resized.
 struct Out {
     device: HWAVEOUT,
-    /// The volume it opened with, in percent.
+    /// The user's own volume, in percent.
     volume: u32,
     /// Tests play silence, and so does the app when BLISSTUDIO_SILENT is set, for trying it out unheard.
     silent: bool,
@@ -299,6 +311,12 @@ impl Out {
             queued: vec![false; BUFFERS],
             secs_known: false,
         })
+    }
+
+    /// The user's own volume, heard no louder than CEILING.
+    fn set_volume(&mut self, percent: u32) {
+        self.volume = percent;
+        set_volume(self.device, percent.min(CEILING.load(Ordering::Relaxed)));
     }
 
     /// Takes back the buffers Windows has finished with. Whether any are
@@ -374,6 +392,11 @@ impl Out {
 impl Drop for Out {
     fn drop(&mut self) {
         self.reset();
+        // Windows keeps what it was last set to: the user's own volume, not
+        // a lower one for the time being.
+        if CEILING.load(Ordering::Relaxed) < self.volume {
+            set_volume(self.device, self.volume);
+        }
         unsafe {
             waveOutClose(self.device);
         }
@@ -507,7 +530,8 @@ impl Run<'_> {
                 }
             }
             Ok(Command::Speed(s)) => self.stretch.set_speed(s),
-            Ok(Command::Volume(v)) => set_volume(self.out.device, v),
+            Ok(Command::Volume(v)) => self.out.set_volume(v),
+            Ok(Command::Ceiling) => self.out.set_volume(self.out.volume),
             Ok(c) => self.next = Some(c),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => self.next = Some(Command::Quit),
@@ -557,6 +581,9 @@ fn run(
     let mut out = Out::open()?;
     out.secs_known = secs > 1.0;
     shared.volume.store(out.volume, Ordering::Relaxed);
+    if CEILING.load(Ordering::Relaxed) < out.volume {
+        out.set_volume(out.volume);
+    }
     let mut run = Run {
         out,
         commands: &commands,
@@ -585,7 +612,8 @@ fn run(
                 Ok(Command::Pause) => {}
                 Ok(Command::Seek(to)) => run.base = to,
                 Ok(Command::Speed(s)) => run.stretch.set_speed(s),
-                Ok(Command::Volume(v)) => set_volume(run.out.device, v),
+                Ok(Command::Volume(v)) => run.out.set_volume(v),
+                Ok(Command::Ceiling) => run.out.set_volume(run.out.volume),
                 Ok(Command::Quit) | Err(_) => return Ok(()),
             }
             continue;
@@ -670,6 +698,39 @@ fn run(
 #[cfg(test)]
 mod on_a_file {
     use super::*;
+
+    /// Lowered by the ceiling, and Windows left with the user's own volume.
+    /// Run alone: `BLISSTUDIO_TEST_SOUND=<path> cargo test lowers -- --ignored`.
+    #[test]
+    #[ignore]
+    fn lowers_for_the_time_being() {
+        let path = std::env::var("BLISSTUDIO_TEST_SOUND").unwrap();
+        let mixer = || Out::open().unwrap().volume;
+        let own = mixer();
+        let p = Player::open(&path, 1.0, true).unwrap();
+        known(&p);
+        p.set_volume(80);
+        CEILING.store(30, Ordering::Relaxed);
+        p.ceiling_changed();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(p.volume(), 80);
+        let lowered = {
+            let mut v = 0u32;
+            let out = Out::open().unwrap();
+            unsafe { waveOutGetVolume(Some(out.device), &mut v) };
+            // Only looked at: dropping it must not put back a volume.
+            std::mem::forget(out);
+            v & 0xFFFF
+        };
+        assert!(lowered.abs_diff(30 * 0xFFFF / 100) < 700, "{lowered}");
+        drop(p);
+        assert!(mixer().abs_diff(80) <= 1, "{}", mixer());
+        CEILING.store(100, Ordering::Relaxed);
+        let p = Player::open(&path, 1.0, true).unwrap();
+        known(&p);
+        p.set_volume(own as i32);
+        std::thread::sleep(Duration::from_millis(200));
+    }
 
     /// Waits for the player's thread to have opened the source.
     fn known(p: &Player) {
