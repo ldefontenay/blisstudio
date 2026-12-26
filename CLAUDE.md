@@ -217,6 +217,8 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   the look in ms), so a task's `outcome` and `found` are kept outside the page. TrySuspend was tried: suno.com does not wake.
   Tutorial 11. Own-browser sign-in is always presented as the limited, second choice. Later, if asked: saved styles, play next,
   notes on songs, an NVDA user's test.
+- Then (log entry 35): test 21 passed, headset buttons included; `round-4` is merged and pushed, 1.2.0 still not released.
+  Report a problem by email waits on an address from the user (entry 35, Q1).
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

@@ -2,6 +2,46 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 35 — Test 21 passed, and reports without GitHub (2026-12-26)
+
+Test 21 is all good, headset buttons included. `round-4` is merged into `main` and pushed, as you agreed. 1.2.0 is still not
+released: that waits for you to say so.
+
+### Reports from people who do not use GitHub
+
+You are right that GitHub is a hurdle: an account, then a page made for programmers. These are the ways round it:
+
+| Way | For the person reporting | For you |
+|---|---|---|
+| **Email, to an address only for this** | Easiest: everyone knows how, and you can write back | One address to set up. It will be public, so some spam |
+| A web form (Microsoft or Google Forms) | No account needed; a few boxes to fill in | You can only answer if they leave an address. I would need to check how the form reads with a screen reader |
+| A mailing list or group | They must join first | Users can help each other, but it needs looking after |
+| BlisStudio sends the report itself | Easiest of all | Needs a server to receive them, to run and keep safe. Too much for now |
+
+**I suggest email first, with GitHub kept as the second choice.** Report a problem would ask which, with email as the
+default. It would open the person's email program with the address, the headings and the versions filled in. Many people read
+their email on a website, where that does nothing, so a third button would copy the address and the headings, to paste
+into any email.
+
+For the address, a free one at Outlook.com, Gmail or Proton Mail, named after the work and not after you, is enough. One
+address could serve BlisStudio, VidFetch and NoteFetch, with the app's name in each subject line. Please do not use your
+personal address: it would be in the program and on GitHub, for good.
+
+This is small to build once there is an address. Nothing is started.
+
+### Questions
+
+**Q1.** Shall I build it that way? If so, which address? Once it is written here it will be public with the next push, so write it
+only when you are happy with that.
+
+ANSWER:
+
+**Q2.** Is there anything else you want in 1.2.0, or have you found anything while living with it? The ideas left for later are
+saved styles, "play next", and notes on songs.
+
+ANSWER:
+
+
 ## Entry 34 — Media keys, Report a problem, a listening tutorial, and less memory (2026-12-26)
 
 Everything from your answers is built, on the branch `round-4`. It is not pushed, and 1.2.0 is still not released.
@@ -57,7 +97,7 @@ on suno.com in your web browser a few times: you can close them.
 **Q1.** May I merge `round-4` into `main` and push it to GitHub? It would not release anything, and the online guide would
 stay as it is.
 
-ANSWER:
+ANSWER: Yes
 
 
 ## Entry 33 — Your first list for 1.2, and thoughts on what comes next (2026-12-25)
