@@ -84,11 +84,11 @@ In the order I would choose. None of it is started.
 
 Q1. Which of these ideas would you like, if any, while you live with 1.2?
 
-ANSWER:
+ANSWER: 1 and 2, the rest for later.
 
 Q2. Lowering the music is on from the start, for everyone. Is that right for new users, or should it start off?
 
-ANSWER:
+ANSWER: Right for feature to be on by default.
 
 ## Entry 32 — Songs go on playing while you do other things (2026-12-24)
 

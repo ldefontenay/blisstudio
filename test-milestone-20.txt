@@ -16,25 +16,25 @@ SECTION 1: LOWERING THE MUSIC
 1. Play a song that streams, then press F6. Expected: the music drops
    to 30 percent, and nothing is said except the list.
 
-ANSWER:
+ANSWER: Ok
 
 2. Press F12 twice, then F6. Expected: "Volume 35 percent", "Volume 40
    percent", then in the Play window the music is back at its full
    volume. Press F6 again: it drops to 40 percent.
 
-ANSWER:
+ANSWER: Ok
 
 3. Do step 1 again with a song you have downloaded. Expected: the same.
 
-ANSWER:
+ANSWER: Ok
 
 4. In Options, All options, find "Lower the music when you leave the
    Play window with a song playing", and the level after it. Is the
    wording clear?
 
-ANSWER:
+ANSWER: Yes
 
-ANYTHING ODD:
+ANYTHING ODD: No. Backgrownd enjoyment of music from Suno has now become a feature of this app. Please include a tutorial on enjoying music from Suno in the background in the guide and reference this aspect of the app where relevant..
 
 
 SECTION 2: CONTEXT MENUS
@@ -50,9 +50,9 @@ ANSWER:
    link", then its page opens in your browser. Do any of the new keys,
    Ctrl+E, B, K, O and C, clash with something you use?
 
-ANSWER:
+ANSWER: No, those keys are good.
 
-ANYTHING ODD:
+ANYTHING ODD: No.
 
 
 SECTION 3: SIGNING IN WITH YOUR OWN BROWSER
@@ -63,16 +63,16 @@ SECTION 3: SIGNING IN WITH YOUR OWN BROWSER
    page opens in your browser, and once you allow BlisStudio in, it says
    you are signed in. Is the explanation clear, and not too long?
 
-ANSWER:
+ANSWER: Ok. Please verify that its clear everywhere that this is not the preferred option, but provided for users who need the flexibility.
 
 8. After that, does streaming a song still work? It should, as
    BlisStudio's internal browser is still signed in from before.
 
-ANSWER:
+ANSWER: Not fully tested the sign-in. 
 
-ANYTHING ODD:
+ANYTHING ODD: Could the sign-in from the external browser be copied to the internal browser? If so, why did we not implement that?
 
 
 ANYTHING ELSE you would like to say:
 
-ANSWER:
+ANSWER: It appears that there are now two internal browsers signed in to facilitate the backgrownd playing. Anything that can be done here to optimise memory management?
