@@ -200,6 +200,7 @@ END
 #define IDM_SONG_LOUDER     2107
 #define IDM_SIGN_IN         2001
 #define IDM_SIGN_IN_OWN     2091
+#define IDM_REPORT          2092
 #define IDM_SIGN_OUT        2002
 #define IDM_EXIT            2003
 #define IDM_FOLDER          2004
@@ -299,7 +300,7 @@ BEGIN
     POPUP "&File"
     BEGIN
         MENUITEM "Sign &in to Suno...", IDM_SIGN_IN
-        MENUITEM "Sign in using your own &web browser...", IDM_SIGN_IN_OWN
+        MENUITEM "Sign in using your own &web browser (limited)...", IDM_SIGN_IN_OWN
         MENUITEM "Sign &out", IDM_SIGN_OUT
         MENUITEM SEPARATOR
         MENUITEM "Open the &download folder in File Explorer", IDM_FOLDER
@@ -426,6 +427,7 @@ BEGIN
     BEGIN
         MENUITEM "BlisStudio &guide\tF1", IDM_HELP
         MENUITEM "Check for a &newer version", IDM_NEWER
+        MENUITEM "&Report a problem...", IDM_REPORT
         MENUITEM "&About BlisStudio", IDM_ABOUT
     END
 END

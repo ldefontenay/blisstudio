@@ -2,6 +2,64 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 34 — Media keys, Report a problem, a listening tutorial, and less memory (2026-12-26)
+
+Everything from your answers is built, on the branch `round-4`. It is not pushed, and 1.2.0 is still not released.
+**It is ready for you to try: `test-milestone-21.txt`.** No credits were spent: still 54 of the 200.
+
+### Your two questions
+
+**Could the sign-in from your own browser be copied to the internal one?** Technically, sometimes. I advise against it, and
+we ruled it out at the start, for these reasons:
+
+- Your browser keeps its sign-ins encrypted, so that no other program can use them. BlisStudio would have to break into that
+  store, which is exactly what password-stealing programs do. Antivirus programs look for it, and people would be
+  right not to trust an app that did it.
+- Chrome and Edge keep making it harder, so it would break often.
+- The sign-in BlisStudio does get from your own browser is a pass for Suno's official connection only. It does not open
+  suno.com's pages, so it cannot be turned into the other kind.
+
+Signing in once in the internal browser is the safe way to the same result, and it lasts.
+
+**Can the two internal browsers use less memory?** Yes, a good deal. They are two pages of one browser, with one sign-in, but
+each page of suno.com is large. BlisStudio now closes a page that has nothing to do, and opens it again by itself.
+
+| What BlisStudio's hidden browser uses | Before | Now |
+|---|---|---|
+| A song playing, just after reading a list | about 660 MB | the same |
+| A song playing, 2 minutes after the last list | about 660 MB | about 370 MB |
+| No song for 10 minutes, and nothing else asked | about 660 MB | nothing |
+
+The cost: the first song after those 10 minutes took about 4 seconds to start in my test, instead of 1 to 3. A paused song keeps
+its page. I also tried putting the page to sleep instead of closing it, but suno.com did not wake up properly.
+
+### What is new
+
+- **Media keys.** Play or pause, next, previous and stop work in any program, as do most headsets' buttons. Windows
+  decides which program they are for, so other music players keep them when BlisStudio has no song. In another
+  program BlisStudio says nothing when you press them; in BlisStudio they say what F7 and F9 say. These keys also went
+  straight to suno.com's hidden page before, behind BlisStudio's back. That is now turned off.
+- **Report a problem,** in the Help menu. It first says that reports are public and need a free GitHub account, then opens
+  the page with headings to write under. Only the versions of BlisStudio and Windows are filled in.
+- **Tutorial 11, Suno's music in the background.** Listening is now also in "Start here" ("I just want to listen"), What
+  BlisStudio is, the table for people who know suno.com, Discover, the README and the release notes.
+- **Signing in with your own browser is clearly the second choice.** The menu item now ends in "(limited)". Its question
+  begins by saying that Sign in to Suno is the best choice for nearly everyone, and Enter there is now Cancel. The guide and
+  the release notes say the same.
+
+### Not tried
+
+A whole sign-in with your own browser, a real headset, and NVDA. While testing, my script opened the pages of public songs
+on suno.com in your web browser a few times: you can close them.
+
+### Question
+
+**Q1.** May I merge `round-4` into `main` and push it to GitHub? It would not release anything, and the online guide would
+stay as it is.
+
+ANSWER:
+
+
 ## Entry 33 — Your first list for 1.2, and thoughts on what comes next (2026-12-25)
 
 **1.2.0 is merged into `main` and pushed, and not released.** I will release it only when you say so. The online guide used

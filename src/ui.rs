@@ -114,6 +114,7 @@ const IDM_COMMENTS: i32 = 2081;
 const IDM_WRITE_COMMENT: i32 = 2082;
 const IDM_NOTIFICATIONS: i32 = 2083;
 const IDM_NEWER: i32 = 2084;
+const IDM_REPORT: i32 = 2092;
 const IDM_EDIT_SONG: i32 = 2085;
 const IDM_REUSE: i32 = 2086;
 const IDM_MAKE_VOICE: i32 = 2087;
@@ -575,6 +576,10 @@ unsafe extern "system" fn dialog_proc(
                     app.cfg.duck_level = wparam.0 as u32;
                     app.unsaved = true;
                 }
+                1
+            }
+            crate::mediakeys::WM_MEDIA_KEY => {
+                listen::media(wparam.0);
                 1
             }
             listen::WM_PLAY_OVER => {
@@ -2244,6 +2249,7 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 },
             );
         }
+        IDM_REPORT => report(hwnd, app),
         IDM_WRITE_COMMENT => write_comment(hwnd, app),
         IDM_FIND_ALL => find_all(hwnd, app),
         IDM_SPEECH => speech(hwnd, app),
@@ -2549,10 +2555,10 @@ fn sign_in(hwnd: HWND, app: &mut App, own: bool) {
     if own
         && !message::ask(
             hwnd,
-            "Suno's sign-in page will open in your own web browser. That gives BlisStudio your songs, playlists and credits, and lets you create.\r\n\r\nWhat BlisStudio does through suno.com's own pages needs its internal browser signed in too, as your own browser cannot share its sign-in: streaming songs you have not downloaded, Discover, comments, notifications, the trash, and renaming or deleting playlists. Without it, those songs open in your own browser. To have all of it, choose Sign in to Suno instead, now or later.",
+            "Sign in to Suno, in the same menu, is the best choice for nearly everyone: one sign-in, and everything works. This one is for when you need to use your own web browser.\r\n\r\nIt gives BlisStudio your songs, playlists and credits, and lets you create and download.\r\n\r\nThese will not work, as they need BlisStudio's internal browser signed in, and your own browser cannot share its sign-in: streaming songs you have not downloaded, Discover, comments, notifications, the trash, and renaming or deleting playlists. You can choose Sign in to Suno at any time to have them too.",
             "&Open my web browser",
             "&Cancel",
-            true,
+            false,
         )
     {
         return say(hwnd, "Not signing in.");
@@ -2748,6 +2754,71 @@ fn file_url(path: &Path) -> String {
     url
 }
 
+/// The page for a new report on GitHub, with the versions filled in, and
+/// headings to write under. Nothing else goes in: reports are public.
+fn report_address(windows: &str) -> String {
+    let body = format!(
+        "What I was doing, step by step:\n\n\n\
+         What happened:\n\n\n\
+         What I expected:\n\n\n\
+         My screen reader, if I use one:\n\n\n\
+         BlisStudio {}, Windows {windows}\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    url::Url::parse_with_params(
+        "https://github.com/ldefontenay/blisstudio/issues/new",
+        [("body", body)],
+    )
+    .map(String::from)
+    .unwrap_or_default()
+}
+
+/// Windows' build number, such as "build 26200": 10 and 11 both call
+/// themselves 10 in the same place.
+fn windows_build() -> String {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let mut buf = [0u16; 32];
+    let mut len = std::mem::size_of_val(&buf) as u32;
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            windows::core::w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"),
+            windows::core::w!("CurrentBuild"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut _),
+            Some(&mut len),
+        )
+    };
+    if read.is_err() {
+        return "version not known".into();
+    }
+    let n = (len as usize / 2).saturating_sub(1).min(buf.len());
+    format!("build {}", String::from_utf16_lossy(&buf[..n]))
+}
+
+/// Help, Report a problem.
+fn report(hwnd: HWND, app: &App) {
+    let windows = windows_build();
+    if !message::ask(
+        hwnd,
+        &format!(
+            "This opens a page on GitHub, in your web browser, to write to the people who make BlisStudio about a problem or an idea. You need a GitHub account, which is free.\r\n\r\nAnyone can read what you write there, so leave out anything private.\r\n\r\nBlisStudio fills in only its own version, {}, and your version of Windows, {windows}. Nothing is sent until you press the button on that page.",
+            env!("CARGO_PKG_VERSION")
+        ),
+        "&Open the page",
+        "&Cancel",
+        true,
+    ) {
+        return say(hwnd, "No report made.");
+    }
+    if browse(&report_address(&windows)) {
+        say(hwnd, "The report page is open in your web browser.");
+    } else {
+        refused(hwnd, app, "Windows could not open your web browser.");
+    }
+}
+
 /// Opens a web address in the default browser. False if Windows could not.
 /// From VidFetch's `downloads.rs`.
 pub fn browse(url: &str) -> bool {
@@ -2850,6 +2921,21 @@ pub fn focus(hwnd: HWND, id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_holds_the_versions_and_nothing_else() {
+        let address = report_address("build 26200");
+        let url = url::Url::parse(&address).unwrap();
+        assert_eq!(url.host_str(), Some("github.com"));
+        assert_eq!(url.path(), "/ldefontenay/blisstudio/issues/new");
+        let pairs: Vec<_> = url.query_pairs().collect();
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].0, "body");
+        let last = pairs[0].1.trim_end().lines().last().unwrap().to_string();
+        let version = env!("CARGO_PKG_VERSION");
+        assert_eq!(last, format!("BlisStudio {version}, Windows build 26200"));
+        assert!(windows_build().starts_with("build "));
+    }
 
     #[test]
     fn a_part_of_a_discover_list_is_the_same_list() {
@@ -3109,6 +3195,7 @@ la"
             ("IDM_FIND_ALL", IDM_FIND_ALL),
             ("IDM_NOTIFICATIONS", IDM_NOTIFICATIONS),
             ("IDM_NEWER", IDM_NEWER),
+            ("IDM_REPORT", IDM_REPORT),
             ("IDM_EDIT_SONG", IDM_EDIT_SONG),
             ("IDM_REUSE", IDM_REUSE),
             ("IDM_MAKE_VOICE", IDM_MAKE_VOICE),

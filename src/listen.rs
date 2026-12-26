@@ -404,6 +404,8 @@ thread_local! {
     static SHOWN: Cell<bool> = const { Cell::new(false) };
     static HOOKED: Cell<bool> = const { Cell::new(false) };
     static PLAY_NEXT: Cell<bool> = const { Cell::new(false) };
+    /// A play key was pressed in another program: nothing is said.
+    static QUIET: Cell<bool> = const { Cell::new(false) };
     /// What songs are lowered to outside the Play window, in percent, if
     /// they are.
     static LEVEL: Cell<Option<u32>> = const { Cell::new(None) };
@@ -550,7 +552,11 @@ pub fn ask(what: Do) -> bool {
             let owner = s.owner;
             let text = format!("Stopped {}.", s.listen.track.name);
             close(hwnd, s);
-            crate::ui::say(owner, &text);
+            if QUIET.with(|q| q.get()) {
+                crate::ui::note(owner, &text);
+            } else {
+                crate::ui::say(owner, &text);
+            }
         }
         Do::What => {
             let text = what_plays(s);
@@ -562,6 +568,51 @@ pub fn ask(what: Do) -> bool {
         Do::Louder => louder(hwnd, s, LOUDER),
     }
     true
+}
+
+/// One of the keyboard's or a headset's own play keys (`mediakeys`), which
+/// work whatever program is in front. In BlisStudio they say what F7 to F9
+/// say; elsewhere nothing is said, as the music is the answer.
+pub fn media(key: usize) {
+    use crate::mediakeys as keys;
+    let Some(hwnd) = OPEN.with(|o| o.get()) else {
+        return;
+    };
+    let here = unsafe {
+        let mut process = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process));
+        process == windows::Win32::System::Threading::GetCurrentProcessId()
+    };
+    let playing = unsafe { state(hwnd) }
+        .player
+        .as_ref()
+        .is_none_or(|p| p.playing());
+    let what = match key {
+        // Windows says which it wants; doing the other would be worse than
+        // doing nothing.
+        keys::PLAY if !playing => Do::Pause,
+        keys::PAUSE if playing => Do::Pause,
+        // Closing the Play window would bring BlisStudio to the front.
+        keys::STOP if !here && window().is_some() && playing => Do::Pause,
+        keys::STOP if here || window().is_none() => Do::Stop,
+        keys::NEXT => Do::Next,
+        keys::PREVIOUS => Do::Previous,
+        _ => return,
+    };
+    QUIET.with(|q| q.set(!here));
+    ask(what);
+    QUIET.with(|q| q.set(false));
+    tell_keys();
+}
+
+/// Windows is told what is playing, for those keys.
+fn tell_keys() {
+    let Some(hwnd) = OPEN.with(|o| o.get()) else {
+        return;
+    };
+    let s = unsafe { state(hwnd) };
+    let playing = s.player.as_ref().is_none_or(|p| p.playing());
+    crate::mediakeys::now(s.owner, Some((&s.listen.track.name, playing)));
 }
 
 /// Whether the Play window has opened a window of its own, over it: Extend,
@@ -710,7 +761,9 @@ unsafe fn state<'a>(hwnd: HWND) -> &'a mut State {
 /// Said from the Play window; or from the main window, and kept in its
 /// Status box, while the Play window is out of sight.
 fn say(hwnd: HWND, text: &str) {
-    if window().is_some() {
+    if QUIET.with(|q| q.get()) {
+        crate::ui::note(unsafe { state(hwnd) }.owner, text);
+    } else if window().is_some() {
         crate::announce::say(hwnd, text);
     } else {
         crate::ui::say(unsafe { state(hwnd) }.owner, text);
@@ -1008,6 +1061,7 @@ fn close(hwnd: HWND, s: &mut State) {
         p.pause();
     }
     s.player = None;
+    crate::mediakeys::now(s.owner, None);
     settle_ceiling();
     unsafe {
         let _ = KillTimer(Some(hwnd), TIMER);
@@ -1365,6 +1419,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                     hush_opening(hwnd, state(hwnd));
                 } else {
                     tick(hwnd, state(hwnd));
+                    tell_keys();
                 }
                 0
             }

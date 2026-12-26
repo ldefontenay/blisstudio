@@ -210,6 +210,13 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   lowered outside the Play window (`player::CEILING`, a ceiling over the song's own volume, never saved over it;
   `listen::lower_to`, `config.duck`, `duck_level`); context menus everywhere sensible (`ui::popup`, `listen::MENU`); File,
   Sign in using your own web browser (`app.own_browser`), which signs in the MCP connection only.
+- Then (log entry 34, `test-milestone-21.txt`, still `round-4`): `src\mediakeys.rs` (Windows' media controls, SMTC, told by
+  `listen::tell_keys`; WM_MEDIA_KEY, `listen::media`, silent when another program is in front; the page's own handling is off,
+  `--disable-features=HardwareMediaKeyHandling`); Help, Report a problem (`report`, a GitHub issue page, versions only);
+  a hidden page with nothing to do closes (`web::rest`: Tasks after 2 minutes, Songs after 10; `BLISSTUDIO_PROBE_REST` sets
+  the look in ms), so a task's `outcome` and `found` are kept outside the page. TrySuspend was tried: suno.com does not wake.
+  Tutorial 11. Own-browser sign-in is always presented as the limited, second choice. Later, if asked: saved styles, play next,
+  notes on songs, an NVDA user's test.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;

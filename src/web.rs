@@ -75,6 +75,27 @@ pub const WM_WEB_DONE: u32 = WM_APP + 18;
 const ACT_TIMER: usize = 1;
 const ACT_MS: u32 = 60_000;
 
+/// The hidden pages take 200 MB or more each, so one not used for a while
+/// gives its memory back (log entry 34): each looks at itself this often.
+const REST_TIMER: usize = 2;
+const REST_MS: u32 = 30_000;
+/// Each closes after so many looks with nothing to do. Every task loads a page
+/// of its own anyway, so little is lost by closing that one after 2 minutes;
+/// the songs' page is what makes a song start quickly, so it is given 10.
+/// Putting that one to sleep instead (TrySuspend) was tried: suno.com's page
+/// did not come back to life, and more memory stayed in use.
+const TASKS_RESTS: u32 = 4;
+const SONGS_RESTS: u32 = 20;
+
+/// How often a page looks at itself. BLISSTUDIO_PROBE_REST, in milliseconds,
+/// makes it sooner (development only).
+fn rest_ms() -> u32 {
+    crate::dev_var("BLISSTUDIO_PROBE_REST")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(REST_MS)
+}
+
 /// Posted to the sign-in window by itself, to come to the front once the
 /// menu or message that opened it has finished: until then, Windows gives
 /// the main window back its focus.
@@ -1215,10 +1236,6 @@ struct Browser {
     to_front: bool,
     /// The change to make once its page has loaded.
     task: Option<Task>,
-    /// How the last change went: empty when made, or the page's reason.
-    outcome: String,
-    /// What the last change found, such as what is in the trash.
-    found: serde_json::Value,
     /// The ID of the navigation to the page wanted: the change's, the
     /// song's, or the one a check looks at.
     act_nav: Option<u64>,
@@ -1228,6 +1245,8 @@ struct Browser {
     /// The sign-in has changed since the page was loaded, so it is loaded
     /// anew for the next song.
     stale: bool,
+    /// How many times running it has been found with nothing to do.
+    idle: u32,
 }
 
 /// The browser's two hidden pages, which share one sign-in: songs play on
@@ -1242,6 +1261,11 @@ enum Page {
 thread_local! {
     static SONGS: RefCell<Option<Browser>> = const { RefCell::new(None) };
     static TASKS: RefCell<Option<Browser>> = const { RefCell::new(None) };
+    /// How the last change went, empty when made, or the page's reason; and
+    /// what it found, such as what is in the trash. Not the page's own: they
+    /// may be read after it has closed, as when a question was open.
+    static OUTCOME: RefCell<String> = const { RefCell::new(String::new()) };
+    static FOUND: RefCell<serde_json::Value> = const { RefCell::new(serde_json::Value::Null) };
     static ENVIRONMENT: RefCell<Option<ICoreWebView2Environment>> = const { RefCell::new(None) };
 }
 
@@ -1336,7 +1360,10 @@ fn environment() -> Result<ICoreWebView2Environment, String> {
     unsafe {
         // The page's player is started by BlisStudio, not by a click.
         options.set_additional_browser_arguments(
-            "--autoplay-policy=no-user-gesture-required".to_string(),
+            // The keyboard's play and next keys come to BlisStudio
+            // (mediakeys.rs), not to the page.
+            "--autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling"
+                .to_string(),
         );
     }
     let options: ICoreWebView2EnvironmentOptions = options.into();
@@ -1562,14 +1589,56 @@ fn ensure(page: Page, owner: HWND) -> Result<(), String> {
             after: 0,
             to_front: false,
             task: None,
-            outcome: String::new(),
-            found: serde_json::Value::Null,
             act_nav: None,
             loading: None,
             stale: false,
+            idle: 0,
         })
     });
+    unsafe {
+        SetTimer(Some(host), REST_TIMER, rest_ms(), None);
+    }
     Ok(())
+}
+
+/// One look at whether a page has had nothing to do for a while. If so, it
+/// closes, until `ensure` is next asked for it.
+fn rest(page: Page) {
+    let close = with(page, |b| {
+        let in_use = b.doing != Doing::Nothing
+            || b.song.is_some()
+            || unsafe { IsWindowVisible(b.host) }.as_bool();
+        if in_use {
+            b.idle = 0;
+            return false;
+        }
+        b.idle += 1;
+        b.idle
+            >= match page {
+                Page::Tasks => TASKS_RESTS,
+                Page::Songs => SONGS_RESTS,
+            }
+    })
+    .unwrap_or(false);
+    if !close {
+        return;
+    }
+    // Taken out first: closing it sends messages that look for it.
+    let gone = page
+        .slot()
+        .with(|b| b.try_borrow_mut().ok().and_then(|mut b| b.take()));
+    if let Some(b) = gone {
+        log(&format!("{page:?} closed, to rest"));
+        unsafe {
+            let _ = KillTimer(Some(b.host), REST_TIMER);
+            let _ = b.controller.Close();
+            let _ = DestroyWindow(b.host);
+        }
+        // With no page left, the browser itself ends, and is started afresh.
+        if with(Page::Songs, |_| ()).is_none() && with(Page::Tasks, |_| ()).is_none() {
+            ENVIRONMENT.with(|e| *e.borrow_mut() = None);
+        }
+    }
 }
 
 fn fit(host: HWND, controller: &ICoreWebView2Controller) {
@@ -1708,7 +1777,7 @@ fn same_page(at: &str, wanted: &str) -> bool {
 fn act_over(b: &mut Browser, ok: bool, why: &str) {
     b.doing = Doing::Nothing;
     b.task = None;
-    b.outcome = why.to_string();
+    OUTCOME.with(|o| *o.borrow_mut() = why.to_string());
     unsafe {
         let _ = KillTimer(Some(b.host), ACT_TIMER);
     }
@@ -1901,7 +1970,7 @@ fn heard(page: Page, text: &str) {
         if kind == "done" {
             if b.doing == Doing::Acting {
                 let ok = m["ok"].as_bool().unwrap_or(false);
-                b.found = m["items"].clone();
+                FOUND.with(|f| *f.borrow_mut() = m["items"].clone());
                 act_over(b, ok, m["why"].as_str().unwrap_or_default());
             }
             return;
@@ -2028,8 +2097,6 @@ pub fn warm(owner: HWND) {
                 go(&b.view, READY_PAGE);
             }
         });
-        // Empty until something is asked of it.
-        let _ = ensure(Page::Tasks, owner);
     }
 }
 
@@ -2069,7 +2136,7 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
         }
         b.doing = Doing::Acting;
         b.tell = Some(owner);
-        b.outcome.clear();
+        OUTCOME.with(|o| o.borrow_mut().clear());
         // Known before the navigation starts, so that its ID is kept.
         let page = task.page();
         b.task = Some(task);
@@ -2087,13 +2154,13 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
 /// as a short code: offline, signed-out, no-page, too-long, already, or what
 /// the page found missing.
 pub fn outcome() -> String {
-    with(Page::Tasks, |b| b.outcome.clone()).unwrap_or_default()
+    OUTCOME.with(|o| o.borrow().clone())
 }
 
 /// What the last change found: for ListTrash, a list of objects with kind
 /// ("song" or "playlist"), id, title and style.
 pub fn found() -> serde_json::Value {
-    with(Page::Tasks, |b| b.found.take()).unwrap_or_default()
+    FOUND.with(|f| f.borrow_mut().take())
 }
 
 /// Sign out: the internal browser forgets suno.com, its sign-in and all
@@ -2239,7 +2306,11 @@ unsafe extern "system" fn host_proc(
                 });
                 LRESULT(0)
             }
-            // Closed, never destroyed: the browser stays for playing.
+            WM_TIMER if wparam.0 == REST_TIMER => {
+                rest(page);
+                LRESULT(0)
+            }
+            // Closed by the user, it only goes out of sight; `rest` ends it.
             WM_CLOSE => {
                 with(page, closed);
                 LRESULT(0)
