@@ -21,6 +21,8 @@ change the address one day takes one line, and a new version.
 the copied text is right. I did not press Write an email, as it would have opened your own email program. When you have a
 moment, please press it once: if anything is odd, I will mend it in a 1.2.1.
 
+**Later the same day:** you tried Write an email, and it works well.
+
 No credits were spent: still 54 of the 200.
 
 ### Question

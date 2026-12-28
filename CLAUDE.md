@@ -219,7 +219,7 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   notes on songs, an NVDA user's test.
 - Then (log entry 35): test 21 passed, headset buttons included; `round-4` is merged and pushed.
 - Then (log entry 36): Report a problem by email, copy or GitHub (`message::report_how`, IDD_REPORT; `REPORT_EMAIL` in `ui.rs`,
-  the user's bulk address, agreed as public in entry 35, Q1), untested by the user. **1.2.0 is published.** Each release has a
+  the user's bulk address, agreed as public in entry 35, Q1), email tested by the user. **1.2.0 is published.** Each release has a
   Mastodon post, `docs\mastodon-X.Y.Z.txt`, which the user posts. Up to 5000 characters, no emojis
   (confusing with a screen reader), humble and engaging, with some background for newcomers. Next: entry 36, Q1.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
