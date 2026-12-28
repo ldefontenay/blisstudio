@@ -25,7 +25,8 @@ from [this repository's releases page][releases].
 [zip]: https://github.com/ldefontenay/blisstudio/releases/latest/download/blisstudio.zip
 [releases]: https://github.com/ldefontenay/blisstudio/releases
 
-Found a problem, or have an idea? Choose Help, Report a problem, or [open an issue][issues].
+Found a problem, or have an idea? Choose Help, Report a problem, to write an email, or
+[open an issue][issues].
 
 [issues]: https://github.com/ldefontenay/blisstudio/issues
 

@@ -9,7 +9,7 @@ This version lets a song go on playing while you do other things. If you have an
 - **More keys in the list:** Ctrl+E extends, Ctrl+B is about the music, Ctrl+K asks Suno, Ctrl+O opens the song's page, and Ctrl+C copies its link.
 - **Your keyboard's play, pause, next, previous and stop keys**, and a headset's buttons, work while BlisStudio has a song, whatever program you are in.
 - **A new tutorial**, Suno's music in the background: number 11 in the guide, F1.
-- **Report a problem**, in the Help menu, opens a page on GitHub to tell us what went wrong, or what you would like. It fills in the versions of BlisStudio and Windows, and nothing else.
+- **Report a problem**, in the Help menu, to say what went wrong, or what you would like: by email, or on GitHub. It fills in the versions of BlisStudio and Windows, and nothing else.
 - **For those who need it, Sign in using your own web browser (limited)**, in the File menu. The usual Sign in to Suno is still the best choice for nearly everyone: with your own browser, streaming, Discover, comments, notifications and the trash do not work.
 - **Discover, comments and the trash work while a song streams.** They no longer wait for it to end.
 

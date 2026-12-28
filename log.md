@@ -2,6 +2,35 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 36 — Reports by email, and 1.2.0 released (2026-12-28)
+
+**1.2.0 is released,** as you agreed, with reports by email added. The online guide is updated with it. The Mastodon post is in
+`docs\mastodon-1.2.0.txt`, for you to post.
+
+**Help, Report a problem** now offers three ways, with a short explanation of each first:
+
+- **Write an email,** where Enter goes: a new email in the person's email program, to your bulk address, with the subject,
+  the headings and the versions filled in. If Windows has no email program, the text is copied instead, and BlisStudio says so.
+- **Copy for an email,** for those who read their email on a website.
+- **Use GitHub,** as before.
+
+The address is in the program, the guide has the three ways, and nothing is sent until the person sends it. To
+change the address one day takes one line, and a new version.
+
+**You have not tried this part, as it was built after test 21.** I checked the window with the accessibility probe, and that
+the copied text is right. I did not press Write an email, as it would have opened your own email program. When you have a
+moment, please press it once: if anything is odd, I will mend it in a 1.2.1.
+
+No credits were spent: still 54 of the 200.
+
+### Question
+
+**Q1.** What next? I suggest waiting a week or two for what users say, then choosing from their reports and the ideas kept for
+later: saved styles, "play next", notes on songs, and a test by someone who uses NVDA.
+
+ANSWER:
+
+
 ## Entry 35 — Test 21 passed, and reports without GitHub (2026-12-26)
 
 Test 21 is all good, headset buttons included. `round-4` is merged into `main` and pushed, as you agreed. 1.2.0 is still not
@@ -34,12 +63,12 @@ This is small to build once there is an address. Nothing is started.
 **Q1.** Shall I build it that way? If so, which address? Once it is written here it will be public with the next push, so write it
 only when you are happy with that.
 
-ANSWER:
+ANSWER: Yes, do it that way. I've already provided my bulk gmail address, laurentd@gmail.com, for other projects and haven't had any problems, so please use that for now.
 
 **Q2.** Is there anything else you want in 1.2.0, or have you found anything while living with it? The ideas left for later are
 saved styles, "play next", and notes on songs.
 
-ANSWER:
+ANSWER: No, happy for the current feature set to be released as is now post tests.
 
 
 ## Entry 34 — Media keys, Report a problem, a listening tutorial, and less memory (2026-12-26)

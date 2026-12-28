@@ -98,3 +98,4 @@ ANYTHING ODD: No.
 ANYTHING ELSE
 
 ANSWER: No.
+When releasing, please write a post for Mastodon as before.

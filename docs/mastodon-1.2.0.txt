@@ -1,0 +1,13 @@
+BlisStudio 1.2 is out: Suno on Windows, from the keyboard, built for screen readers first. This one is for listening.
+
+New:
+🎧 Leave a song playing while you browse, write lyrics or work elsewhere
+⏯️ Keyboard and headset play keys work from any program
+🔉 Music drops under your screen reader, at the level you choose
+📋 Context menus that teach you the keys
+🐞 Report a problem by email
+
+Free and open source:
+https://github.com/ldefontenay/blisstudio/releases/latest
+
+#Accessibility #Blind #ScreenReader #Suno

@@ -2754,23 +2754,51 @@ fn file_url(path: &Path) -> String {
     url
 }
 
-/// The page for a new report on GitHub, with the versions filled in, and
-/// headings to write under. Nothing else goes in: reports are public.
-fn report_address(windows: &str) -> String {
-    let body = format!(
+/// Where reports go by email: given by the user for this (log entry 35, Q1).
+const REPORT_EMAIL: &str = "laurentd@gmail.com";
+
+/// What a report starts with: headings to write under, and the versions.
+/// Nothing else goes in, as reports on GitHub are public.
+fn report_body(windows: &str) -> String {
+    format!(
         "What I was doing, step by step:\n\n\n\
          What happened:\n\n\n\
          What I expected:\n\n\n\
          My screen reader, if I use one:\n\n\n\
          BlisStudio {}, Windows {windows}\n",
         env!("CARGO_PKG_VERSION")
-    );
+    )
+}
+
+/// The page for a new report on GitHub.
+fn report_page(windows: &str) -> String {
     url::Url::parse_with_params(
         "https://github.com/ldefontenay/blisstudio/issues/new",
-        [("body", body)],
+        [("body", report_body(windows))],
     )
     .map(String::from)
     .unwrap_or_default()
+}
+
+const REPORT_SUBJECT: &str = "BlisStudio: a problem or an idea";
+
+/// A new email, for the email program. Spaces go as %20: a plus sign, as in
+/// a web address, would be shown as one.
+fn report_mailto(windows: &str) -> String {
+    format!(
+        "mailto:{REPORT_EMAIL}?subject={}&body={}",
+        percent(REPORT_SUBJECT),
+        percent(&report_body(windows).replace('\n', "\r\n"))
+    )
+}
+
+/// The same, to paste into an email on a website: the address first.
+fn report_copy(windows: &str) -> String {
+    format!(
+        "To: {REPORT_EMAIL}\nSubject: {REPORT_SUBJECT}\n\n{}",
+        report_body(windows)
+    )
+    .replace('\n', "\r\n")
 }
 
 /// Windows' build number, such as "build 26200": 10 and 11 both call
@@ -2799,23 +2827,36 @@ fn windows_build() -> String {
 
 /// Help, Report a problem.
 fn report(hwnd: HWND, app: &App) {
+    use message::ReportBy;
     let windows = windows_build();
-    if !message::ask(
-        hwnd,
-        &format!(
-            "This opens a page on GitHub, in your web browser, to write to the people who make BlisStudio about a problem or an idea. You need a GitHub account, which is free.\r\n\r\nAnyone can read what you write there, so leave out anything private.\r\n\r\nBlisStudio fills in only its own version, {}, and your version of Windows, {windows}. Nothing is sent until you press the button on that page.",
-            env!("CARGO_PKG_VERSION")
-        ),
-        "&Open the page",
-        "&Cancel",
-        true,
-    ) {
-        return say(hwnd, "No report made.");
-    }
-    if browse(&report_address(&windows)) {
-        say(hwnd, "The report page is open in your web browser.");
-    } else {
-        refused(hwnd, app, "Windows could not open your web browser.");
+    let text = format!(
+        "Tell the person who makes BlisStudio about a problem, or an idea. There are three ways:\n\nWrite an email opens a new email in your email program, with the address and some headings to write under. Your email address is seen only by the person who makes BlisStudio, who can write back to you.\n\nCopy for an email is for when you read your email on a website. It copies the address, {REPORT_EMAIL}, and the headings, for you to paste into a new email there.\n\nUse GitHub opens a page in your web browser. It needs a GitHub account, which is free, and anyone can read what you write.\n\nBlisStudio fills in only its own version, {}, and your version of Windows, {windows}. Nothing is sent until you send it.",
+        env!("CARGO_PKG_VERSION")
+    );
+    let copied = |said: &str| {
+        if copy(hwnd, &report_copy(&windows)) {
+            say(hwnd, said);
+        } else {
+            refused(hwnd, app, "Windows would not copy it. Try again.");
+        }
+    };
+    match message::report_how(hwnd, &text) {
+        None => say(hwnd, "No report made."),
+        Some(ReportBy::Email) if browse(&report_mailto(&windows)) => {
+            say(hwnd, "A new email is opening in your email program.");
+        }
+        Some(ReportBy::Email) => copied(&format!(
+            "Windows has no email program set up, so the address, {REPORT_EMAIL}, and the headings are copied instead. Paste them into a new email."
+        )),
+        Some(ReportBy::Copy) => copied(&format!(
+            "Copied. Paste it into a new email to {REPORT_EMAIL}."
+        )),
+        Some(ReportBy::GitHub) if browse(&report_page(&windows)) => {
+            say(hwnd, "The report page is open in your web browser.");
+        }
+        Some(ReportBy::GitHub) => {
+            refused(hwnd, app, "Windows could not open your web browser.");
+        }
     }
 }
 
@@ -2924,7 +2965,7 @@ mod tests {
 
     #[test]
     fn a_report_holds_the_versions_and_nothing_else() {
-        let address = report_address("build 26200");
+        let address = report_page("build 26200");
         let url = url::Url::parse(&address).unwrap();
         assert_eq!(url.host_str(), Some("github.com"));
         assert_eq!(url.path(), "/ldefontenay/blisstudio/issues/new");
@@ -2935,6 +2976,14 @@ mod tests {
         let version = env!("CARGO_PKG_VERSION");
         assert_eq!(last, format!("BlisStudio {version}, Windows build 26200"));
         assert!(windows_build().starts_with("build "));
+        // The email holds the same, spaces and lines as email programs want.
+        let mail = report_mailto("build 26200");
+        assert!(mail.starts_with("mailto:laurentd@gmail.com?subject=BlisStudio%3A%20a%20problem"));
+        assert!(!mail.contains('+') && !mail.contains(' '));
+        assert_eq!(mail.matches('&').count(), 1);
+        let url = url::Url::parse(&mail).unwrap();
+        let body = url.query_pairs().find(|p| p.0 == "body").unwrap().1;
+        assert_eq!(body, report_body("build 26200").replace('\n', "\r\n"));
     }
 
     #[test]
