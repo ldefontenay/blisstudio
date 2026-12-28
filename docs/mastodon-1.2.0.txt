@@ -1,13 +1,33 @@
-BlisStudio 1.2 is out: Suno on Windows, from the keyboard, built for screen readers first. This one is for listening.
+BlisStudio 1.2 is out, and this one is for listening.
 
-New:
-🎧 Leave a song playing while you browse, write lyrics or work elsewhere
-⏯️ Keyboard and headset play keys work from any program
-🔉 Music drops under your screen reader, at the level you choose
-📋 Context menus that teach you the keys
-🐞 Report a problem by email
+If you haven't met it yet: BlisStudio is a small, free Windows app for making and enjoying music with Suno, the service that turns a description, or your own lyrics, into a finished song. I'm blind and use a screen reader every day, and I wanted making music to feel as direct as writing an email. So BlisStudio uses ordinary Windows menus, lists and buttons, and everything can be done from the keyboard.
 
-Free and open source:
+You can describe a song or write its lyrics, then hear two takes a minute or two later. You can cover a song, extend it, change a line, split it into stems, or start from a tune you hummed. You can also explore what other people are making, follow them, and leave a comment.
+
+What's new in 1.2:
+
+Music that stays with you. Press F6 and the song plays on while you browse, write lyrics, or get on with something else entirely. With continuous playback on, one song follows another, and BlisStudio doesn't talk over them. Press F8 when you want to know what's playing.
+
+Room for your screen reader. When you leave the player, the music drops to a level you choose, so speech stays easy to hear. Go back to the player, and the full volume returns.
+
+Play keys that work anywhere. The phone rings while you're in another program? Press play/pause on your keyboard or headset. You can skip to the next song the same way.
+
+Menus that teach you the keys. Press Shift+F10 almost anywhere to hear what you can do there, with the shortcut beside each command that has one. Learn the ones you like, at your own pace.
+
+A new tutorial. The guide now has eleven, and the latest takes you from finding some quiet piano to having it play while you answer your email. No credits needed.
+
+An easier way to reach me. Help, Report a problem now lets you simply write an email. No GitHub account needed.
+
+Much of this release grew out of living with the app day to day, and one feature came straight from a user's request. There's plenty still to improve, and hearing what works for you, and what doesn't, really helps.
+
+Good to know: you'll need Windows 10 or 11 and a Suno account. A free one is enough to start, though some features need a paid Suno plan. I test with JAWS, so if you use NVDA or Narrator, I'd especially love to hear how you get on. BlisStudio is an independent project, not made or endorsed by Suno.
+
+It's free and open source, with nothing to install. Download it and run it:
 https://github.com/ldefontenay/blisstudio/releases/latest
 
-#Accessibility #Blind #ScreenReader #Suno
+Read the guide first, if you like:
+https://ldefontenay.github.io/blisstudio/userguide/
+
+If you make something with it, I'd love to hear it.
+
+#Accessibility #Blind #ScreenReader #Suno #Music #Windows
