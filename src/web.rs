@@ -1641,6 +1641,21 @@ fn rest(page: Page) {
     }
 }
 
+/// Closes both pages, for the live checks, whose thread is about to end.
+#[cfg(test)]
+pub fn close_pages() {
+    for page in [Page::Songs, Page::Tasks] {
+        let gone = page.slot().with(|b| b.borrow_mut().take());
+        if let Some(b) = gone {
+            unsafe {
+                let _ = b.controller.Close();
+                let _ = DestroyWindow(b.host);
+            }
+        }
+    }
+    ENVIRONMENT.with(|e| *e.borrow_mut() = None);
+}
+
 fn fit(host: HWND, controller: &ICoreWebView2Controller) {
     let mut r = RECT::default();
     unsafe {

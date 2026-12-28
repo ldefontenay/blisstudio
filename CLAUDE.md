@@ -222,6 +222,8 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   the user's bulk address, agreed as public in entry 35, Q1), email tested by the user. **1.2.0 is published.** Each release has a
   Mastodon post, `docs\mastodon-X.Y.Z.txt`, which the user posts. Up to 5000 characters, no emojis
   (confusing with a screen reader), humble and engaging, with some background for newcomers. Next: entry 36, Q1.
+- Then (log entry 37, branch `maintenance`): the maintenance workflow (see Maintenance, below). Its first run: `idempotency_key` is now listed as
+  required by the tools that make songs, not yet enforced, and BlisStudio does not send it. Next: entry 37's questions, then 1.2.1.
 - `BLISSTUDIO_PROBE=play` and `BLISSTUDIO_SILENT=1` let the a11y probe check the Play window.
   `BLISSTUDIO_PROBE=website:<song id>` plays a song through suno.com after 8 seconds, with no
   sign-in needed for a public song; `BLISSTUDIO_WEB_LOG=1` logs what the page says to `web.log`;
@@ -242,6 +244,14 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
   `audio-download` links (proven); any other plays through suno.com's player, when the user turns
   that on (log entries 1 and 4). suno.com streams in pieces through its own service worker, so
   there is no plain address to give BlisStudio's own player.
+
+## Maintenance
+
+- **"Let's maintain BlisStudio", or anything like it, means the `maintain-blisstudio` skill** (`.claude\skills\maintain-blisstudio`): load
+  it, say that the maintenance workflow is starting, and follow it. `python maintenance/check.py` is its check-up (about a minute,
+  reads only, no window); `src\live.rs` holds the live checks; `maintenance\seen.json` and `docs\suno-tools.json` are the baselines.
+- **A new feature that talks to Suno brings its check with it**: `docs\browser-map.md` and `src\live.rs` for the hidden browser,
+  `docs\feature-map.md` for the MCP server. The aim is to need the hidden browser less and less.
 
 ## Editing practice
 

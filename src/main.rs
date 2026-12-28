@@ -16,6 +16,8 @@ mod error;
 mod extras;
 mod history;
 mod listen;
+#[cfg(test)]
+mod live;
 mod lyricskeys;
 mod mcp;
 mod media;
