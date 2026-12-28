@@ -1,18 +1,18 @@
-BlisStudio 1.2 is out, and this one is for listening.
+BlisStudio 1.2 is out, and this one contains enhanced listening features for enjoying what's on Suno.
 
-If you haven't met it yet: BlisStudio is a small, free Windows app for making and enjoying music with Suno, the service that turns a description, or your own lyrics, into a finished song. I'm blind and use a screen reader every day, and I wanted making music to feel as direct as writing an email. So BlisStudio uses ordinary Windows menus, lists and buttons, and everything can be done from the keyboard.
+If you haven't met it yet: BlisStudio is a small, accessible, free Windows app for making and enjoying music with Suno, the service that turns a description, or your own lyrics, into a finished song. It uses ordinary Windows menus, lists and buttons, and everything can be done from the keyboard. The app aims to offer parity with the Suno website and iPhone app, both of which have accessibility hurdles making it hard to make the most of the service.
 
-You can describe a song or write its lyrics, then hear two takes a minute or two later. You can cover a song, extend it, change a line, split it into stems, or start from a tune you hummed. You can also explore what other people are making, follow them, and leave a comment.
+You can describe a song or write its lyrics, then hear two takes a minute or two later. You can cover a song, extend it, change a line, split it into stems, or start from a tune you hummed. Features for managing your library, playlists and workspaces are implemented. You can also explore what other people are making, follow them, and read and leave comments.
 
 What's new in 1.2:
 
-Music that stays with you. Press F6 and the song plays on while you browse, write lyrics, or get on with something else entirely. With continuous playback on, one song follows another, and BlisStudio doesn't talk over them. Press F8 when you want to know what's playing.
+Enjoy music from Suno in the background. Press F6 and the song plays on while you browse, write lyrics, or get on with something else in another app. With continuous playback on, one song follows another, and BlisStudio doesn't talk over them. Back in BlisStudio, press F8 when you want to know what's playing.
 
 Room for your screen reader. When you leave the player, the music drops to a level you choose, so speech stays easy to hear. Go back to the player, and the full volume returns.
 
 Play keys that work anywhere. The phone rings while you're in another program? Press play/pause on your keyboard or headset. You can skip to the next song the same way.
 
-Menus that teach you the keys. Press Shift+F10 almost anywhere to hear what you can do there, with the shortcut beside each command that has one. Learn the ones you like, at your own pace.
+Context menus that teach you the keys. Press the applications key or Shift+F10 almost anywhere to hear what you can do there, with the shortcut beside each command that has one. Learn the ones you like, at your own pace.
 
 A new tutorial. The guide now has eleven, and the latest takes you from finding some quiet piano to having it play while you answer your email. No credits needed.
 
