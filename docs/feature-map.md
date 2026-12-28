@@ -75,4 +75,6 @@ Options:
 | Analysis | audio-analysis (bpm, key, time signature, sections, beats), audio-listen and -wait (free questions, 200 a day) | Song menu: Analyse; "Ask about this song…" |
 | Timed lyrics | audio-lyrics-alignment (words) | Play window: speak the current line, step by line |
 | Visuals | image-create, video-create, visuals-*, characters-*, sequence-*, video-assemble | Phase 7 |
-| Not available | delete or trash, comments, feed, explore, follow, other users' profiles | Gaps. Show "Open on suno.com" where useful |
+| Albums (new, December 2026) | albums-list, albums-list-clips | Not used yet |
+| What stems, MIDI and sounds cost (new, December 2026) | audio-costs | Not used yet |
+| Not available | trash, comments, feed, explore, follow, other users' profiles | Through suno.com's pages: `browser-map.md` |

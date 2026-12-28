@@ -2,6 +2,93 @@
 
 Newest entry at the top. Each question is followed by an `ANSWER:` line.
 
+## Entry 37 — The maintenance workflow, and what its first run found (2026-12-28)
+
+**It is set up.** Say "let's maintain BlisStudio" in this project: Claude confirms that the workflow is starting, then goes through it.
+It is on the branch `maintenance`, not pushed. No credits were spent, and the released program is unchanged.
+
+**BlisStudio 1.2.0 works with Suno today,** in everything the check-up could try. One thing should be mended soon: see "To mend".
+
+### How it works
+
+VidFetch has a written check-up, for YouTube, with live tests. This follows it, with one command that does the routine part:
+
+- **The check-up** takes about 45 seconds. It only reads, shows no window, makes no sound, and leaves your own BlisStudio alone. It uses
+  BlisStudio's own code to read Explore, a creator, a playlist and comments, and to play, jump and pause a song.
+- **Suno's server** is compared, word by word, with the last time: new tools, tools gone, and anything newly required.
+- **`docs\browser-map.md`** lists each thing that still needs the internal browser, and what would replace it. The aim is to empty it.
+- **Suno's developer API**: its site is watched, and the questions to answer once it opens are written down.
+- **New features bring their own checks.** The check-up complains if something new uses the browser and is not in the list.
+
+I also added these: known security faults in the libraries BlisStudio uses, reports on GitHub, GitHub's builds, Suno's
+release notes, the date of Suno's terms, and, every three months, the guide's facts, updating, and screen reader checks.
+
+### What the first run found
+
+**Suno's server** has 64 tools, 3 more than on 29 November. None has gone. **Nothing new replaces the internal browser yet.** New:
+
+| New | What it could mean for BlisStudio |
+|---|---|
+| Models v6.1 and v6.1-wild, for paid plans | Nothing to do: BlisStudio takes the list of models from Suno |
+| Your albums, and their songs | Albums could be added to the Show tree. Making and publishing them is still only on suno.com |
+| What stems, MIDI and sounds cost | BlisStudio could say the price before the first time, not only after |
+| A warning when Suno replaces an artist's name in your description | BlisStudio could tell you. It says nothing now |
+| Ask Suno can now give a song's notes and chords | It may work already, by asking. Untried |
+| A holiday collection to cover | A small extra |
+
+**Suno's developer API is not open to the public.** Its site, platform.suno.com, now shows a sign-in page, "Make music with the Suno API", with no
+documents or prices that I can see without signing in. In late October Suno told Music Business Worldwide that it was still a
+test for chosen partners; I read that in another company's summary. The page speaks of making songs, covers and mashups, and not of
+libraries or playlists, so even when it opens it may not do all that the present server does.
+
+**Spin,** Suno's new way of reshaping songs, is only in its phone apps. The server does not offer it.
+
+### To mend
+
+1. **Soon: a key Suno now requires when making songs.** Its server lists it as required for the eight tools that make songs, stems, sounds and speech.
+   BlisStudio does not send it. I checked three of the eight with requests that could make nothing: Suno does not insist yet. On the day it does,
+   making songs would stop for everyone. It also has a benefit: after a lost connection, BlisStudio could safely ask again without paying twice.
+2. **The stems question is probably out of date.** BlisStudio offers "Stems alone" at one download credit each. Suno now says that one credit
+   opens the song and all its stems. I did not try it, as it would spend a credit.
+3. **A library with known faults** (serde_json, which reads Suno's answers). From the descriptions the risk to BlisStudio looks small, and the mend is a simple update.
+
+### Two things to know
+
+- **Suno's terms** (3 September 2026) forbid "data mining, robots, scraping, or similar data gathering". Reading suno.com's pages in the internal browser may
+  come under that; I cannot say how Suno sees it. It is one more reason to move to the official server whenever we can.
+- **Not checked:** search, the trash, notifications and For you, as the check-up's own browser is not signed in to Suno; changing playlists; and the
+  program's windows, as nothing in them has changed.
+
+### Questions
+
+**Q1.** Shall I make version 1.2.1 with the three things to mend? It would come with a short test for you, and the first song made with it would cost
+about 10 credits.
+
+ANSWER: Yes
+
+**Q2.** Would you sign in the check-up's own BlisStudio, once? The steps are in `test-maintenance-1.txt`.
+
+ANSWER: Yes
+
+**Q3.** Once it is signed in, may each check-up also make an empty playlist called "BlisStudio check", rename it, make it public for a few seconds, then
+private, and delete it? That is the only way to know that those still work. Nothing else of yours is touched, but that part is untried.
+
+ANSWER: Yes
+
+**Q4.** Would you sign in to platform.suno.com with your Suno account, and tell me what it offers you? Only you can see past its sign-in page. Please do not buy
+anything or make a key yet.
+
+ANSWER: Yes. I can also authorise you to do a self-drive to explore.
+
+**Q5.** Which of the new things would you like, if any: albums, prices said beforehand, the artist's name warning?
+
+ANSWER: I believe all could be useful, with the object of offering parity with the website.
+
+**Q6.** May I merge `maintenance` into `main` and push it? It releases nothing.
+
+ANSWER: Yes
+
+
 ## Entry 36 — Reports by email, and 1.2.0 released (2026-12-28)
 
 **1.2.0 is released,** as you agreed, with reports by email added. The online guide is updated with it. The Mastodon post is in

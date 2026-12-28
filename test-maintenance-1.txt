@@ -1,0 +1,22 @@
+BlisStudio: signing in the maintenance check-up, once
+=====================================================
+
+Why: the check-up has a BlisStudio of its own, apart from yours, so that it never
+touches your settings. Until it is signed in, it cannot check search, the trash,
+notifications and For you. It costs no credits.
+
+Please close your own BlisStudio first.
+
+1. Ask Claude: "Open the check-up's BlisStudio so I can sign in."
+   A BlisStudio opens that has never been used: it may welcome you.
+ANSWER: Done
+
+2. In the File menu, choose Sign in to Suno, and sign in as usual.
+   Did it say you are signed in?
+ANSWER: Yes
+
+3. Close it with Alt+F4, and tell Claude it is done.
+   Claude then runs the check-up again. Your own BlisStudio can be opened again.
+ANSWER: Ok
+
+ANYTHING ODD: No
