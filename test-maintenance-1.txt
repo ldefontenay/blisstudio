@@ -9,14 +9,14 @@ Please close your own BlisStudio first.
 
 1. Ask Claude: "Open the check-up's BlisStudio so I can sign in."
    A BlisStudio opens that has never been used: it may welcome you.
-ANSWER:
+ANSWER: Done
 
 2. In the File menu, choose Sign in to Suno, and sign in as usual.
    Did it say you are signed in?
-ANSWER:
+ANSWER: Yes
 
 3. Close it with Alt+F4, and tell Claude it is done.
    Claude then runs the check-up again. Your own BlisStudio can be opened again.
-ANSWER:
+ANSWER: Ok
 
-ANYTHING ODD:
+ANYTHING ODD: No

@@ -1,7 +1,10 @@
-r"""BlisStudio's check-up in one command, about a minute. Reads only: it spends
-no credits, changes nothing on Suno and shows no window.
+r"""BlisStudio's check-up in one command, in a minute or two. It spends no
+credits and shows no window. It reads only, but for one playlist it makes,
+"BlisStudio check", renames, publishes for some seconds and deletes (agreed with
+the user, log entry 37, Q3).
 
     python maintenance/check.py             everything
+    python maintenance/check.py --read      without that playlist
     python maintenance/check.py --accept    then make what was seen the baseline
     python maintenance/check.py sign-in     open the check-up's own BlisStudio,
                                             for the user to sign in, once
@@ -77,7 +80,7 @@ def unit(exe):
          (re.findall(r"test result: .*?;.*?;", text) or ["see results/unit.txt"])[-1])
 
 
-def live(exe, test, folder):
+def live(exe, test, folder, again=True):
     """One live check, in a process and a browser folder of its own: two
     sharing a folder make songs fail that play well alone."""
     (DATA / folder).mkdir(parents=True, exist_ok=True)
@@ -87,6 +90,11 @@ def live(exe, test, folder):
     code, text = run([exe, f"live::{test}", "--exact", "--ignored", "--nocapture"], env=env)
     keep(test, text)
     tried = "1 passed" in text or "1 failed" in text
+    if code != 0 and again and test != "live_change":
+        # A page slow to come is not a break: once more, and said.
+        why = re.search(r"panicked at .*\n(.*)", text)
+        note(f"{test}, first try", "LOOK", f"failed, and tried again: {why.group(1) if why else 'no reason given'}")
+        return live(exe, test, folder, again=False)
     for line in text.splitlines():
         if line.startswith("CHECKED "):
             note(line[8:].split(":")[0], "ok", line.partition(": ")[2])
@@ -95,6 +103,37 @@ def live(exe, test, folder):
     if code != 0 or not tried:
         why = re.search(r"panicked at .*\n(.*)", text)
         note(test, "FAILED", why.group(1) if why else f"see results/{test}.txt")
+
+
+def playlists():
+    """The user's playlists by ID, asked for now."""
+    probe("playlists-list", {}, "check-playlists.json")
+    v = json.loads((PHASE0 / "check-playlists.json").read_text(encoding="utf-8"))
+    return {p["id"]: p["name"] for p in json.loads(v["result"]["content"][0]["text"])["playlists"]}
+
+
+def probe(tool, args, file):
+    (PHASE0 / file).unlink(missing_ok=True)  # never an earlier answer
+    code, text = run(["cargo", "run", "-q", "--", "raw", tool, json.dumps(args), file],
+                     cwd=ROOT / "spike" / "suno-probe")
+    if code != 0:
+        raise RuntimeError(f"{tool}: {text.strip().splitlines()[-1]}")
+
+
+def changes(exe):
+    """Changes made on suno.com's pages, on a playlist made for it, which must
+    be the only thing that differs, and gone at the end."""
+    before = playlists()
+    probe("playlists-create", {"name": "BlisStudio check"}, "check-made.json")
+    new = [i for i, name in playlists().items() if i not in before and name == "BlisStudio check"]
+    if len(new) != 1:
+        note("changing a playlist", "FAILED", f"{len(new)} new playlists called BlisStudio check, not 1: nothing was changed")
+        return
+    os.environ["BLISSTUDIO_CHECK_PLAYLIST"] = new[0]
+    live(exe, "live_change", "signed-in")
+    after = playlists()
+    note("playlists afterwards", "ok" if after == before else "FAILED",
+         "as they were" if after == before else "NOT as they were: look for one called BlisStudio check, and tell the user")
 
 
 def lists_agree():
@@ -237,11 +276,16 @@ def main():
                      go("explore", live, exe.result(), "live_explore_play_and_comments", "signed-out-1"),
                      go("pages", live, exe.result(), "live_creator_and_playlist", "signed-out-2"),
                      go("signed in", live, exe.result(), "live_signed_in_pages", "signed-in")]
-            if os.environ.get("BLISSTUDIO_CHECK_PLAYLIST"):
-                jobs[-1].result()  # it uses the same folder
-                jobs.append(go("changes", live, exe.result(), "live_change", "signed-in"))
             if probed.result():
                 jobs.append(go("replies", live, exe.result(), "live_replies_are_understood", "signed-out-1"))
+                jobs[-2].result()  # the same browser folder, one at a time
+                signed_in = any(n == "sign-in" and s == "ok" for n, s, _ in results)
+                if "--read" in sys.argv:
+                    note("changing a playlist", "NOT CHECKED", "--read was given")
+                elif signed_in:
+                    jobs.append(go("changing a playlist", changes, exe.result()))
+                else:
+                    note("changing a playlist", "NOT CHECKED", "the check-up's browser is not signed in")
         for j in jobs:
             j.result()
 

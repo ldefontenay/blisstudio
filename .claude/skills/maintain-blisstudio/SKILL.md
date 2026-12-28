@@ -6,7 +6,7 @@ description: BlisStudio's maintenance workflow - live tests of the app against S
 # Maintaining BlisStudio
 
 **First, say so.** The reply begins: "Starting the BlisStudio maintenance workflow", then in a sentence or two:
-what will be checked, that the check-up spends no credits and changes nothing on Suno, and when the last one was
+what will be checked, that the check-up spends no credits and touches nothing of theirs on Suno, and when the last one was
 (`checked` in `maintenance\seen.json`). Then start, without waiting for an answer.
 
 BlisStudio reaches Suno in two ways, and Suno can change either without notice:
@@ -20,7 +20,8 @@ When: once a month, before each release, and whenever something stops working. T
 ## Rules
 
 - `CLAUDE.md` applies: findings and questions in `log.md`, manual steps in a test file, ask before pushing or releasing.
-- The check-up only reads. **Ask first, saying how many credits, before anything that spends**, and before anything that
+- The check-up only reads, but for an empty playlist of its own, "BlisStudio check", which it makes, renames, publishes for some
+  seconds and deletes. The user agreed to that for each check-up (log entry 37, Q3). **Ask first, saying how many credits, before anything that spends**, and before anything that
   changes the account. Never test on other people's songs, profiles or comments beyond reading.
 - Never touch the user's own BlisStudio, its settings or sign-in, and never close it. The checks use folders of
   their own in `test-data\maintenance`. Running the program itself needs the user's copy closed: ask.
@@ -34,7 +35,7 @@ When: once a month, before each release, and whenever something stops working. T
 python maintenance/check.py
 ```
 
-About a minute. It prints FAILED, LOOK (something changed, to be judged), NOT CHECKED and ok; whole outputs go to
+A minute or two. It prints FAILED, LOOK (something changed, to be judged), NOT CHECKED and ok; whole outputs go to
 `test-data\maintenance\results`. Report "NOT CHECKED" as such, never as a pass.
 
 | Trouble | Do |
@@ -49,10 +50,8 @@ About a minute. It prints FAILED, LOOK (something changed, to be judged), NOT CH
 | Security of crates | Read the notice at osv.dev: does BlisStudio use the part concerned? `cargo update -p <crate>` |
 | Browser map | A `Task` was added without a line in `docs\browser-map.md` |
 
-**With the user's agreement only: the checks that change something.** They use an empty playlist made for it, so
-nothing of the user's is touched. Make one with the probe (`cargo run -- raw playlists-create '{"name":"BlisStudio check"}'
-made.json` in `spike\suno-probe`; look at the tool's arguments first), then set `BLISSTUDIO_CHECK_PLAYLIST` to its ID and
-run `check.py`. It is renamed, public for some seconds, private, and deleted. If a step fails, tell the user what is left behind.
+If "playlists afterwards" fails, a playlist called "BlisStudio check" may be left, perhaps public: tell the user at once.
+A check marked "first try" failed, then passed: a slow page. If the same one does so two check-ups running, look into it.
 
 **Before a release, also** try the window itself: `accessible-windows-apps`' probe on the windows that changed, and the
 window tests (`cargo test drafts_ -- --ignored --test-threads=1`, with `BLISSTUDIO_DATA` set). Both take the

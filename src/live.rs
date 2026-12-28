@@ -259,7 +259,10 @@ fn live_signed_in_pages() {
 #[test]
 #[ignore = "live: changes the account"]
 fn live_change() {
-    let Ok(id) = std::env::var("BLISSTUDIO_CHECK_PLAYLIST") else {
+    let Some(id) = std::env::var("BLISSTUDIO_CHECK_PLAYLIST")
+        .ok()
+        .filter(|id| !id.is_empty())
+    else {
         println!("NOT CHECKED renaming, publishing and deleting: no playlist was given");
         return;
     };

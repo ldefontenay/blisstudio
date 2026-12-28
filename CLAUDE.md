@@ -248,8 +248,8 @@ newest entry at the top. `docs\feature-map.md` maps each Suno tool to its place 
 ## Maintenance
 
 - **"Let's maintain BlisStudio", or anything like it, means the `maintain-blisstudio` skill** (`.claude\skills\maintain-blisstudio`): load
-  it, say that the maintenance workflow is starting, and follow it. `python maintenance/check.py` is its check-up (about a minute,
-  reads only, no window); `src\live.rs` holds the live checks; `maintenance\seen.json` and `docs\suno-tools.json` are the baselines.
+  it, say that the maintenance workflow is starting, and follow it. `python maintenance/check.py` is its check-up (a minute or two,
+  no credits, no window; it makes and deletes one playlist of its own); `src\live.rs` holds the live checks; `maintenance\seen.json` and `docs\suno-tools.json` are the baselines.
 - **A new feature that talks to Suno brings its check with it**: `docs\browser-map.md` and `src\live.rs` for the hidden browser,
   `docs\feature-map.md` for the MCP server. The aim is to need the hidden browser less and less.
 

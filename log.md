@@ -64,29 +64,29 @@ libraries or playlists, so even when it opens it may not do all that the present
 **Q1.** Shall I make version 1.2.1 with the three things to mend? It would come with a short test for you, and the first song made with it would cost
 about 10 credits.
 
-ANSWER:
+ANSWER: Yes
 
 **Q2.** Would you sign in the check-up's own BlisStudio, once? The steps are in `test-maintenance-1.txt`.
 
-ANSWER:
+ANSWER: Yes
 
 **Q3.** Once it is signed in, may each check-up also make an empty playlist called "BlisStudio check", rename it, make it public for a few seconds, then
 private, and delete it? That is the only way to know that those still work. Nothing else of yours is touched, but that part is untried.
 
-ANSWER:
+ANSWER: Yes
 
 **Q4.** Would you sign in to platform.suno.com with your Suno account, and tell me what it offers you? Only you can see past its sign-in page. Please do not buy
 anything or make a key yet.
 
-ANSWER:
+ANSWER: Yes. I can also authorise you to do a self-drive to explore.
 
 **Q5.** Which of the new things would you like, if any: albums, prices said beforehand, the artist's name warning?
 
-ANSWER:
+ANSWER: I believe all could be useful, with the object of offering parity with the website.
 
 **Q6.** May I merge `maintenance` into `main` and push it? It releases nothing.
 
-ANSWER:
+ANSWER: Yes
 
 
 ## Entry 36 — Reports by email, and 1.2.0 released (2026-12-28)
