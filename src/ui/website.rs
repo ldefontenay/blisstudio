@@ -72,16 +72,26 @@ pub(super) fn acted(hwnd: HWND, app: &mut App, ok: bool) {
     }
     if let Task::OpenStudio { title, .. } = task {
         if ok {
-            let summary = found.as_str().unwrap_or("Studio did not return the stem list.");
-            crate::message::report(hwnd, "Studio - Advanced Split", &format!("{title}\r\n{summary}"));
+            let summary = found
+                .as_str()
+                .unwrap_or("Studio did not return the stem list.");
+            crate::message::report(
+                hwnd,
+                "Studio - Advanced Split",
+                &format!("{title}\r\n{summary}"),
+            );
         } else {
             let reason = match why.as_str() {
                 "signed-out" => "Sign in to Suno in the File menu first.",
-                "busy-project" => "Studio has an active project. Open an empty project before importing a song.",
+                "busy-project" => {
+                    "Studio has an active project. Open an empty project before importing a song."
+                }
                 "library" => "Studio did not open the song library.",
                 "song" => "Studio could not identify this exact song in the search results.",
                 "mix" => "Studio did not offer Single-track for this song.",
-                "clip" => "Studio did not show the imported clip. Check the project before retrying.",
+                "clip" => {
+                    "Studio did not show the imported clip. Check the project before retrying."
+                }
                 _ => "Studio could not read Advanced Split. No split was requested.",
             };
             refused(hwnd, app, reason);
@@ -94,11 +104,18 @@ pub(super) fn acted(hwnd: HWND, app: &mut App, ok: bool) {
                 "signed-out" => "Sign in to Suno in the File menu first.",
                 "project" => "Studio did not show the project menu or the project browser.",
                 "picker" => "Studio did not open My Projects.",
-                "ambiguous" => "Several projects have this title. Choose Studio, My projects to pick the right one.",
-                "missing" => "No saved Studio project with this song title was found in My Projects.",
+                "ambiguous" => {
+                    "Several projects have this title. Choose Studio, My projects to pick the right one."
+                }
+                "missing" => {
+                    "No saved Studio project with this song title was found in My Projects."
+                }
                 "empty" => "Studio opened a matching project but did not show its tracks.",
                 "changed" => "The project or its tracks changed. Start again.",
                 "export" => "Studio did not offer Multitrack.",
+                "download" => {
+                    "Could not save the Studio ZIP. Check the download folder before retrying."
+                }
                 "too-long" => "Studio timed out. Check the download folder before trying again.",
                 _ => "Studio could not complete the export.",
             };
@@ -121,7 +138,9 @@ pub(super) fn acted(hwnd: HWND, app: &mut App, ok: bool) {
     }
     if !ok {
         let first = match &task {
-            Task::OpenStudio { .. } | Task::Studio { .. } | Task::StudioProjects(_) => unreachable!(),
+            Task::OpenStudio { .. } | Task::Studio { .. } | Task::StudioProjects(_) => {
+                unreachable!()
+            }
             Task::RenamePlaylist { .. } | Task::RenameWorkspace { .. } => {
                 format!("Could not rename the {what} {}.", g.name)
             }
@@ -188,7 +207,7 @@ pub(super) fn acted(hwnd: HWND, app: &mut App, ok: bool) {
     let mut gone = false;
     let mut groups = true;
     let said = match &task {
-            Task::OpenStudio { .. } | Task::Studio { .. } | Task::StudioProjects(_) => unreachable!(),
+        Task::OpenStudio { .. } | Task::Studio { .. } | Task::StudioProjects(_) => unreachable!(),
         Task::RenamePlaylist { id, name } | Task::RenameWorkspace { id, name, .. } => {
             let groups = if what == "playlist" {
                 &mut app.playlists
@@ -395,12 +414,22 @@ fn studio_tracks(hwnd: HWND, app: &mut App, title: String, found: serde_json::Va
         Ok(tracks) if !tracks.is_empty() => {
             let question = format!(
                 "Studio project. {title}. {} tracks. {}. Export as a multitrack ZIP?",
-                tracks.len(), tracks.join(", ")
+                tracks.len(),
+                tracks.join(", ")
             );
             if crate::message::ask(hwnd, &question, "&Export", "&Cancel", false) {
-                let path = app.cfg.download_folder.join(format!("Studio-{:016x}.zip", rand::random::<u64>()));
-                act(hwnd, app, Task::Studio { title, export: Some((tracks, path)) },
-                    "Exporting Studio tracks. Please wait.", g);
+                let name = crate::worker::file_name_with(&format!("Studio - {title}"), "zip");
+                let path = crate::worker::free_name(&app.cfg.download_folder, &name);
+                act(
+                    hwnd,
+                    app,
+                    Task::Studio {
+                        title,
+                        export: Some((tracks, path)),
+                    },
+                    "Exporting Studio tracks. Please wait.",
+                    g,
+                );
             }
         }
         _ => refused(hwnd, app, "Studio did not return any visible tracks."),

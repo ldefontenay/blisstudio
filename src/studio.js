@@ -215,20 +215,20 @@ async ({title, tracks, id, op, selection}) => {
         }
         if (!tracks) {
             const ready = () => !picker() && button(project) && names().length > 0;
-            if (op === "open" || !ready()) {
-                let row;
-                if (op === "open") {
-                    row = resolve();
-                    delete window.__blisPickStudio;
-                } else {
-                    const choices = (await openPicker()).filter(r => r.title === title);
-                    if (!choices.length) throw Error("missing");
-                    if (choices.length !== 1) throw Error("ambiguous");
-                    row = choices[0];
-                }
-                row.node.click();
-                await wait(ready, "empty");
+            let row;
+            if (op === "open") {
+                row = resolve();
+                delete window.__blisPickStudio;
+            } else {
+                // A restored project can have the same title as another one.
+                // Check the picker even if the current title already matches.
+                const choices = (await openPicker()).filter(r => r.title === title);
+                if (!choices.length) throw Error("missing");
+                if (choices.length !== 1) throw Error("ambiguous");
+                row = choices[0];
             }
+            row.node.click();
+            await wait(ready, "empty");
             let list = names();
             for (let i = 0; i < 5; i++) {
                 await new Promise(resolve => setTimeout(resolve, 300));
@@ -242,7 +242,7 @@ async ({title, tracks, id, op, selection}) => {
             send(true, "", list);
             return;
         }
-        const unchanged = () => button(project) && JSON.stringify(names()) === JSON.stringify(tracks);
+        const unchanged = () => !picker() && button(project) && JSON.stringify(names()) === JSON.stringify(tracks);
         if (!unchanged() || !button("Export menu")) throw Error("changed");
         if (document.body.innerText.includes("What's This?") && button("Turn off What's This?")) {
             button("Turn off What's This?").click();

@@ -1831,6 +1831,8 @@ fn row_refuses(hwnd: HWND, app: &App, id: i32) -> bool {
         return false;
     };
     let songs_only = [
+        IDM_STUDIO_OPEN,
+        IDM_STUDIO,
         IDM_LIKE,
         IDM_DETAILS,
         IDM_COMMENTS,
@@ -1843,8 +1845,6 @@ fn row_refuses(hwnd: HWND, app: &App, id: i32) -> bool {
     .contains(&id);
     let needs_page = [
         IDM_OPEN_PAGE,
-        IDM_STUDIO_OPEN,
-        IDM_STUDIO,
         IDM_COPY_LINK,
         IDM_CREATOR,
         IDM_FOLLOW,
@@ -1883,6 +1883,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
     // In Discover, what works only on the user's own songs says so.
     if matches!(app.view, View::Web(..))
         && [
+            IDM_STUDIO_OPEN,
+            IDM_STUDIO,
             IDM_DOWNLOAD,
             IDM_SONG_PUBLIC,
             IDM_TRASH_SONG,
@@ -1915,6 +1917,8 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
     if !matches!(app.view, View::Web(..))
         && let Some(song) = chosen(hwnd, app).filter(|s| others(s)).cloned()
         && ([
+            IDM_STUDIO_OPEN,
+            IDM_STUDIO,
             IDM_DOWNLOAD,
             IDM_SONG_PUBLIC,
             IDM_TRASH_SONG,
@@ -2017,17 +2021,37 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
                 return no_song(hwnd, app);
             };
             let title = suno::title_of(song);
-            let task = Task::OpenStudio { id: song.id.clone(), title };
-            act(hwnd, app, task, "Opening the full mix in Studio and checking Advanced Split.", Group::default());
+            let task = Task::OpenStudio {
+                id: song.id.clone(),
+                title,
+            };
+            act(
+                hwnd,
+                app,
+                task,
+                "Opening the full mix in Studio and checking Advanced Split.",
+                Group::default(),
+            );
         }
         IDM_STUDIO => {
             let Some(song) = chosen(hwnd, app) else {
                 return no_song(hwnd, app);
             };
             let name = suno::title_of(song);
-            let group = Group { name: name.clone(), ..Default::default() };
-            act(hwnd, app, Task::Studio { title: name, export: None },
-                "Looking for the selected song in Suno Studio.", group);
+            let group = Group {
+                name: name.clone(),
+                ..Default::default()
+            };
+            act(
+                hwnd,
+                app,
+                Task::Studio {
+                    title: name,
+                    export: None,
+                },
+                "Looking for the selected song in Suno Studio.",
+                group,
+            );
         }
         IDM_OPEN_PAGE => {
             let Some(song) = chosen(hwnd, app).cloned() else {

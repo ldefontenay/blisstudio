@@ -366,17 +366,33 @@ fn live_replies_are_understood() {
 fn live_studio_projects() {
     use crate::web::{Projects, StudioRow};
     let live = Live::start();
-    let items = live.act(Task::StudioProjects(Projects::List)).expect("Studio picker");
-    let rows: Vec<StudioRow> = items.into_iter()
-        .map(|r| serde_json::from_value(r).expect("Studio row")).collect();
-    assert_eq!(rows.iter().map(|r| &r.key).collect::<std::collections::HashSet<_>>().len(), rows.len());
+    let items = live
+        .act(Task::StudioProjects(Projects::List))
+        .expect("Studio picker");
+    let rows: Vec<StudioRow> = items
+        .into_iter()
+        .map(|r| serde_json::from_value(r).expect("Studio row"))
+        .collect();
+    assert_eq!(
+        rows.iter()
+            .map(|r| &r.key)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        rows.len()
+    );
     println!("CHECKED Studio, {} project cards.", rows.len());
     if let Ok(index) = std::env::var("BLISSTUDIO_STUDIO_INDEX") {
         let n = index.parse::<usize>().unwrap().checked_sub(1).unwrap();
         let selection = rows[n].clone();
         live.wait(1, |_| None::<()>);
-        let tracks = live.act(Task::StudioProjects(Projects::Open(selection))).expect("Open selected card");
+        let tracks = live
+            .act(Task::StudioProjects(Projects::Open(selection)))
+            .expect("Open selected card");
         assert!(!tracks.is_empty() && tracks.iter().all(Value::is_string));
-        println!("CHECKED Studio, project {} opened, {} tracks.", n+1, tracks.len());
+        println!(
+            "CHECKED Studio, project {} opened, {} tracks.",
+            n + 1,
+            tracks.len()
+        );
     }
 }
