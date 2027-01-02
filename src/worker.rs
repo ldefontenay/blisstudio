@@ -2328,7 +2328,7 @@ pub fn file_name_with(title: &str, ext: &str) -> String {
 }
 
 /// `name` in `folder`, or "name (2)" and so on if that is taken.
-fn free_name(folder: &Path, name: &str) -> PathBuf {
+pub(crate) fn free_name(folder: &Path, name: &str) -> PathBuf {
     let first = folder.join(name);
     if !first.exists() {
         return first;

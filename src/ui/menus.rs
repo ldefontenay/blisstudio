@@ -104,6 +104,8 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
         (IDM_PURGE, "Delete per&manently...\tDelete"),
         (0, ""),
         (IDM_OPEN_PAGE, "&Open on suno.com\tCtrl+O"),
+        (IDM_STUDIO_OPEN, "Open in Studio and analy&ze stems..."),
+        (IDM_STUDIO, "Export Studio pro&ject (multitrack)..."),
         (IDM_COPY_LINK, "&Copy link\tCtrl+C"),
         (IDM_MIDI, "Sa&ve as a MIDI file..."),
     ];
@@ -136,6 +138,12 @@ pub(super) fn context_menu(hwnd: HWND, app: &mut App, at: LPARAM) {
                 IDM_COMMENTS if in_trash => {}
                 IDM_DETAILS | IDM_LIKE | IDM_COMMENTS | -3..=-1 if row_only => {}
                 IDM_DOWNLOAD | IDM_EDIT_SONG | IDM_SONG_PUBLIC | IDM_TRASH_SONG | -2 if theirs => {}
+                IDM_STUDIO_OPEN | IDM_STUDIO
+                    if theirs
+                        || matches!(app.view, View::Web(..))
+                        || in_trash
+                        || !app.signed_in
+                        || app.acting.is_some() => {}
                 IDM_ANALYSIS | IDM_ASK | IDM_MIDI if theirs || row_only || in_trash => {}
                 IDM_EDIT_SONG if in_trash => {}
                 -3..=-1 if in_trash => {}
@@ -234,6 +242,7 @@ pub(super) fn init_menu(hwnd: HWND, app: &mut App) {
     enable(IDM_PLAY, heard);
     let has_page = heard && !song.is_some_and(more_row);
     enable(IDM_OPEN_PAGE, has_page);
+    enable(IDM_PROJECTS, signed && app.acting.is_none());
     enable(IDM_COPY_LINK, has_page);
     enable(IDM_DOWNLOAD, usable);
     enable(IDM_MIDI, usable);
@@ -288,6 +297,8 @@ pub(super) fn init_menu(hwnd: HWND, app: &mut App) {
         }
     }
     let usable_own = usable && !discover;
+    enable(IDM_STUDIO_OPEN, usable_own && app.acting.is_none());
+    enable(IDM_STUDIO, usable_own && app.acting.is_none());
     unsafe {
         let t = wide(song.map_or("Make p&ublic...", public_words));
         let _ = ModifyMenuW(
