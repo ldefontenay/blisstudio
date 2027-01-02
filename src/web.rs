@@ -1044,10 +1044,31 @@ enum Doing {
     Acting,
 }
 
+/// A short-lived reference to one card in the current Studio picker.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct StudioRow {
+    pub key: String,
+    pub title: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Projects {
+    List,
+    Open(StudioRow),
+    Delete(StudioRow),
+}
+
 /// A change Suno lets apps make only on its own pages, made there out of
 /// sight, as the user would make it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Task {
+    StudioProjects(Projects),
+    OpenStudio { id: String, title: String },
+    Studio {
+        title: String,
+        export: Option<(Vec<String>, std::path::PathBuf)>,
+    },
     RenamePlaylist {
         id: String,
         name: String,
@@ -1148,6 +1169,8 @@ impl Task {
             | Task::PostComment { id, .. } => id,
             Task::ListTrash => "trash",
             Task::Notifications => "notifications",
+            Task::OpenStudio { id, .. } => id,
+            Task::Studio { .. } | Task::StudioProjects(_) => "studio",
             Task::Browse { .. } => "browse",
             Task::Follow { handle, .. } => handle,
         }
@@ -1165,6 +1188,7 @@ impl Task {
             }
             Task::Browse { path, .. } => format!("https://suno.com{path}"),
             Task::Notifications => "https://suno.com/notifications".into(),
+            Task::OpenStudio { .. } | Task::Studio { .. } | Task::StudioProjects(_) => "https://suno.com/studio".into(),
             Task::Follow { handle, .. } => format!("https://suno.com/@{handle}"),
             Task::ListTrash | Task::RestoreSong { .. } | Task::Purge { .. } => {
                 "https://suno.com/me/trash".into()
@@ -1176,7 +1200,24 @@ impl Task {
     /// What the page's script is given. Names go in as JSON, so nothing in
     /// them can break out of the script.
     fn script(&self) -> String {
+        if let Task::StudioProjects(action) = self {
+            let spec = match action {
+                Projects::List => serde_json::json!({"op":"list"}),
+                Projects::Open(row) => serde_json::json!({"op":"open","title":row.title,"selection":row}),
+                Projects::Delete(row) => serde_json::json!({"op":"delete","selection":row}),
+            };
+            return format!("({})({spec})", include_str!("studio.js"));
+        }
+        if let Task::Studio { title, export } = self {
+            let spec = serde_json::json!({"title": title, "tracks": export.as_ref().map(|(names, _)| names)});
+            return format!("({})({spec})", include_str!("studio.js"));
+        }
         let spec = match self {
+            Task::OpenStudio { id, title } => {
+                let spec = serde_json::json!({"id": id, "title": title});
+                return format!("({})({spec})", include_str!("studio.js"));
+            }
+            Task::Studio { .. } | Task::StudioProjects(_) => unreachable!(),
             Task::RenamePlaylist { name, .. } => {
                 serde_json::json!({ "kind": "rename-playlist", "name": name })
             }
@@ -1236,6 +1277,9 @@ struct Browser {
     to_front: bool,
     /// The change to make once its page has loaded.
     task: Option<Task>,
+    studio_download: Option<i64>,
+    studio_size: bool,
+    studio_path: Option<std::path::PathBuf>,
     /// The ID of the navigation to the page wanted: the change's, the
     /// song's, or the one a check looks at.
     act_nav: Option<u64>,
@@ -1589,6 +1633,9 @@ fn ensure(page: Page, owner: HWND) -> Result<(), String> {
             after: 0,
             to_front: false,
             task: None,
+            studio_download: None,
+            studio_size: false,
+            studio_path: None,
             act_nav: None,
             loading: None,
             stale: false,
@@ -1788,8 +1835,70 @@ fn same_page(at: &str, wanted: &str) -> bool {
     at == wanted || at.starts_with(&format!("{wanted}&")) || at.starts_with(&format!("{wanted}?"))
 }
 
+/// Capture the ZIP only while a confirmed Studio export is running.
+fn studio_download(b: &mut Browser, path: &std::path::Path) -> Result<(), String> {
+    use webview2_com::{DownloadStartingEventHandler, StateChangedEventHandler};
+    use std::io::Read;
+    std::fs::create_dir_all(path.parent().unwrap_or(path)).map_err(|e| e.to_string())?;
+    let view = b.view.cast::<ICoreWebView2_4>().map_err(|e| e.to_string())?;
+    let path = path.to_owned();
+    b.studio_path = Some(path.clone());
+    let mut token = 0;
+    let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()); };
+        let destination = path.clone();
+        let result = unsafe {
+            args.SetHandled(true)?;
+            let mut original = PWSTR::null();
+            args.ResultFilePath(&mut original)?;
+            let original = webview2_com::take_pwstr(original);
+            if !original.to_ascii_lowercase().ends_with(".zip") || destination.exists() {
+                args.SetCancel(true)?;
+                with(Page::Tasks, |b| act_over(b, false, "download"));
+                return Ok(());
+            }
+            args.SetResultFilePath(&HSTRING::from(destination.as_os_str()))?;
+            let op = args.DownloadOperation()?;
+            let mut state_token = 0;
+            let changed = StateChangedEventHandler::create(Box::new(move |op, _| {
+                let Some(op) = op else { return Ok(()); };
+                let mut state = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
+                op.State(&mut state)?;
+                if state != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
+                    let mut signature = [0; 4];
+                    let ok = state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED
+                        && std::fs::File::open(&destination)
+                            .and_then(|mut file| file.read_exact(&mut signature)).is_ok()
+                        && signature == *b"PK\x03\x04";
+                    with(Page::Tasks, |b| {
+                        if b.studio_download.is_some() && b.studio_path.as_ref() == Some(&destination) {
+                            act_over(b, ok, if ok { "" } else { "download" });
+                        }
+                    });
+                }
+                Ok(())
+            }));
+            op.add_StateChanged(&changed, &mut state_token)
+        };
+        result
+    }));
+    unsafe { view.add_DownloadStarting(&handler, &mut token) }.map_err(|e| e.to_string())?;
+    b.studio_download = Some(token);
+    Ok(())
+}
+
 /// A change on suno.com is over: the main window is told.
 fn act_over(b: &mut Browser, ok: bool, why: &str) {
+    b.studio_path = None;
+    if let Some(token) = b.studio_download.take() {
+        if let Ok(view) = b.view.cast::<ICoreWebView2_4>() {
+            unsafe { let _ = view.remove_DownloadStarting(token); }
+        }
+    }
+    if b.studio_size {
+        fit(b.host, &b.controller);
+        b.studio_size = false;
+    }
     b.doing = Doing::Nothing;
     b.task = None;
     OUTCOME.with(|o| *o.borrow_mut() = why.to_string());
@@ -2152,6 +2261,36 @@ pub fn act(owner: HWND, task: Task) -> Result<(), String> {
         b.doing = Doing::Acting;
         b.tell = Some(owner);
         OUTCOME.with(|o| o.borrow_mut().clear());
+        if matches!(&task, Task::OpenStudio { .. } | Task::Studio { .. } | Task::StudioProjects(_)) {
+            b.studio_size = true;
+            unsafe {
+                let _ = b.controller.SetBounds(RECT { left: 0, top: 0, right: 1550, bottom: 940 });
+            }
+        }
+        // Keep the original document. A navigation would invalidate every
+        // project reference, especially when several rows share a title.
+        let resume = matches!(&task, Task::StudioProjects(Projects::Open(_) | Projects::Delete(_))
+            | Task::Studio { export: Some(_), .. });
+        if resume {
+            let error = if !same_page(&source(&b.view).unwrap_or_default(), &task.page()) {
+                Some("Studio is no longer open. Refresh My Projects.".to_string())
+            } else if let Task::Studio { export: Some((_, path)), .. } = &task {
+                studio_download(b, path).err()
+            } else {
+                None
+            };
+            if let Some(error) = error {
+                fit(b.host, &b.controller);
+                b.studio_size = false;
+                b.doing = Doing::Nothing;
+                b.tell = None;
+                return Err(error);
+            }
+            let timeout = if b.studio_download.is_some() { 300_000 } else { ACT_MS };
+            unsafe { SetTimer(Some(b.host), ACT_TIMER, timeout, None); }
+            run(&b.view, &task.script());
+            return Ok(());
+        }
         // Known before the navigation starts, so that its ID is kept.
         let page = task.page();
         b.task = Some(task);

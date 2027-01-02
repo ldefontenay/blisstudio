@@ -12,6 +12,7 @@ mod making;
 mod menus;
 mod playing;
 mod probes;
+mod projects;
 mod trash;
 mod website;
 
@@ -73,6 +74,9 @@ const IDM_EXIT: i32 = 2003;
 const IDM_FOLDER: i32 = 2004;
 const IDM_PLAY: i32 = 2010;
 const IDM_OPEN_PAGE: i32 = 2011;
+const IDM_PROJECTS: i32 = 2049;
+const IDM_STUDIO_OPEN: i32 = 2048;
+const IDM_STUDIO: i32 = 2047;
 const IDM_COPY_LINK: i32 = 2012;
 const IDM_DOWNLOAD: i32 = 2013;
 const IDM_DETAILS: i32 = 2014;
@@ -1839,6 +1843,8 @@ fn row_refuses(hwnd: HWND, app: &App, id: i32) -> bool {
     .contains(&id);
     let needs_page = [
         IDM_OPEN_PAGE,
+        IDM_STUDIO_OPEN,
+        IDM_STUDIO,
         IDM_COPY_LINK,
         IDM_CREATOR,
         IDM_FOLLOW,
@@ -2005,6 +2011,24 @@ fn command(hwnd: HWND, app: &mut App, id: i32) {
             }
         }
         IDM_PLAY => play_chosen(hwnd, app),
+        IDM_PROJECTS => projects::refresh(hwnd, app),
+        IDM_STUDIO_OPEN => {
+            let Some(song) = chosen(hwnd, app) else {
+                return no_song(hwnd, app);
+            };
+            let title = suno::title_of(song);
+            let task = Task::OpenStudio { id: song.id.clone(), title };
+            act(hwnd, app, task, "Opening the full mix in Studio and checking Advanced Split.", Group::default());
+        }
+        IDM_STUDIO => {
+            let Some(song) = chosen(hwnd, app) else {
+                return no_song(hwnd, app);
+            };
+            let name = suno::title_of(song);
+            let group = Group { name: name.clone(), ..Default::default() };
+            act(hwnd, app, Task::Studio { title: name, export: None },
+                "Looking for the selected song in Suno Studio.", group);
+        }
         IDM_OPEN_PAGE => {
             let Some(song) = chosen(hwnd, app).cloned() else {
                 return no_song(hwnd, app);
@@ -3118,7 +3142,7 @@ la"
                 .filter(|l| l.starts_with("    POPUP"))
                 .filter_map(letter),
         );
-        assert_eq!(letters.len(), 15, "{letters:?}");
+        assert_eq!(letters.len(), 16, "{letters:?}");
         let mut sorted = letters.clone();
         sorted.sort();
         sorted.dedup();
@@ -3165,6 +3189,7 @@ la"
     fn other_windows_letters_are_unique() {
         let rc = include_str!("../blisstudio.rc");
         for start in [
+            "IDD_PROJECTS DIALOGEX",
             "IDD_PLAY DIALOGEX",
             "IDD_MESSAGE DIALOGEX",
             "IDD_ASK DIALOGEX",
@@ -3213,6 +3238,9 @@ la"
             ("IDM_WEB_PLAY", IDM_WEB_PLAY),
             ("IDM_PLAY", IDM_PLAY),
             ("IDM_OPEN_PAGE", IDM_OPEN_PAGE),
+            ("IDM_PROJECTS", IDM_PROJECTS),
+            ("IDM_STUDIO_OPEN", IDM_STUDIO_OPEN),
+            ("IDM_STUDIO", IDM_STUDIO),
             ("IDM_COPY_LINK", IDM_COPY_LINK),
             ("IDM_DOWNLOAD", IDM_DOWNLOAD),
             ("IDM_DETAILS", IDM_DETAILS),

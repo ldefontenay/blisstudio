@@ -208,6 +208,13 @@ END
 #define IDM_FOLDER          2004
 #define IDM_PLAY            2010
 #define IDM_OPEN_PAGE       2011
+#define IDD_PROJECTS        139
+#define IDC_PROJECT_LIST    1400
+#define IDC_PROJECT_DELETE  1401
+#define IDC_PROJECT_REFRESH 1402
+#define IDM_PROJECTS        2049
+#define IDM_STUDIO_OPEN     2048
+#define IDM_STUDIO          2047
 #define IDM_COPY_LINK       2012
 #define IDM_DOWNLOAD        2013
 #define IDM_DETAILS         2014
@@ -345,6 +352,8 @@ BEGIN
         MENUITEM "Delete per&manently...\tDelete", IDM_PURGE
         MENUITEM SEPARATOR
         MENUITEM "&Open on suno.com\tCtrl+O", IDM_OPEN_PAGE
+        MENUITEM "Open in Studio and analy&ze stems...", IDM_STUDIO_OPEN
+        MENUITEM "Export Studio pro&ject (multitrack)...", IDM_STUDIO
         MENUITEM "&Copy link\tCtrl+C", IDM_COPY_LINK
         MENUITEM "Sa&ve as a MIDI file...", IDM_MIDI
     END
@@ -389,6 +398,11 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Your v&oices...", IDM_VOICES
         MENUITEM "Make your own &voice, on suno.com...", IDM_MAKE_VOICE
+    END
+
+    POPUP "St&udio"
+    BEGIN
+        MENUITEM "&My projects...", IDM_PROJECTS
     END
 
     POPUP "&Account"
@@ -497,6 +511,19 @@ BEGIN
     DEFPUSHBUTTON "&Open its page on suno.com", IDOK, 7, 149, 110, 14, WS_TABSTOP
     PUSHBUTTON "&Make a new voice...", IDC_V_NEW, 122, 149, 90, 14, WS_TABSTOP
     PUSHBUTTON "Close", IDCANCEL, 247, 149, 50, 14, WS_TABSTOP
+END
+
+IDD_PROJECTS DIALOGEX 0, 0, 368, 197
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "My projects - Suno Studio"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT "&Projects in Studio. Enter opens the selected project and lists its tracks.", -1, 7, 7, 354, 10
+    LISTBOX IDC_PROJECT_LIST, 7, 20, 354, 148, LBS_NOTIFY | LBS_WANTKEYBOARDINPUT | LBS_NOINTEGRALHEIGHT | WS_BORDER | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "&Open and list tracks", IDOK, 7, 175, 103, 14, WS_TABSTOP
+    PUSHBUTTON "&Delete...  Del", IDC_PROJECT_DELETE, 115, 175, 82, 14, WS_TABSTOP
+    PUSHBUTTON "&Refresh  F5", IDC_PROJECT_REFRESH, 202, 175, 81, 14, WS_TABSTOP
+    PUSHBUTTON "&Close", IDCANCEL, 288, 175, 73, 14, WS_TABSTOP
 END
 
 IDD_HISTORY DIALOGEX 0, 0, 340, 190
